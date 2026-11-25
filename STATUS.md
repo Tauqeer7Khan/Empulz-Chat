@@ -1,0 +1,784 @@
+# ⚡ Empulz Chat — Real-Time Team Communication & Collaboration Platform
+
+[![Status: Planning Complete v2](https://img.shields.io/badge/Status-Planning_Complete_v2-orange?style=for-the-badge)](#-current-status--build-progress)
+[![Name: Empulz Chat](https://img.shields.io/badge/Name-Empulz_Chat-7C3AED?style=for-the-badge)](#-project-purpose--vision)
+[![Architecture: Multi-Tenant Real-Time](https://img.shields.io/badge/Architecture-Multi--Tenant_Real--Time-0EA5E9?style=for-the-badge)](#-system-architecture)
+
+> **"Fast as Pumble. Engineered like Slack. Governed like Discord."**
+
+> Name finalized as **Empulz Chat** (replaced codename KOVA). Keep all brand strings centralized in `packages/shared/src/constants/brand.ts` so any future rename is a single-file change.
+
+> 🗓️ **Plan version:** v2 (authored 24 Nov 2026). v1 (23 Nov 2026) was the architecture + security blueprint. v2 adds the competitor gap analysis (Slack, Pumble, Discord), the developer's feature decisions, Discord-style roles/permissions, and a 4-tier roadmap (P0–P3).
+
+---
+
+## 📖 How to Read This File (Read First, Especially If You Are an AI Agent)
+
+This file is the **single source of truth** for the project. It contains:
+
+1. The roadmap (tiers P0 → P3, and numbered build phases inside them)
+2. Everything **approved** (build it), **deferred** (do NOT build without explicit permission), **on hold** (undecided, do NOT build, discuss first) and **rejected** (never build)
+3. Architecture, security model, schema, tech stack, project structure
+4. Rules for AI agents, and a live progress table + session log
+
+**Vocabulary used throughout**
+- **Tier** = feature priority bucket: **P0** (core launch), **P1** (after core is hardened), **P2** (later), **P3** (much later / scale).
+- **Phase** = numbered build step inside the roadmap. Phases 0–9 make up P0. Later phases belong to P1/P2/P3.
+- **Deferred** = approved idea, but parked. Needs the developer's explicit permission before any work starts.
+- **On Hold** = developer has not decided yet (needs explanation/discussion). Do not build.
+- **Rejected** = decided against. Do not build, do not suggest again unless the developer asks.
+
+**Product constraints locked by the developer**
+- **No audio/video calls, huddles or screen sharing** (so no LiveKit/coturn anywhere).
+- **UI language: English only.** No Hindi, no other languages, no RTL.
+- **No monetization / billing** for now.
+- Reactions use **standard Unicode emoji only** (the emoji already on everyone's phone).
+- Unlimited message history on every workspace.
+
+---
+
+## 🧭 Roadmap (Execution Order)
+
+**Goal:** Build a production-grade, secure, multi-tenant team messaging platform in clean vertical slices — demo-able, verifiable and hardened after every phase.
+
+### Tier P0 — Core Launch (Phases 0–9)
+
+| Step | Phase | Focus | Status |
+|---|---|---|---|
+| 1 | **Phase 0: Foundation & Infra** | pnpm monorepo, Docker Compose (Postgres 18, Valkey, MinIO, Mailpit), Drizzle schema + UUIDv7 + RLS, API + Web SPA shells, `packages/shared`, structured logging + error tracking + OpenTelemetry skeleton | ⬜ |
+| 2 | **Phase 1: Auth & Security Core** | Argon2id, JWT + rotating refresh cookie, **email verification, password reset, TOTP 2FA + recovery codes, passkeys (WebAuthn)**, Turnstile + HIBP at signup, WS single-use 30s ticket, multi-layer Valkey rate limiter, immutable audit logger, session management | ⬜ |
+| 3 | **Phase 2: Workspace Shell, Channels & Roles/Permissions** | 4-zone UI shell, Workspaces, invites (`invites` table), unified `channels` (public/private/DM/group DM), **Discord-style custom roles + granular permission bitfield + channel/category overwrites**, pins (`pins` table), member list, socket-eviction on permission change | ⬜ |
+| 4 | **Phase 3: Core Real-Time Messaging** | HTTP persist-first `POST /messages` + `client_msg_id` idempotency, WS fan-out, **per-channel event sequence numbers**, optimistic UI, cursor pagination, **undo send (5s)**, **edit history + "(edited)" label**, soft delete, **system messages**, **Unicode emoji reactions**, **`@here` / `@channel` / `@everyone` + role mentions** | ⬜ |
+| 5 | **Phase 4: Frontend Polish** | `@tanstack/react-virtual` feed + upward scroll anchoring, TipTap rich composer (`@mentions`, `#channels`, `/slash`, code blocks), local cache delta-sync, **mark as unread / jump to first unread / jump to date / Unreads view**, **keyboard shortcuts + quick switcher (`Cmd+K` jumps to channels & people)**, **dark mode + accessibility basics** | ⬜ |
+| 6 | **Phase 5: Presence, Typing & Notifications** | Multi-device ZSET presence (viewport-scoped), throttled typing, zero-`COUNT(*)` unread badges, mention counters, DND/per-channel prefs, BullMQ 45s smart push suppression | ⬜ |
+| 7 | **Phase 6: Secure File Pipeline & Link Unfurling** | Direct-to-R2 presigned uploads, quarantine → magic-byte/AV → EXIF strip → thumbnail → promote, signed downloads, SSRF-safe unfurler | ⬜ |
+| 8 | **Phase 7: Multi-Tenant Search** | `Cmd+K` search with operators (`in:`, `from:`, `has:`, `before:`/`after:`), Postgres FTS + `pg_trgm`, strict pre-filter channel ACL (now permission-aware) | ⬜ |
+| 9 | **Phase 8: Integrations (late P0)** | **GitHub linkage** (link/PR/issue unfurl cards), **Google Calendar sync** (status/availability), **Google Drive** (link cards + Google Picker, limited-scope) | ⬜ |
+| 10 | **Phase 9: Hardening, Account Lifecycle, Ops & Verification** | Admin Audit Viewer, **account deletion + data export**, backups (PITR) + restore drill, automated security sweep (unauth, cross-tenant RLS, SSRF, rate-limit, permission-bypass, WS replay), Playwright multi-user E2E proofs | ⬜ |
+
+### Tier P1 — After P0 Sign-Off (Phases 10–16, in this order)
+
+| Step | Phase | Focus | Status |
+|---|---|---|---|
+| 11 | **Phase 10: Channel Organization & Teams** | Channel categories (Discord-style), default/auto-join channels, announcement (post-only) channels, slow mode, user groups (`@frontend-team`) via roles, **role requests** (new member picks a team; moderator approves) | ⬜ |
+| 12 | **Phase 11: Moderation Kit** | Report message, mute, timeout, ban/kick, word filters (AutoMod), invite/link spam rules, moderator queue | ⬜ |
+| 13 | **Phase 12: Polls, Saved Items, Reminders & Scheduled Send** | Native polls (anonymous option, closes at deadline), saved items, reminders, scheduled send | ⬜ |
+| 14 | **Phase 13: Notification Extras & Out-of-Office (mid-P1)** | Keyword highlight alerts, notification schedules (work hours), **out-of-office auto-reply** (synced with status emoji + Google Calendar) | ⬜ |
+| 15 | **Phase 14: Privacy & Sharing Features** | **Ephemeral / self-destructing messages + one-time-view secrets**, **personal access log**, **message forwarding + shared-message cards**, channel brief | ⬜ |
+| 16 | **Phase 15: Onboarding & Access Rules** | Onboarding flows, workspace events, email-domain auto-join, invite allowlist, guest expiry dates | ⬜ |
+| 17 | **Phase 16: Simple Admin Analytics (end of P1)** | Nightly rollup dashboard (members, active users, messages/day, storage, top channels). No DM content ever shown | ⬜ |
+
+### Tier P2 — Later (Phases 17–18)
+
+| Step | Phase | Focus | Status |
+|---|---|---|---|
+| 18 | **Phase 17: Visual Workflow Builder (start of P2)** | Admin builds rules visually, e.g. *user joins → send welcome DM → assign role*. Runs on the domain-event bus | ⬜ |
+| 19 | **Phase 18: Bots, Webhooks & Block Kit (carried from v1 — confirm before building)** | Incoming Webhooks, HMAC-signed slash commands (3s ACK), Block Kit JSON UI, thin `/mcp` server. *Not re-discussed in v2; confirm scope with developer first. Related API/bot items are in "On Hold".* | ⬜ |
+
+### Tier P3 — Much Later / Scale
+
+| Step | Phase | Focus | Status |
+|---|---|---|---|
+| 20 | Phase 19 | Desktop (Tauri v2) + Mobile (Flutter) packaging; Web Push (VAPID), FCM, APNs | ⬜ |
+| 21 | Phase 20 | **Import from Slack and Pumble only** | ⬜ |
+| 22 | Phase 21 | Scale path: Meilisearch/Typesense search, Centrifugo gateway, table partitioning/Citus, Envelope Encryption (EKM) | ⬜ |
+| 23 | Phase 22 | AI thread summaries + hybrid semantic search (`pgvector`) | ⬜ |
+| 24 | Phase 23 | File content search (PDF/DOCX/TXT text extraction; OCR optional). **Ask "do we really need this?" before starting** | ⬜ |
+
+**Rules:** Finish and verify each step before starting the next. Never start P1 before Phase 9 (P0 + hardening) is signed off. Never start Deferred / On Hold items without explicit permission (see sections below).
+
+---
+
+## 🎯 Project Purpose & Vision
+
+Most clone tutorials build a toy WebSocket chat box that collapses under real users, leaks private channels in search, loses messages on reconnect, and breaks under basic attacks.
+
+**Empulz Chat** is engineered to behave like a real production product:
+- **Slack's engineering rigor:** persist-first HTTP writes + WebSocket fan-out, UUIDv7 IDs, idempotency keys, unified channels model, strict RBAC/RLS, audit logging.
+- **Pumble's product lean-ness:** clean, fast UI, unlimited history, low infra footprint, zero enterprise bloat in P0.
+- **Discord's community governance:** custom roles, granular permission overwrites, categories, moderation tooling, polls, onboarding.
+
+---
+
+## 🆚 Competitor Comparison Summary (Slack / Pumble / Discord)
+
+Legend: ✅ has, ◐ partial/paid/limited, ❌ no. "Empulz Chat" column shows the decision.
+
+| Feature | Slack | Pumble | Discord | Empulz Chat decision |
+|---|---|---|---|---|
+| Channels, DMs, group DMs | ✅ | ✅ | ✅ | P0 |
+| Threads | ✅ | ✅ | ✅ | **Deferred** (permission needed) |
+| Reactions | ✅ | ✅ | ✅ | P0 (Unicode only); custom emoji **Deferred** |
+| Pins | ✅ | ✅ | ✅ | P0 (+`pins` table) |
+| Saved items, reminders | ✅ | ✅ | ❌ | P1 |
+| Scheduled send | ✅ | ✅ | ❌ | P1 |
+| User groups / roles | ✅ | ◐ | ✅ | P1 (via roles) |
+| `@here` / `@channel` | ✅ | ✅ | ✅ | P0 (specified below) |
+| Custom roles + granular permissions | ◐ | ◐ | ✅ strong | P0 (Discord-grade) |
+| Channel categories | ◐ | ◐ | ✅ | P1 |
+| Forum / Q&A channels | ❌ | ❌ | ✅ | **Rejected** (for now) |
+| Polls | ◐ | ◐ | ✅ | P1 |
+| GIF picker | ◐ | ◐ | ✅ | **Deferred** |
+| Docs / Canvas / Lists | ✅ | ◐ | ❌ | **Rejected** |
+| Workflow builder | ✅ | ◐ | ◐ | P2 (start) |
+| AI summaries / search | ✅ | ◐ | ◐ | P3 |
+| Moderation (AutoMod, timeout, ban, reports) | ◐ | ◐ | ✅ strong | P1 |
+| Onboarding flows, events | ◐ | ❌ | ✅ | P1 |
+| External collaboration (Connect) | ✅ | ◐ | ✅ | **Rejected** |
+| App directory / OAuth platform | ✅ | ◐ | ◐ | **On Hold** |
+| Public API + SDKs | ✅ | ✅ | ✅ | **On Hold** |
+| Email notifications / email-in | ✅ | ✅ | ❌ | **Rejected** (transactional auth emails only) |
+| Import from other tools | ◐ | ✅ | ❌ | P3 (Slack + Pumble only) |
+| Retention, legal hold, eDiscovery | ✅ ent. | ◐ | ❌ | **Rejected** |
+| SSO / SCIM / SOC 2 | ✅ | ◐ | ❌ | **On Hold** |
+| 2FA / passkeys | ✅ | ✅ | ✅ | P0 |
+| Unlimited free history | ❌ | ✅ | ✅ | P0 |
+| Admin analytics | ✅ | ◐ | ◐ | P1 (end, simple) |
+| Multi-language UI | ✅ | ✅ | ✅ | **English only** |
+
+---
+
+## ✅ APPROVED FEATURES (Build These)
+
+### P0
+- Unified channels: public, private, 1-on-1 DM, group DM (`mpim`)
+- Reactions with standard Unicode emoji only
+- Pins (`pins` table), invites (`invites` table), system messages ("X joined", "topic changed", "channel renamed")
+- Email verification, password reset, TOTP 2FA, recovery codes, passkeys (WebAuthn)
+- Signup abuse protection: Cloudflare Turnstile, disposable-email blocking, HIBP (k-anonymity) breached-password check
+- `@here` / `@channel` / `@everyone` + role mentions (spec below)
+- Discord-style custom roles + granular permissions + overwrites (spec below)
+- Mark as unread, jump to first unread, jump to date, Unreads view
+- Undo send (5s window), edit history table, "(edited)" label on edited messages
+- Event sequence numbers for edit/delete/reaction/membership catch-up
+- Keyboard shortcuts + quick switcher (`Cmd+K` jumps to channels & people, not just search)
+- Dark mode + accessibility basics (focus management, ARIA live regions, reduced motion, contrast)
+- Account deletion + data export
+- Observability (logs, metrics, tracing, error tracking), backups with PITR + restore drill
+- Unlimited message history
+- Integrations (late P0): GitHub linkage, Google Calendar sync, Google Drive (see "Integration Notes")
+- Socket eviction on member removal / role change / permission change
+- Notification preferences + mentions tables
+
+### P1 (in build order)
+1. Channel categories, default/auto-join channels, announcement channels, slow mode, user groups via roles, **role requests**
+2. Moderation kit: report message, mute, timeout, ban/kick, word filters, invite/link spam rules
+3. Native polls (anonymous option, closes at deadline), saved items, reminders, scheduled send
+4. *(mid-P1)* Keyword highlight alerts, notification schedules (work hours), **out-of-office auto-reply** (syncs with status emoji + Google Calendar)
+5. Ephemeral/self-destructing messages + one-time-view secrets, personal access log, message forwarding + shared-message cards, channel brief
+6. Onboarding flows + events, email-domain auto-join, invite allowlist, guest expiry dates
+7. *(end of P1)* Simple admin analytics
+
+### P2
+- Visual workflow builder (starts P2; e.g. join → welcome DM → assign role)
+- Bots/webhooks/Block Kit/MCP carried from v1 (confirm first)
+
+### P3
+- Tauri desktop + Flutter mobile, push delivery
+- Import from Slack and Pumble only
+- Scale path (Meilisearch/Typesense, Centrifugo, partitioning, EKM)
+- AI summaries + AI/semantic search
+- File content search (PDF/DOCX/TXT; OCR optional) — *"do I really need this?"*
+
+---
+
+## 🅿️ DEFERRED (Approved Idea, Parked — **Explicit Permission Required Before Any Work**)
+
+> AI agents: do **not** build, scaffold, or "prepare" these. Ask the developer first. Each stays at the very end of the roadmap, after everything else.
+
+| # | Item | Notes |
+|---|---|---|
+| 1 | **Threads** (drawer UI, reply UX, thread inbox, follow/unfollow) | The `messages` table keeps dormant columns `parent_message_id`, `reply_count`, `latest_reply_at` from v1 so no later migration is needed. **No thread API or UI until permission.** Zone 4 drawer is still built for other content (details, profile, search results). |
+| 2 | **Custom emoji** for reactions | Only Unicode emoji until permission |
+| 3 | **GIF picker** | Tenor/Giphy with privacy proxy if ever built |
+| 4 | **Notification load score** | Show users channels joined vs actually read; suggest muting/leaving; suggest archiving dead channels |
+| 5 | **Ping etiquette hints** | Gentle warning when someone's `@channel`/`@here`/`@everyone` use is very high. **Admins/owners/top leaders exempt.** Cap set very high. *(Assumption: "channel usage" = broadcast ping usage; confirm when starting.)* |
+| 6 | **Read-only external share links** | Share content with outsiders via expiring link, no guest seat |
+| 7 | **Catch-me-up digest** | One ACL-safe digest per channel after vacation/DND instead of hundreds of unreads. Rule-based version cheap; AI version pairs with P3 AI work |
+| 8 | **Expert finder** | Absolute last item of the whole roadmap |
+
+---
+
+## ⏸️ ON HOLD (Developer Has Not Decided — Needs Explanation/Discussion First)
+
+> Do **not** build. When asked, explain in plain language, give resource cost and a recommendation, then wait.
+
+| Item | What it is (short) | Prior recommendation |
+|---|---|---|
+| **Public API, SDKs, personal access tokens, bot users, modals, App Home, interactivity** | Documented HTTP endpoints, helper libraries, script keys, automation accounts, popup forms, per-app tab, buttons in messages | Build REST API + bot users/tokens + Block Kit buttons; skip SDK/modals/App Home |
+| **App directory + OAuth app platform** ("Add to Slack" model) | Outside developers publish installable apps | Skip (very large). Webhooks/bot tokens cover own needs |
+| **i18n infrastructure** | Text in translation files rather than hardcoded. *Product is English-only; this is only about internal code structure* | Not needed unless a language is ever added |
+| **SSO (SAML/OIDC), SCIM, SOC 2 alignment** | Company-login, auto account sync, security audit certification | Matters only for big customers; P3 at earliest |
+| **Async team rituals** (standups, check-ins, retros) | Scheduled prompts collected into one summary | Good feature; decide later |
+| **Structured message types** (Question, Decision, Announcement, Incident, Task) | Message templates with special composer fields/filters | If ever built, start with Announcement + Question only |
+| **Message triage inbox** | Done / Snooze / Follow-up per message, like email | Decide later |
+
+---
+
+## ❌ REJECTED FEATURES (Never Build)
+
+~~Audio/video calls, huddles, screen sharing (LiveKit, coturn removed from stack)~~
+~~Forum / Q&A channels~~ (reconsider only if developer asks)
+~~Decision log~~
+~~Thread → knowledge article~~
+~~Resolve thread~~
+~~Timezone-aware sending / timezone awareness~~
+~~Personal rules engine~~
+~~Secret scanning on paste~~ (developer judged it unnecessary for now)
+~~"Who can see this?" audience badge~~
+~~Privacy / screen-share blur mode~~
+~~Self-hostable one-command setup~~
+~~Bring-your-own-LLM~~
+~~Agents as scoped members + MCP *client*~~
+~~Local-first / offline mode (SQLite-WASM)~~
+~~Full data portability tool ("leave Empulz Chat")~~ (basic data export is still approved)
+~~Inline per-user translation~~
+~~Hindi or any non-English UI language, RTL~~
+~~Import from Discord~~ (Slack + Pumble import is approved for P3)
+~~Self-serve billing / Stripe / monetization~~
+~~Signup *raid* protection~~ (note: Turnstile + HIBP + disposable-email blocking at signup is approved; that is separate)
+~~Email notifications, daily email digest, email-in-to-channel~~ (transactional auth emails — verification, reset — are still required)
+~~Retention policies, legal hold, eDiscovery~~
+~~Shared channels across workspaces (Slack Connect), Enterprise Grid~~
+~~Data residency regions, DLP policies, sandbox/test workspaces~~
+~~Canvas / Docs / Lists~~
+~~Meeting recording, public app marketplace~~
+~~Message read receipts per message~~ *(was in v1 P2; not carried — confirm if wanted)*
+
+---
+
+## 🧩 Domain Model
+
+| Domain Primitive | Design Requirement |
+|---|---|
+| **Workspace (Tenant)** | Hard security boundary. All data scoped by `workspace_id` via PostgreSQL RLS. |
+| **Unified Channels** | Public, private, DM, group DM in ONE `channels` table. |
+| **Roles & Permissions** | Discord-style: roles with bitfield permissions, channel/category overwrites, role hierarchy. |
+| **Messages** | Persistent, searchable. `messages.type` supports user + system messages. Thread columns dormant until Threads are permitted. |
+| **Real-Time Delivery** | Authenticated HTTP POST → Postgres → Valkey Pub/Sub → WebSocket push. Never broadcast unpersisted messages. Per-channel sequence numbers make catch-up safe. |
+
+---
+
+## 🎨 UI/UX 4-Zone Architecture (Locked Shell Layout)
+
+1. **Zone 1 — Workspace Rail (~64px):** workspace switcher, create/join, user avatar + status menu.
+2. **Zone 2 — Navigation Sidebar (240–280px, collapsible):** quick views (Unreads, Mentions & Activity; *Threads view only after Threads permission*), collapsible sections/categories, channels (bold = unread, red pill = mentions), DMs with presence dots.
+3. **Zone 3 — Main Viewport:** header (name, topic, pinned count, members, `Cmd+K`), virtualized feed (date dividers, same-author grouping, Markdown/code, unfurl cards, reactions, "(edited)" label, "Forwarded" label), rich composer (TipTap, mentions, slash menu, emoji picker, file upload, typing strip, undo-send toast).
+4. **Zone 4 — Context Right Drawer (360–420px):** channel details/members/files, user profile card, search results. Opens without unmounting the feed.
+
+**Always:** dark mode + light mode, full keyboard navigation, visible focus rings, `prefers-reduced-motion` respected.
+
+---
+
+## 🔐 Roles & Permissions Spec (Discord-Grade, P0 / Phase 2)
+
+**Tables:** `roles`, `member_roles`, `channel_permission_overwrites` (covers channels and categories via `target_type`).
+
+**Permission bitfield (`bigint`)** — at minimum: View Channel, Send Messages, Send in Announcement Channels, Read Message History, Add Reactions, Attach Files, Embed Links, Mention `@here`/`@channel`, Mention `@everyone`, Mention Roles, Manage Messages, Manage Channels, Manage Roles, Manage Members, Kick, Ban, Timeout, Create Invites, Create Polls, Manage Webhooks, View Audit Log, Manage Workspace, **Administrator** (bypasses everything).
+
+**Rules**
+- Every workspace gets a base `@everyone` role that every member has.
+- **Owner** is a special immutable role (one per workspace, transferable). Billing is gone, so Owner = delete workspace, transfer ownership, export all.
+- **Role hierarchy:** roles have a `position`. Users can only create/edit/assign roles **below their own highest role**, and only grant permissions they hold themselves.
+- **Moderators** (a template role, e.g. with Manage Roles/Members, Timeout, Kick, Manage Messages) can create custom roles, assign roles to members, and set channel permission overwrites — within their hierarchy.
+- **Guests:** restricted flag; access only to explicitly assigned channels (multi-channel guest) or exactly one (single-channel guest). Cannot hold dangerous permissions.
+- **Overwrites:** per category or channel, per role or per member, each permission = allow / deny / inherit.
+- **Resolution order:** Administrator/owner → short-circuit allow; else base `@everyone` perms → OR of the member's roles → category overwrites (`@everyone`, then roles, then member) → channel overwrites (`@everyone`, then roles, then member). Explicit member overwrite wins last.
+- Private channels: `View Channel` denied for `@everyone` by default overwrite, allowed for chosen roles/members.
+- **RLS stays the tenant boundary**; these rules live in `canAccessChannel` / `requirePermission`.
+- **Cache:** computed permissions cached in Valkey keyed by `(workspace_id, user_id, channel_id)` with a per-workspace `permissions_version`. Bump the version on any role/overwrite/membership change.
+- **Eviction (must be P0):** on member removal, ban, role change or overwrite change, publish a revoke event on a Valkey control channel. WS gateway unsubscribes affected sockets from channels they lost, closes sockets for removed members, and search-ACL caches are invalidated.
+- Every role/permission/overwrite change is an **audit-logged** event.
+
+**Role requests (P1):** a new member picks the team/role they joined for → `role_requests` row (pending) → moderator queue → approve (assigns role) or deny. Moderators may also assign roles directly.
+
+---
+
+## 📣 Broadcast Mentions Spec (`@here` / `@channel` / `@everyone`, P0 / Phase 3)
+
+| Mention | Who is notified |
+|---|---|
+| `@here` | Channel members currently online and not in DND |
+| `@channel` | All members of that channel |
+| `@everyone` | All workspace members except guests |
+| `@role-name` | Members of that role (needs "Mention Roles" permission unless the role is flagged mentionable) |
+
+- Requires permissions: `MENTION_HERE_CHANNEL`, `MENTION_EVERYONE`, `MENTION_ROLES`.
+- **Confirmation dialog** before sending when recipients exceed a threshold (default 50, configurable per workspace).
+- **Rate limit:** about 3 broadcast mentions per 10 minutes per user.
+- Users can suppress `@channel`/`@here` per channel; **DND is always respected**.
+- Stored as a **flag on the message** (`mention_flags`), **not** N rows per recipient. Notification fan-out happens in a BullMQ worker.
+- Announcement channels may restrict who can use broadcast mentions via overwrites.
+
+---
+
+## 🧱 Module Scope (Detailed)
+
+### Module 1: Identity, Workspaces & Security Foundation
+- **P0:** email/password (Argon2id), email verification, password reset, short-lived JWT (15m) + rotating `HttpOnly` refresh cookie, **TOTP 2FA + hashed recovery codes + passkeys**, Turnstile/HIBP/disposable-email blocking, workspace creation, invite links, roles/permissions (see spec), RLS, immutable audit logs + admin viewer, multi-layer rate limiting, active session list + revoke device, account deletion, data export.
+- **P1:** email-domain auto-join, invite allowlist, guest expiry dates, personal access log.
+- **P3 / On Hold:** OAuth social login (Google/GitHub sign-in, not yet decided), SSO/SCIM.
+
+### Module 2: Channels & Direct Messaging
+- **P0:** unified `channels` (`public`, `private`, `dm`, `mpim`), deterministic `dm_hash`, create/archive, topic, join/leave, pins, permission overwrites.
+- **P1:** categories, default/auto-join channels, announcement channels, slow mode, channel brief.
+
+### Module 3: Real-Time Messaging & Reactions
+- **P0:** persist-first HTTP create, UUIDv7, `client_msg_id` idempotency, optimistic UI (sending/sent/failed + retry), edit (with history) / soft-delete, undo send (5s), system messages, Unicode reactions, event sequence numbers, offline catch-up, mark-unread navigation.
+- **P1:** forwarding + shared-message cards, ephemeral/one-time messages, scheduled send, saved items, reminders, polls.
+- **Deferred:** threads, custom emoji, GIF picker.
+
+### Module 4: Rich Composer & Virtualized Feed
+- **P0:** TipTap JSON (`body_blocks JSONB` + `plain_text`), `@`/`#`/`/` autocomplete, code blocks, virtualized feed with scroll anchoring, instant channel switching via cache, shortcuts/quick switcher.
+
+### Module 5: Presence, Typing & Notifications
+- **P0:** Valkey ZSET multi-device presence, viewport subscriptions, typing throttle (1 emit / 3s), zero-`COUNT(*)` unread state, mention counters, DND + per-channel prefs, 45s smart push suppression.
+- **P1:** keyword highlight alerts, notification schedules (work hours), out-of-office.
+- **P3:** Web Push (VAPID), FCM, APNs.
+- *No notification emails.* Only transactional auth emails (verification, reset, security alerts like "new login").
+
+### Module 6: Secure File Pipeline & Link Unfurling
+- **P0:** direct-to-R2 presigned PUT (`quarantine/`), quotas, async pipeline (magic-byte → AV → EXIF strip + WebP thumb → `ready/`), signed downloads, SSRF-hardened unfurler (also powers GitHub/Drive link cards).
+
+### Module 7: Search
+- **P0:** `Cmd+K` global search, operators, FTS + `pg_trgm`, permission-aware pre-filter ACL.
+- **P3:** Meilisearch/Typesense, file-content search, semantic/AI search.
+- **Ephemeral / one-time messages are excluded from search indexes.**
+
+### Module 8: Integrations (P0, Phase 8)
+See "Integration Notes".
+
+### Module 9: Community Governance (P1)
+Moderation kit, polls, onboarding flows, events, role requests, categories.
+
+### Module 10: Automation (P2)
+Visual workflow builder; bots/webhooks/Block Kit/MCP (confirm).
+
+---
+
+## 🔌 Integration Notes (P0, Phase 8 — Late P0)
+
+Placed after search and before the final hardening sign-off because OAuth is a new security surface.
+
+- **GitHub linkage:** unfurl GitHub issue/PR/commit links into cards via the SSRF-safe unfurler; optional repo activity feed into a channel (GitHub App / webhook). Tokens encrypted with AES-256-GCM.
+- **Google Calendar sync:** read availability/events to set status ("In a meeting"), feeds out-of-office later. **Verify before building:** Calendar scopes are "sensitive" — a *public* app needs Google's verification review; a small test-user set does not.
+- **Google Drive:** preferred approach = **link cards + Google Picker with limited file scope**. Full Drive access is a "restricted" scope with a costly security assessment — avoid unless necessary.
+- All OAuth connections stored in `oauth_connections`, tokens encrypted at app layer, revocable by the user, every connect/disconnect audit-logged.
+- Not included: Jira, Linear, GitLab, Figma (not selected).
+
+---
+
+## ⚠️ Core Engineering Challenges & Mitigation Playbook
+
+| Failure Mode / Trap | Why Naive Implementations Break | Mandatory Solution in Empulz Chat |
+|---|---|---|
+| **Thundering Herd (Reconnection Storm)** | Server restart drops 50K sockets → all reconnect at once → DB DDoS. | Lazy bootstrapping; Valkey cache for sidebar metadata; client **jittered exponential backoff** (1s → 30s + 0–50% jitter). |
+| **Half-Open Zombie Sockets** | Mobile network switch drops TCP silently. | App-level `ping`/`pong` every 15s; 2 missed pongs → force reconnect. |
+| **Duplicate Messages / Clock Skew** | Client clocks drift; retries double-post. | Server **UUIDv7** + client `client_msg_id` with `UNIQUE (channel_id, client_msg_id)`. |
+| **Offline Sync Gaps (new messages)** | Missed live events during disconnect. | Client stores `last_seen_id` per channel; reconnect → `GET /channels/:id/messages?after=`. |
+| **Offline Sync Gaps (edits/deletes/reactions/membership)** | **Valkey Pub/Sub is at-most-once**; non-message events vanish and `after=last_seen_id` cannot recover them. | **Per-channel monotonic `seq`** + `channel_events` log (retained ~30 days). Client stores `last_seq`; reconnect → `GET /channels/:id/events?after_seq=`. If gap exceeds retention → full channel refetch. `seq` assigned inside the write transaction (`UPDATE channels SET last_seq = last_seq + 1 RETURNING last_seq`); watch for hot-row contention in huge channels. |
+| **Stale Permissions After Removal/Role Change** | Cached ACLs and live sockets keep access. | `permissions_version` bump + Valkey revoke control channel + gateway force-unsubscribe + search-ACL cache invalidation. |
+| **O(N²) Presence Explosion** | Broadcasting every online/offline event or SQL heartbeats. | Ephemeral Valkey ZSET per user + viewport-based subscriptions. Zero SQL writes. |
+| **Slow Pagination & Jumping Items** | `OFFSET` degrades and shifts. | Keyset pagination on `(channel_id, id DESC)`. |
+| **Upward Scroll Jump & DOM Freeze** | Prepending messages shifts scroll; thousands of DOM nodes. | `@tanstack/react-virtual` keyed by stable ID + `useLayoutEffect` anchoring. |
+| **Notification Fatigue** | Mobile push while user is active on desktop. | Delay & Verify: 45s BullMQ delay, drop if already read. |
+| **Broadcast Mention Storms** | `@everyone` in a 10K-member workspace fans out N rows/pushes inline. | Flag-on-message + worker fan-out + confirm dialog + per-user broadcast rate limit. |
+| **API Media Exhaustion & Egress Bills** | Proxying uploads through Node. | Direct-to-R2 presigned PUT + async worker. |
+| **Private Channel Leakage in Search** | Post-filtering leaks counts/breaks pagination. | Hard pre-filter ACL with cached authorized `channel_ids` (computed from the permission engine). |
+| **One-time/Ephemeral Message Leakage** | Secrets copied into search, caches, notifications, forwards. | Excluded from search, forwarding, offline cache, unfurl and notification previews; deleted by worker at expiry/first view. UI must **not** promise screenshot protection. |
+| **Signup Abuse & Credential Stuffing** | Bots mass-register, reuse leaked passwords. | Turnstile + disposable-email blocklist + HIBP k-anonymity + auth rate limits. |
+
+---
+
+## 🛡️ Security & Hacker Defense Architecture
+
+### 1. Mandatory API Route Security Pipeline
+```
+Request -> TLS 1.3 -> Helmet/Security Headers -> Origin/CSRF Check
+       -> Multi-Layer Rate Limiter (Valkey Sliding Window)
+       -> JWT Auth Middleware (+ 2FA-verified session claim where required)
+       -> Tenant Context (`SET LOCAL app.current_workspace_id`)
+       -> Permission Check (`canAccessChannel` / `requirePermission(bit)` with hierarchy checks)
+       -> Zod 4 Strict Schema Validation (strip unknown keys)
+       -> Business Logic (Parameterized ORM / SQL only)
+       -> Immutable Audit Log (sensitive/admin/security actions)
+       -> Domain Event (with channel seq) -> Response
+```
+
+### 2. Authorization
+The v1 fixed 5-role matrix is **replaced** by the roles/permissions engine above. Default template roles shipped per workspace: `Owner` (immutable), `Admin` (Administrator bit), `Moderator`, `Member` (`@everyone` base), `Guest`. Admins can edit/create more. PostgreSQL RLS remains the tenant-isolation safety net via `current_setting('app.current_workspace_id', true)`.
+
+### 3. Authentication Hardening (new in v2)
+- **Argon2id** password hashing; HIBP k-anonymity check on signup and password change.
+- **Email verification** required before joining/creating workspaces (single-use hashed token, short TTL).
+- **Password reset**: single-use hashed token, 30-minute TTL, revokes all sessions on use, never reveals whether an email exists.
+- **TOTP 2FA** (RFC 6238; encrypted secret at rest; replay-window protection) + **10 single-use hashed recovery codes**.
+- **Passkeys (WebAuthn)** via SimpleWebAuthn; usable as passwordless login or second factor.
+- 2FA required for admin actions where enabled; workspace owners can *require* 2FA for members (P1 candidate).
+- Turnstile on signup/login-after-failures; disposable-email domain blocklist.
+- "New login" security email alerts (transactional).
+
+### 4. WebSocket Authentication (Zero Token Leakage)
+- **BANNED:** JWTs in WS query strings.
+- **REQUIRED:** `POST /api/v1/auth/ws-ticket` → 256-bit opaque ticket in Valkey (`{userId, workspaceId, sessionId}`), **30s TTL**, consumed via atomic `GETDEL` at handshake. Replay impossible.
+
+### 5. Multi-Layer Rate Limiting (Valkey Sliding Window)
+All limited responses → `429` + `Retry-After` + `X-RateLimit-*`.
+
+| Layer | Scope / Key | Baseline Limit | Mitigates |
+|---|---|---|---|
+| 1: Auth & Invites | Per IP + per email | 5/min login/reset, 10/hour signup | Brute force, stuffing, invite scraping |
+| 1b: 2FA / Recovery | Per user + IP | 5 attempts / 5 min, lockout escalation | TOTP/recovery-code brute force |
+| 2: Chat Write Burst | Per user + workspace | 10 msgs / 5s, 60 / min | Flooding, rogue clients |
+| 2b: Broadcast Mentions | Per user + workspace | ~3 / 10 min | `@everyone` abuse |
+| 3: Uploads & Search | Per user + workspace | 20 uploads/min; 30 searches/min | Storage/DB DoS |
+| 4: Integrations / Bots | Per workspace + app | Tiered | Misbehaving apps |
+| 5: WS Churn | Per IP | 10 handshakes / 10s | Connection floods |
+
+### 6. Encryption Model
+- In transit: TLS 1.3, HSTS, Secure cookies.
+- At rest: AES-256 volumes/backups/object storage; secrets (OAuth tokens, TOTP secrets, webhook secrets) encrypted at app layer with **AES-256-GCM** using KMS-backed master key.
+- **No true E2EE** (breaks search, unfurls, moderation, export). Envelope Encryption/EKM is a P3 scale item.
+- One-time-view message bodies: stored encrypted, row hard-purged on first view.
+
+### 7. Immutable Audit Logs
+Append-only `audit_logs`; app DB role has `INSERT`+`SELECT` only (`UPDATE`/`DELETE` revoked), optional SHA-256 hash chaining per workspace. Redact secrets in `metadata`.
+**Mandatory events:** login success/failure, 2FA enable/disable/failure, passkey add/remove, password/email change, role/permission/overwrite changes, member removal/ban/timeout/kick, channel visibility/deletion changes, file downloads/exports, OAuth connect/disconnect, integration installs, admin setting changes, account deletion, data export requests.
+Never claim SOC 2 / ISO certification until actually audited.
+
+### 8. File Upload & Link Unfurling Hardening
+- Quarantine pipeline: 60s presigned PUT to `quarantine/`, magic-byte inspection, AV scan, EXIF strip, WebP re-encode, promote to `ready/`. Signed short-lived download URLs; `Content-Disposition: attachment` for non-image/non-PDF (blocks stored XSS via SVG/HTML).
+- SSRF defense: resolve DNS before connecting; block private/reserved CIDRs (`10/8`, `172.16/12`, `192.168/16`, `127/8`, `169.254/16`, `::1`, `fc00::/7`, `fe80::/10`); no auto-redirects, validate every hop (max 3); 3s timeout, 2MB cap, http/https only; egress-isolated worker.
+
+### 9. Rich Content Hardening
+Render only from validated JSON ASTs. Allow only `http://`, `https://`, `mailto:` URLs. **Never** `dangerouslySetInnerHTML`.
+
+### 10. Moderation Safety (P1)
+Timeout/ban/kick respect role hierarchy (cannot act on equal/higher roles). Every action audit-logged with reason. Reports visible only to moderators with the right permission. Word filters run server-side at send.
+
+---
+
+## 🛠️ Tech Stack (Locked — 2026)
+
+| Layer | Technology | Notes |
+|---|---|---|
+| **Runtime** | **Node.js 24 LTS** (`.nvmrc` + `engines`) | Locked in v2 |
+| **Monorepo** | **pnpm workspaces** | `apps/web`, `apps/api`, `apps/worker`, `packages/shared` |
+| **Web** | **React 19 + TypeScript + Vite** | SPA behind auth |
+| **UI** | **Tailwind CSS v4** + **Radix UI / shadcn/ui** + `lucide-react` | CSS-first `@theme` tokens; light + dark themes |
+| **State/Feed/Editor** | **Zustand** + **TanStack Query** + **@tanstack/react-virtual** + **TipTap** | |
+| **API** | **Fastify 5** + TypeScript | Locked in v2 |
+| **Real-time** | **Fastify + `ws` + Valkey Pub/Sub** → **Centrifugo** at scale (P3) | Clean pub/sub abstraction |
+| **Database / ORM** | **PostgreSQL 18** + **Drizzle ORM** + **PgBouncer** | Locked in v2. Native `uuidv7()`, RLS, JSONB, GIN FTS + `pg_trgm` |
+| **Validation** | **Zod 4** (`packages/shared`) | |
+| **Cache/Queue** | **Valkey** + **BullMQ** | Presence, rate limits, unread, permission cache, delayed jobs |
+| **Object Storage** | **Cloudflare R2** (dev: **MinIO**) | |
+| **Search** | Postgres FTS + `pg_trgm` → Meilisearch/Typesense (P3) | |
+| **Auth libs** | `argon2`, `otplib` (TOTP), `@simplewebauthn/server` + `/browser` | |
+| **Anti-abuse** | Cloudflare Turnstile, HIBP range API, disposable-email list | |
+| **Email (transactional only)** | SMTP/Resend/Postmark (provider TBD); **Mailpit** in dev | Verification, reset, security alerts |
+| **Observability** | `pino` structured logs, OpenTelemetry, Sentry or GlitchTip, health checks | Basics in Phase 0 |
+| **Backups** | WAL-G or pgBackRest PITR + scheduled restore drill | Verified in Phase 9 |
+| **Desktop/Mobile (P3)** | Tauri v2 + Flutter | |
+| **Local Infra** | Docker Compose | Postgres 18, Valkey, MinIO, Mailpit, ClamAV (optional profile) |
+
+### 🚫 Do NOT Use (Banned Patterns)
+- **NO** raw SQL string interpolation — parameterized/ORM only.
+- **NO** `OFFSET` pagination on `messages` / `audit_logs` / `channel_events`.
+- **NO** `UUIDv4` or `SERIAL` PKs for `messages`.
+- **NO** JWTs in WebSocket URLs.
+- **NO** `dangerouslySetInnerHTML` / raw HTML rendering.
+- **NO** proxying file uploads through the API server.
+- **NO** public storage buckets.
+- **NO** typing/presence heartbeats in PostgreSQL.
+- **NO** `tailwind.config.js`, Node 18/20.
+- **NO** LiveKit, coturn, WebRTC of any kind (calls rejected).
+- **NO** building Deferred / On Hold / Rejected items.
+- **NO** storing TOTP secrets, recovery codes or OAuth tokens in plaintext.
+- **NO** per-recipient row fan-out for broadcast mentions.
+
+---
+
+## 🏗️ System Architecture
+
+```
+Web SPA (React 19 + Vite)  [later: Tauri desktop / Flutter mobile]
+   │ 1. Writes: HTTPS REST (/api/v1/*) + direct PUT to R2 (presigned)
+   │ 4. Push: WSS (30s single-use ticket)
+   ▼
+API Server (Fastify 5 + TS)                Real-Time Gateway (ws → Centrifugo later)
+   │ Pipeline: Origin → Valkey rate limit → Auth(+2FA) → RLS → Permissions → Zod
+   │ Persist-first to PostgreSQL (UUIDv7, client_msg_id, channel seq)
+   │ Append audit log (sensitive actions)
+   └─ Publish domain event ───► Valkey Pub/Sub ───► Gateway fan-out
+        │                           ▲  └─ control channel: permission revocations
+        ▼                           │
+PostgreSQL 18 (RLS, FTS, pg_trgm)   Async Workers (BullMQ + Valkey)
+                                      ├─ Media pipeline (magic-byte, AV, EXIF, WebP)
+                                      ├─ SSRF-hardened unfurler (GitHub/Drive cards too)
+                                      ├─ Smart push suppressor (45s grace)
+                                      ├─ Broadcast-mention notification fan-out
+                                      ├─ Ephemeral/expiry + scheduled-send + reminder jobs
+                                      ├─ Account deletion / data export jobs
+                                      ├─ Analytics rollups (P1 end)
+                                      └─ Workflow engine, webhooks (P2)
+```
+
+---
+
+## 🗄️ Database Schema
+
+### P0 Core Tables (v1 originals, updated)
+
+1. **`workspaces`**: `id`, `slug UNIQUE`, `name`, `storage_used_bytes`, `permissions_version`, `require_2fa bool`, `created_at` *(billing/`plan_tier` removed)*
+2. **`users`**: `id`, `email UNIQUE`, `email_verified_at`, `password_hash`, `display_name`, `avatar_url`, `totp_enabled`, `deleted_at`, `created_at`
+3. **`sessions`**: `id`, `user_id`, `refresh_token_hash`, `ip_address`, `user_agent`, `mfa_verified_at`, `revoked_at`, `expires_at`, `last_seen_at`
+4. **`workspace_members`**: `(workspace_id, user_id) PK`, `is_guest`, `guest_expires_at`, `status_text`, `status_emoji`, `dnd_until`, `joined_at`, `timed_out_until` *(role moved to `member_roles`)*
+5. **`channels`**: `id`, `workspace_id`, `type (public|private|dm|mpim)`, `name`, `topic`, `dm_hash`, `is_archived`, `latest_message_id`, `last_seq bigint`, `category_id` (nullable, P1), `is_announcement` (P1), `slow_mode_seconds` (P1), `created_by`, `created_at` — `UNIQUE (workspace_id, dm_hash)`
+6. **`channel_members`**: `(channel_id, user_id) PK`, `workspace_id`, `last_read_message_id`, `notification_pref (all|mentions|none)`, `suppress_broadcast_mentions bool`, `joined_at`
+7. **`messages`**: `id`, `workspace_id`, `channel_id`, `sender_id`, `client_msg_id`, `type (user|system)`, `system_event`, `body_blocks JSONB`, `plain_text`, `search_tsv`, `mention_flags` (here/channel/everyone), `edited_at`, `deleted_at`, `created_at`; **dormant (Threads deferred):** `parent_message_id`, `reply_count`, `latest_reply_at`; **P1 additions:** `forwarded_from_message_id`, `expires_at`, `is_one_time`, `poll_id` — `UNIQUE (channel_id, client_msg_id)`
+8. **`message_reactions`**: `(message_id, user_id, emoji_code) PK`, `workspace_id`, `created_at` — `emoji_code` = standard Unicode only
+9. **`files`**: `id`, `workspace_id`, `channel_id`, `message_id`, `uploader_id`, `storage_key`, `thumb_key`, `filename`, `mime_type`, `size_bytes`, `status (pending|scanning|ready|quarantined)`, `created_at`
+10. **`link_unfurls`**: `id`, `workspace_id`, `message_id`, `url`, `title`, `description`, `image_url`, `provider (generic|github|gdrive)`, `fetched_at`
+11. **`notifications`**: `id`, `workspace_id`, `user_id`, `channel_id`, `message_id`, `type (mention|broadcast|dm|system)`, `read_at`, `created_at`
+12. **`audit_logs`** *(append-only)*: `id`, `workspace_id`, `actor_id`, `actor_type`, `action`, `target_type`, `target_id`, `metadata JSONB`, `ip_address`, `user_agent`, `created_at`
+
+### P0 New Tables (added in v2)
+
+13. **`roles`**: `id`, `workspace_id`, `name`, `color`, `position`, `permissions bigint`, `is_default (@everyone)`, `is_mentionable`, `is_system`, `created_at`
+14. **`member_roles`**: `(workspace_id, user_id, role_id) PK`, `assigned_by`, `assigned_at`
+15. **`channel_permission_overwrites`**: `id`, `workspace_id`, `target_type (channel|category)`, `target_id`, `subject_type (role|member)`, `subject_id`, `allow bigint`, `deny bigint`
+16. **`pins`**: `(channel_id, message_id) PK`, `workspace_id`, `pinned_by`, `pinned_at`
+17. **`invites`**: `id`, `workspace_id`, `code_hash`, `created_by`, `channel_ids[]`, `role_id`, `max_uses`, `use_count`, `expires_at`, `revoked_at`, `created_at`
+18. **`message_edits`**: `id`, `message_id`, `workspace_id`, `editor_id`, `previous_body_blocks JSONB`, `previous_plain_text`, `edited_at`
+19. **`channel_events`**: `(channel_id, seq) PK`, `workspace_id`, `type (message_created|edited|deleted|reaction_added|reaction_removed|pin|member_change|…)`, `message_id`, `payload JSONB`, `created_at` — pruned after retention window
+20. **`user_settings`**: `user_id PK`, `theme`, `notification_defaults JSONB`, `keyboard_shortcuts JSONB`, `created_at`
+21. **`mentions`**: `message_id`, `workspace_id`, `mentioned_user_id` / `mentioned_role_id`, `channel_id` *(only for direct user/role mentions; broadcasts use `mention_flags`)*
+22. **`email_verification_tokens`**, **`password_reset_tokens`**: `id`, `user_id`, `token_hash`, `expires_at`, `used_at`
+23. **`mfa_totp`**: `user_id PK`, `secret_encrypted`, `confirmed_at`, `last_used_step`
+24. **`mfa_recovery_codes`**: `id`, `user_id`, `code_hash`, `used_at`
+25. **`passkey_credentials`**: `id`, `user_id`, `credential_id`, `public_key`, `counter`, `transports`, `name`, `created_at`
+26. **`oauth_connections`**: `id`, `workspace_id`, `user_id`, `provider (github|google)`, `scopes`, `access_token_encrypted`, `refresh_token_encrypted`, `expires_at`, `revoked_at`
+27. **`data_export_jobs`** / **`account_deletion_requests`**: `id`, `user_id`, `status`, `requested_at`, `completed_at`, `result_key`
+
+**Open decision:** on account deletion, **anonymize** the user's messages ("Deleted User") or **remove** them. Recommended: anonymize in channels, hard-delete DMs only if all participants agree/leave. *Needs developer confirmation at Phase 9.*
+
+### P1+ Tables (design later, listed for awareness)
+`channel_categories`, `role_requests`, `reports`, `moderation_actions`, `automod_rules`, `polls`, `poll_options`, `poll_votes`, `saved_items`, `reminders`, `scheduled_messages`, `keyword_alerts`, `notification_schedules`, `out_of_office`, `onboarding_flows`, `workspace_events`, `email_domain_rules`, `invite_allowlist`, `channel_briefs`, `analytics_daily_rollups`, `workflows`, `workflow_runs`.
+
+### Mandatory Indexes
+```sql
+-- Channel feed keyset pagination (thread columns dormant, so filter only on deleted_at)
+CREATE INDEX idx_messages_channel_feed
+  ON messages (channel_id, id DESC)
+  WHERE deleted_at IS NULL;
+
+-- Event catch-up
+-- (channel_id, seq) is the PK of channel_events
+
+-- FTS & fuzzy search (exclude one-time/ephemeral via application + partial indexing)
+CREATE INDEX idx_messages_fts ON messages USING GIN (search_tsv);
+CREATE INDEX idx_messages_trgm ON messages USING GIN (plain_text gin_trgm_ops);
+
+-- Audit
+CREATE INDEX idx_audit_workspace_time ON audit_logs (workspace_id, id DESC);
+-- Personal access log ("who downloaded my files?", my sessions)
+CREATE INDEX idx_audit_target ON audit_logs (target_type, target_id, id DESC);
+CREATE INDEX idx_audit_actor ON audit_logs (actor_id, id DESC);
+
+-- Permissions
+CREATE INDEX idx_member_roles_user ON member_roles (workspace_id, user_id);
+CREATE INDEX idx_overwrites_target ON channel_permission_overwrites (target_type, target_id);
+```
+If Threads are ever permitted, add the thread-replies index then.
+
+### Sharding Ladder
+- 0 → 100K users: single primary + read replica + PgBouncer + strict RLS.
+- 100K → 2M: native partitioning on `messages` (`workspace_id` or `created_at`).
+- Enterprise scale: Citus keyed by `workspace_id`.
+
+---
+
+## 📁 Project Structure (Planned)
+
+```
+empulz-chat/
+├── apps/
+│   ├── web/                          # React 19 + Vite + Tailwind v4 SPA
+│   │   └── src/
+│   │       ├── features/             # auth, workspaces, channels, messages, roles-admin, search, files, integrations, admin
+│   │       ├── components/ui/        # Radix / shadcn primitives
+│   │       ├── lib/                  # api client, ws manager (jittered backoff), query client, shortcuts, theme
+│   │       └── stores/               # Zustand (presence, typing, drawer, optimistic queue, unread nav)
+│   ├── api/                          # Fastify 5 HTTP + WS Gateway
+│   │   ├── drizzle/                  # Schema, raw SQL migrations (RLS, GIN, triggers, role grants)
+│   │   └── src/
+│   │       ├── modules/              # auth, mfa, passkeys, workspaces, channels, roles, messages, files, search, notifications, integrations, account, audit
+│   │       ├── realtime/             # ws-gateway, ticket-auth, pubsub, presence-zset, revoke-listener, event-seq
+│   │       ├── security/             # rate-limit, rls-context, permissions (bitfield engine + cache), audit-logger, crypto, turnstile, hibp
+│   │       └── index.ts
+│   └── worker/                       # BullMQ workers (isolated process)
+│       └── src/
+│           ├── media/                # magic-byte, AV, EXIF strip, WebP
+│           ├── unfurl/               # SSRF-hardened fetcher (generic, GitHub, Drive)
+│           ├── notifications/        # smart push suppression, broadcast fan-out
+│           ├── lifecycle/            # account deletion, data export, expiry jobs
+│           └── email/                # transactional email sender
+├── packages/
+│   └── shared/                       # Zod 4 schemas, UUIDv7 helpers, permission bit constants, WS event types, brand config
+├── scripts/                          # Security sweeps, load tests, Playwright E2E
+├── docker-compose.yml                # Postgres 18, Valkey, MinIO, Mailpit (+ optional ClamAV)
+├── pnpm-workspace.yaml
+├── .nvmrc
+├── STATUS.md
+└── README.md
+```
+*(Added later only when their phase starts: `apps/web/src/features/moderation`, `polls`, `workflows`, etc.)*
+
+---
+
+## 🚀 Setup & Environment Variables (Planned)
+
+```bash
+nvm use                               # Node 24 LTS
+pnpm install
+docker compose up -d                  # Postgres 18, Valkey, MinIO, Mailpit
+pnpm --filter api db:migrate          # Schema + RLS + indexes + audit role grants
+pnpm --filter api db:seed             # Idempotent local seed (remote-guarded)
+pnpm dev                              # Web + API + Worker
+```
+
+**Core Env Vars (API & Worker):**
+`DATABASE_URL`, `VALKEY_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `APP_ENCRYPTION_KEY`, `WEB_ORIGIN`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_QUARANTINE_BUCKET`, `R2_READY_BUCKET`, `SMTP_URL` (or provider API key), `EMAIL_FROM`, `TURNSTILE_SECRET_KEY`, `WEBAUTHN_RP_ID`, `WEBAUTHN_RP_NAME`, `SENTRY_DSN` (optional), `NODE_ENV`, `PORT`
+**Phase 8 only:** `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
+
+**Core Env Vars (Web):** `VITE_API_URL`, `VITE_WS_URL`, `VITE_TURNSTILE_SITE_KEY`
+
+---
+
+## 🚧 Current Status & Build Progress
+
+**Overall: 📝 PLANNING COMPLETE (v2). Coding NOT started.**
+
+| Phase | Tier | Scope | Status |
+|---|---|---|---|
+| 0. Foundation & Infra | P0 | Monorepo, Compose, schema+RLS, shells, logging/error tracking | ⬜ |
+| 1. Auth & Security Core | P0 | Argon2id, JWT, email verify/reset, TOTP+recovery, passkeys, Turnstile/HIBP, WS ticket, rate limiter, audit logger | ⬜ |
+| 2. Workspace Shell, Channels & Roles | P0 | 4-zone shell, workspaces, invites, unified channels, roles/permissions/overwrites, pins, socket eviction | ⬜ |
+| 3. Core Real-Time Messaging | P0 | persist-first, idempotency, event seq, undo send, edit history, system msgs, Unicode reactions, broadcast mentions | ⬜ |
+| 4. Frontend Polish | P0 | virtualized feed, rich composer, unread navigation, shortcuts/quick switcher, dark mode, a11y | ⬜ |
+| 5. Presence, Typing & Notifications | P0 | ZSET presence, typing, unread/mention badges, smart push suppression | ⬜ |
+| 6. Files & Link Unfurling | P0 | R2 presigned, quarantine pipeline, signed downloads, SSRF-safe unfurler | ⬜ |
+| 7. Search | P0 | `Cmd+K`, operators, FTS+trgm, permission-aware ACL | ⬜ |
+| 8. Integrations | P0 | GitHub, Google Calendar, Google Drive | ⬜ |
+| 9. Hardening, Lifecycle & Verification | P0 | Audit viewer, account deletion/export, backups+restore drill, security sweep, E2E proofs | ⬜ |
+| 10. Channel Org & Teams | P1 | Categories, auto-join, announcement, slow mode, user groups, role requests | ⬜ |
+| 11. Moderation Kit | P1 | Reports, mute/timeout/ban/kick, word filters, spam rules | ⬜ |
+| 12. Polls, Saved, Reminders, Scheduled Send | P1 | | ⬜ |
+| 13. Notification Extras & Out-of-Office | P1 | Keyword alerts, schedules, OOO auto-reply | ⬜ |
+| 14. Privacy & Sharing | P1 | Ephemeral/one-time, access log, forwarding, channel brief | ⬜ |
+| 15. Onboarding & Access Rules | P1 | Onboarding flows, events, domain auto-join, allowlist, guest expiry | ⬜ |
+| 16. Simple Admin Analytics | P1 | Nightly rollup dashboard | ⬜ |
+| 17. Visual Workflow Builder | P2 | | ⬜ |
+| 18. Bots/Webhooks/Block Kit/MCP (confirm) | P2 | | ⬜ |
+| 19. Desktop + Mobile + Push | P3 | | ⬜ |
+| 20. Slack & Pumble Import | P3 | | ⬜ |
+| 21. Scale Path + EKM | P3 | | ⬜ |
+| 22. AI Summaries + Semantic Search | P3 | | ⬜ |
+| 23. File Content Search | P3 | "Do I really need this?" check | ⬜ |
+| — Deferred items | — | See Deferred section; permission required | 🅿️ |
+| — On Hold items | — | See On Hold section; discuss first | ⏸️ |
+
+### Session Log (Update After Every Session)
+- ✅ **Planning v1 (23 Nov 2026):** Slack & Pumble architectural teardown, locked 2026 stack, unified schema, failure-mode playbook, security spec, 11-phase roadmap.
+- ✅ **Planning v2 (24 Nov 2026):** Competitor gap analysis vs Slack/Pumble/Discord. Developer reviewed every feature and sorted it into Approved / Deferred / On Hold / Rejected. Added Discord-grade roles & permissions, broadcast mentions spec, event sequence numbers, 2FA/passkeys, email verification/reset, signup abuse protection, account deletion/export, observability/backups, GitHub/Google integrations. Removed calls, billing, multi-language, email notifications, retention/eDiscovery, Slack Connect. Restructured roadmap into tiers P0–P3 (Phases 0–23). Locked versions: Node 24 LTS, Postgres 18, Drizzle, Fastify 5.
+- ✅ **Rename (Step 0.1):** Codename KOVA replaced by **Empulz Chat**. Package scope `@empulz/*`, repo `empulz-chat`.
+
+### Open Items (Need Developer Input)
+1. **Ping etiquette hints** — assumed to mean heavy `@channel/@here/@everyone` usage (confirm when Deferred item #5 starts).
+2. **Phase 18 (Webhooks, slash commands, Block Kit, `/mcp`)** — carried from v1 but not re-discussed; confirm scope before building.
+3. **Account deletion behavior** — anonymize vs remove messages (decide before Phase 9).
+4. **Transactional email provider** — choose before Phase 1.
+5. **Social login (Google/GitHub sign-in)** — was P1 in v1; not re-discussed; currently unscheduled.
+6. **EKM / envelope encryption** and **per-message read receipts** — carried from v1 P2; EKM kept in P3, read receipts listed as rejected pending confirmation.
+7. **Google verification** — decide whether Calendar/Drive stays in test-user mode or goes through Google's public-app verification.
+8. **Workspace-level "require 2FA"** — optional P1 candidate; confirm.
+
+---
+
+## 📌 Locked Decisions Log
+
+| Decision | Choice | Reason |
+|---|---|---|
+| Product Name | **Empulz Chat** (centralized constant) | Finalized by developer; replaced codename KOVA |
+| Message Write Path | HTTP POST → Persist → WS Push | Reliable retries, auth, idempotency |
+| Message IDs | UUIDv7 + `client_msg_id` | Sortable, duplicate-proof |
+| Channel Model | Unified `channels` table | Avoids Slack's legacy split |
+| WebSocket Auth | 30s single-use Valkey ticket (`GETDEL`) | No JWT leakage/replay |
+| Tenant Isolation | App permissions + PostgreSQL RLS | Defense in depth |
+| **Authorization model** | **Discord-style roles + bitfield + overwrites** (v2) | Granular, familiar, moderator-friendly |
+| **Catch-up for non-message events** | **Per-channel `seq` + `channel_events`** (v2) | Pub/Sub is at-most-once |
+| **Calls** | **Rejected** (v2) | Not needed; no LiveKit/coturn |
+| **UI language** | **English only** (v2) | Developer decision |
+| **Reactions** | **Unicode only** (v2) | Custom emoji deferred |
+| **Threads** | **Deferred**; DB columns kept dormant (v2) | Developer decision; avoids migration later |
+| **Email** | Transactional auth emails only (v2) | Notification/digest/email-in rejected |
+| **Billing** | None (v2) | No monetization planned |
+| **Versions** | Node 24 LTS, Postgres 18, Drizzle, Fastify 5 (v2) | Resolves "or" ambiguity |
+| Audit Logs | Append-only (`UPDATE`/`DELETE` revoked) | Tamper-evident |
+| File Storage | Direct-to-R2 + quarantine worker | No API memory pressure |
+| Encryption | TLS 1.3 + AES-256 + app-layer GCM; not E2EE | Keeps search, unfurls, moderation |
+| Presence & Typing | Valkey ZSET + fire-and-forget | No SQL write storms |
+| Search ACLs | Pre-filter `channel_id IN [allowed]` | No leakage |
+
+---
+
+## 🤖 Rules for AI Agents Working on This Repo
+
+1. **Read this entire `STATUS.md` before writing any code.** Do not change locked architectural/security decisions without explicit developer approval.
+2. **Obey the Tech Stack & Banned Patterns.** Never introduce `OFFSET` pagination on messages, `UUIDv4` message PKs, JWTs in WS URLs, raw HTML rendering, or API-proxied uploads.
+3. **Build strictly in vertical slices, in phase order (0 → 23).** Each phase must be runnable and verified before the next. **Never start P1 before Phase 9 is signed off; never start P2/P3 before P1 is done** unless the developer says so.
+4. **Never build Deferred, On Hold or Rejected items.** Do not scaffold, stub or "prepare" them. If you think one is needed, **stop and ask the developer**, explaining why. Only the explicitly listed dormant thread columns exist in the schema.
+5. **Enforce the Security Pipeline on EVERY route:** `Origin → Rate Limit → Auth → Tenant RLS Context → Permission Check → Zod → Parameterized Query → Audit Log (where applicable)`.
+6. **Never weaken security to fix a bug.** Do not disable RLS, bypass permission checks, skip SSRF checks, make buckets public, or skip idempotency.
+7. **Permissions:** every permission change must bump `permissions_version`, publish a revoke event, and be audit-logged. Enforce role hierarchy on every role/moderation action.
+8. **Keep the brand name centralized** in `packages/shared/src/constants/brand.ts`.
+9. **English only.** All UI strings in English; do not add i18n/RTL machinery (i18n is On Hold).
+10. **Database resets need a remote guard:** seed/reset scripts refuse non-localhost `DATABASE_URL` unless `ALLOW_REMOTE_RESET=1`.
+11. **One-time/ephemeral messages** must never enter search indexes, notification previews, forwards, unfurls or client caches. Do not promise screenshot protection in the UI.
+12. **Write verification proofs for every phase:** RBAC/permission denial (403), cross-tenant RLS isolation, rate-limit enforcement (429), real-time multi-client delivery, and (from Phase 3) event-seq catch-up with zero duplicates/gaps.
+13. **Ask before assuming.** If a requirement is ambiguous or touches an Open Item, ask the developer.
+14. **Update this file at the end of EVERY coding session:** tick the Build Progress table, add a Session Log entry (what was built, deviations, next step), update Open Items, and move items between Approved / Deferred / On Hold / Rejected only on the developer's instruction. Always note the **current phase** and **next phase** at the top of the log entry.
+15. **Respond to the developer in simple English (or Hinglish).** Explain unfamiliar concepts plainly, and give resource cost + a recommendation when asking for decisions.
+
+---
+
+## ✅ Verification & Security Checklist
+
+**P0 Sign-off (Phase 9)**
+- [ ] **Cross-tenant isolation:** Workspace A user cannot read/write Workspace B channels, messages, files, search results (API + RLS level)
+- [ ] **Unauthenticated sweep:** every protected endpoint → `401`; WS without valid ticket fails; reused ticket rejected
+- [ ] **Permission engine:** role hierarchy enforced; overwrites resolve in documented order; Administrator bypass works; private channels invisible without `View Channel`
+- [ ] **Eviction:** removed/demoted user loses live socket subscriptions and search visibility within seconds
+- [ ] **Rate limits:** auth, 2FA, chat burst, broadcast mentions, uploads → `429`
+- [ ] **Auth flows:** email verification required; reset token single-use; TOTP replay rejected; recovery code single-use; passkey login works; HIBP + Turnstile enforced
+- [ ] **Idempotency & sync:** duplicate `POST /messages` inserts 1 row; reconnect after edit/delete/reaction replays via `seq` with zero gaps/duplicates; seq-gap beyond retention triggers full refetch
+- [ ] **Undo send / edit history:** undo within 5s prevents delivery; edits stored in `message_edits`; "(edited)" label shown
+- [ ] **SSRF & upload:** unfurler blocks `127.0.0.1`, `169.254.169.254`, private-CIDR redirects; spoofed `.png` rejected; EXIF GPS stripped
+- [ ] **Audit immutability:** app DB role gets permission error on `UPDATE`/`DELETE` of `audit_logs`
+- [ ] **Frontend performance:** 2,000+ messages scroll smoothly, zero upward jump on prepend, zero console errors
+- [ ] **Unread navigation:** mark-as-unread, jump-to-first-unread, jump-to-date work; Unreads view accurate
+- [ ] **Multi-device presence & push:** closing 1 of 2 devices keeps user online; active desktop suppresses mobile push within 45s window
+- [ ] **Integrations:** OAuth tokens encrypted; disconnect revokes; GitHub/Drive cards respect SSRF rules
+- [ ] **Accessibility & theming:** keyboard-only navigation works; dark mode contrast OK; reduced motion respected
+- [ ] **Account lifecycle:** data export produces complete archive; account deletion follows decided policy
+- [ ] **Backups:** PITR restore drill completed successfully; error tracking receives test exception
+
+**P1 additions (checked when those phases ship):** moderation hierarchy cannot be bypassed; one-time messages purge after first view and never appear in search/notifications; broadcast-mention confirm + rate limit; polls anonymous mode leaks no voter identities.
+
+---
+
+## 👤 Author
+
+**Tauqeer Khan**
+- [GitHub](https://github.com/Tauqeer7Khan)

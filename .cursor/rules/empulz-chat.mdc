@@ -1,0 +1,18 @@
+---
+description: Core project rules for Empulz Chat
+alwaysApply: true
+---
+
+# Empulz Chat: Always-on rules
+
+- STATUS.md in the repo root is the single source of truth. Read it before any task.
+- Work only on the step the developer's prompt names. Never build ahead.
+- Never build, scaffold or stub Deferred / On Hold / Rejected items from STATUS.md. Ask the developer instead.
+- Never weaken security (RLS, permission checks, rate limits, SSRF checks, idempotency) to fix a bug.
+- Banned: OFFSET pagination on messages/audit_logs/channel_events, UUIDv4/SERIAL message PKs, JWT in WebSocket URLs, dangerouslySetInnerHTML, API-proxied file uploads, plaintext secrets, raw SQL string interpolation.
+- Brand strings only from packages/shared/src/constants/brand.ts.
+- English-only UI. No i18n machinery.
+- Do not guess dependency versions; install with the package manager so latest resolves, then report versions.
+- Do not add dependencies the prompt did not list. If one seems necessary, stop and ask.
+- Do not commit to git unless told to.
+- Always finish with the report format the prompt requests (files, real command output, checklist ✅/❌, deviations).
