@@ -1,0 +1,525 @@
+import React, { useEffect, useState } from "react";
+import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Link2,
+  Loader2,
+  LogOut,
+  ShieldAlert,
+  Trash2,
+  Users,
+} from "lucide-react";
+import { WORKSPACE_ROLES, hasRole, type WorkspaceRole } from "@empulz/shared";
+import { Button } from "../components/ui/button";
+import { WorkspaceRail } from "../components/workspace/workspace-rail";
+import { ApiError } from "../lib/api-client";
+import {
+  buildInviteUrl,
+  clearWorkspaceCache,
+  createWorkspaceInvite,
+  listWorkspaceInvites,
+  listWorkspaceMembers,
+  listWorkspaces,
+  removeWorkspaceMember,
+  revokeWorkspaceInvite,
+  updateWorkspaceMemberRole,
+  workspaceKeys,
+} from "../lib/workspace-api";
+import { useAuthStore } from "../stores/auth";
+import { useUiStore } from "../stores/ui";
+
+export function WorkspaceSettingsView() {
+  const { workspaceId } = useParams<{ workspaceId: string }>();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const currentUserId = useAuthStore((s) => s.user?.id ?? "");
+  const showToast = useUiStore((s) => s.showToast);
+
+  const [activeTab, setActiveTab] = useState<"members" | "invites">("members");
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  // Invite form state
+  const [maxUsesInput, setMaxUsesInput] = useState("");
+  const [expiresHoursInput, setExpiresHoursInput] = useState("168");
+  const [isCreatingInvite, setIsCreatingInvite] = useState(false);
+  const [createdInviteLink, setCreatedInviteLink] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const workspacesQuery = useQuery({
+    queryKey: workspaceKeys.all,
+    queryFn: listWorkspaces,
+  });
+
+  const workspaces = workspacesQuery.data ?? [];
+  const activeWorkspace = workspaces.find((w) => w.id === workspaceId);
+  const myRole = activeWorkspace?.role ?? "member";
+  const canManageInvites = hasRole(myRole, "admin");
+  const isOwner = hasRole(myRole, "owner");
+
+  const membersQuery = useQuery({
+    queryKey: workspaceKeys.members(workspaceId ?? ""),
+    queryFn: () => listWorkspaceMembers(workspaceId!),
+    enabled: Boolean(workspaceId),
+    retry: false,
+  });
+
+  const invitesQuery = useQuery({
+    queryKey: workspaceKeys.invites(workspaceId ?? ""),
+    queryFn: () => listWorkspaceInvites(workspaceId!),
+    enabled: Boolean(workspaceId && canManageInvites && activeTab === "invites"),
+    retry: false,
+  });
+
+  // Redirect cleanly if 403/404 on workspace
+  useEffect(() => {
+    if (!workspaceId) return;
+    if (membersQuery.isError) {
+      const err = membersQuery.error;
+      if (err instanceof ApiError && (err.statusCode === 403 || err.statusCode === 404)) {
+        clearWorkspaceCache(workspaceId);
+        void queryClient.invalidateQueries({ queryKey: workspaceKeys.all });
+        showToast("Workspace unavailable or access removed", "error");
+        navigate("/", { replace: true });
+      }
+    } else if (workspacesQuery.isSuccess && !activeWorkspace) {
+      clearWorkspaceCache(workspaceId);
+      showToast("Workspace not found or access denied", "error");
+      navigate("/", { replace: true });
+    }
+  }, [
+    workspaceId,
+    membersQuery.isError,
+    membersQuery.error,
+    workspacesQuery.isSuccess,
+    activeWorkspace,
+    queryClient,
+    showToast,
+    navigate,
+  ]);
+
+  if (!workspaceId) {
+    return <Navigate to="/" replace />;
+  }
+
+  const handleRoleChange = async (userId: string, nextRole: WorkspaceRole) => {
+    setActionError(null);
+    try {
+      await updateWorkspaceMemberRole(workspaceId, userId, nextRole);
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.members(workspaceId) });
+      showToast("Member role updated");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to update role");
+    }
+  };
+
+  const handleRemoveMember = async (userId: string, displayName: string) => {
+    setActionError(null);
+    try {
+      await removeWorkspaceMember(workspaceId, userId);
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.members(workspaceId) });
+      showToast(`Removed ${displayName} from workspace`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to remove member");
+    }
+  };
+
+  const handleLeaveWorkspace = async () => {
+    setActionError(null);
+    try {
+      await removeWorkspaceMember(workspaceId, "me");
+      clearWorkspaceCache(workspaceId);
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.all });
+      showToast(`Left ${activeWorkspace?.name ?? "workspace"}`);
+      navigate("/", { replace: true });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not leave workspace");
+    }
+  };
+
+  const handleCreateInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isCreatingInvite) return;
+    setActionError(null);
+    setCreatedInviteLink(null);
+    setCopied(false);
+
+    const maxUsesNum = maxUsesInput.trim() ? Number(maxUsesInput.trim()) : null;
+    const expiresNum = expiresHoursInput.trim() ? Number(expiresHoursInput.trim()) : 168;
+
+    setIsCreatingInvite(true);
+    try {
+      const invite = await createWorkspaceInvite(workspaceId, {
+        maxUses: maxUsesNum,
+        expiresInHours: expiresNum,
+      });
+      setCreatedInviteLink(buildInviteUrl(invite.token));
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.invites(workspaceId) });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to create invite");
+    } finally {
+      setIsCreatingInvite(false);
+    }
+  };
+
+  const handleCopyInvite = async () => {
+    if (!createdInviteLink) return;
+    try {
+      await navigator.clipboard.writeText(createdInviteLink);
+      setCopied(true);
+      showToast("Invite link copied to clipboard");
+    } catch {
+      showToast("Failed to copy link", "error");
+    }
+  };
+
+  const handleRevokeInvite = async (inviteId: string) => {
+    setActionError(null);
+    try {
+      await revokeWorkspaceInvite(workspaceId, inviteId);
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.invites(workspaceId) });
+      showToast("Invite revoked");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to revoke invite");
+    }
+  };
+
+  if (workspacesQuery.isLoading || !activeWorkspace) {
+    return (
+      <div role="status" className="flex-1 flex items-center justify-center p-6 text-sm text-muted">
+        Loading workspace settings...
+      </div>
+    );
+  }
+
+  const members = membersQuery.data ?? [];
+  const invites = invitesQuery.data ?? [];
+
+  return (
+    <div className="flex flex-1 overflow-hidden min-h-0 bg-background text-text">
+      <WorkspaceRail workspaces={workspaces} activeWorkspaceId={workspaceId} />
+
+      <main id="main-content" className="flex-1 overflow-y-auto p-6">
+        <div className="max-w-3xl mx-auto space-y-6">
+          <div className="flex items-center justify-between gap-4 border-b border-border pb-4">
+            <div className="space-y-1">
+              <Link
+                to={`/w/${workspaceId}`}
+                className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-text"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back to {activeWorkspace.name}
+              </Link>
+              <h1 className="text-xl font-bold text-text">{activeWorkspace.name} Settings</h1>
+            </div>
+            <span className="text-xs px-2.5 py-1 rounded-full bg-surface border border-border text-muted uppercase tracking-wider font-semibold">
+              Your role: {myRole}
+            </span>
+          </div>
+
+          {actionError && (
+            <div
+              role="alert"
+              className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-danger text-sm"
+            >
+              {actionError}
+            </div>
+          )}
+
+          {/* Tabs */}
+          <div
+            role="tablist"
+            aria-label="Workspace settings sections"
+            className="flex gap-2 border-b border-border"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "members"}
+              onClick={() => setActiveTab("members")}
+              className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
+                activeTab === "members"
+                  ? "border-primary text-primary"
+                  : "border-transparent text-muted hover:text-text"
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Users className="h-4 w-4" />
+                Members
+              </span>
+            </button>
+
+            {canManageInvites && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "invites"}
+                onClick={() => setActiveTab("invites")}
+                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
+                  activeTab === "invites"
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted hover:text-text"
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Link2 className="h-4 w-4" />
+                  Invites
+                </span>
+              </button>
+            )}
+          </div>
+
+          {/* Members Tab */}
+          {activeTab === "members" && (
+            <section aria-label="Members" className="space-y-6">
+              {membersQuery.isLoading ? (
+                <div role="status" className="text-sm text-muted">
+                  Loading members...
+                </div>
+              ) : membersQuery.isError ? (
+                <div role="alert" className="space-y-2">
+                  <p className="text-sm text-danger">Failed to load members.</p>
+                  <Button size="sm" variant="outline" onClick={() => membersQuery.refetch()}>
+                    Retry
+                  </Button>
+                </div>
+              ) : (
+                <div className="bg-surface border border-border rounded-xl divide-y divide-border">
+                  {members.map((member) => {
+                    const isSelf = member.id === currentUserId;
+                    const canChangeRole = isOwner && !isSelf;
+                    const canRemove =
+                      !isSelf &&
+                      (isOwner || (hasRole(myRole, "admin") && !hasRole(member.role, "admin")));
+
+                    return (
+                      <div
+                        key={member.id}
+                        className="p-4 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-sm text-text">
+                              {member.displayName}
+                            </span>
+                            {isSelf && (
+                              <span className="text-[11px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-medium">
+                                You
+                              </span>
+                            )}
+                            <span className="text-[11px] px-2 py-0.5 rounded bg-background border border-border text-muted uppercase tracking-wider">
+                              {member.role}
+                            </span>
+                          </div>
+                          {member.email && (
+                            <p className="text-xs text-muted mt-0.5">{member.email}</p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {canChangeRole && (
+                            <select
+                              aria-label={`Role for ${member.displayName}`}
+                              value={member.role}
+                              onChange={(e) =>
+                                handleRoleChange(member.id, e.target.value as WorkspaceRole)
+                              }
+                              className="px-2.5 py-1.5 rounded-md bg-background border border-border text-xs text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                            >
+                              {WORKSPACE_ROLES.map((r) => (
+                                <option key={r} value={r}>
+                                  {r}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+
+                          {canRemove && (
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() => handleRemoveMember(member.id, member.displayName)}
+                              className="gap-1 text-xs"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Remove
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Leave Workspace */}
+              <div className="p-4 rounded-xl border border-danger/30 bg-danger/5 flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5 text-sm font-semibold text-text">
+                    <ShieldAlert className="h-4 w-4 text-danger" />
+                    Leave workspace
+                  </div>
+                  <p className="text-xs text-muted">
+                    Leaving removes your access to channels in {activeWorkspace.name}.
+                  </p>
+                </div>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={handleLeaveWorkspace}
+                  className="gap-1.5"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Leave workspace
+                </Button>
+              </div>
+            </section>
+          )}
+
+          {/* Invites Tab (Admin+) */}
+          {activeTab === "invites" && canManageInvites && (
+            <section aria-label="Invites" className="space-y-6">
+              <form
+                onSubmit={handleCreateInvite}
+                className="bg-surface border border-border rounded-xl p-5 space-y-4"
+              >
+                <h2 className="text-sm font-semibold text-text">Create invite link</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="invite-max-uses"
+                      className="block text-xs font-medium text-text"
+                    >
+                      Max uses (optional)
+                    </label>
+                    <input
+                      id="invite-max-uses"
+                      type="number"
+                      min={1}
+                      value={maxUsesInput}
+                      onChange={(e) => setMaxUsesInput(e.target.value)}
+                      placeholder="Unlimited"
+                      className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm text-text"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="invite-expires" className="block text-xs font-medium text-text">
+                      Expires in hours (1-168)
+                    </label>
+                    <input
+                      id="invite-expires"
+                      type="number"
+                      min={1}
+                      max={168}
+                      value={expiresHoursInput}
+                      onChange={(e) => setExpiresHoursInput(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm text-text"
+                    />
+                  </div>
+                </div>
+                <Button type="submit" disabled={isCreatingInvite} className="gap-1.5">
+                  {isCreatingInvite && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Create invite
+                </Button>
+              </form>
+
+              {/* Show full invite link ONCE */}
+              {createdInviteLink && (
+                <div
+                  role="status"
+                  className="p-4 rounded-xl border border-primary/40 bg-primary/5 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-primary">
+                      Invite created — copy it now, it won&apos;t be shown again.
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleCopyInvite}
+                      className="gap-1.5"
+                    >
+                      {copied ? (
+                        <Check className="h-3.5 w-3.5" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      {copied ? "Copied" : "Copy"}
+                    </Button>
+                  </div>
+                  <code className="block p-2.5 rounded bg-background border border-border text-xs break-all select-all">
+                    {createdInviteLink}
+                  </code>
+                </div>
+              )}
+
+              {/* Existing invites list (no tokens) */}
+              <div className="space-y-2">
+                <h2 className="text-sm font-semibold text-text">Existing invites</h2>
+                {invitesQuery.isLoading ? (
+                  <p className="text-xs text-muted">Loading invites...</p>
+                ) : invites.length === 0 ? (
+                  <p className="text-xs text-muted">No invites created yet.</p>
+                ) : (
+                  <div className="bg-surface border border-border rounded-xl divide-y divide-border">
+                    {invites.map((inv) => {
+                      const isRevoked = Boolean(inv.revokedAt);
+                      const isExpired = new Date(inv.expiresAt) <= new Date();
+                      const isExhausted = inv.maxUses !== null && inv.useCount >= inv.maxUses;
+                      const isActive = !isRevoked && !isExpired && !isExhausted;
+
+                      return (
+                        <div
+                          key={inv.id}
+                          className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-text">{inv.id.slice(0, 8)}...</span>
+                              <span
+                                className={`px-2 py-0.5 rounded font-medium ${
+                                  isActive
+                                    ? "bg-primary/10 text-primary"
+                                    : "bg-danger/10 text-danger"
+                                }`}
+                              >
+                                {isRevoked
+                                  ? "Revoked"
+                                  : isExpired
+                                    ? "Expired"
+                                    : isExhausted
+                                      ? "Exhausted"
+                                      : "Active"}
+                              </span>
+                            </div>
+                            <p className="text-muted">
+                              Uses: {inv.useCount} / {inv.maxUses ?? "∞"} • Expires:{" "}
+                              {new Date(inv.expiresAt).toLocaleString()}
+                            </p>
+                          </div>
+
+                          {isActive && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleRevokeInvite(inv.id)}
+                            >
+                              Revoke
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

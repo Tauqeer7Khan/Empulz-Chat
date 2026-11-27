@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Pool } from "pg";
-import { z, type WorkspaceRole } from "@empulz/shared";
+import { hasRole, z, type WorkspaceRole } from "@empulz/shared";
 import { withTenantContext } from "../security/rls-context.js";
 
 declare module "fastify" {
@@ -14,17 +14,7 @@ declare module "fastify" {
 }
 
 export * from "./channel-access.js";
-export { type WorkspaceRole } from "@empulz/shared";
-
-export const roleRank: Record<WorkspaceRole, number> = {
-  member: 1,
-  admin: 2,
-  owner: 3,
-};
-
-export function hasRole(role: WorkspaceRole, minRole: WorkspaceRole): boolean {
-  return (roleRank[role] ?? 0) >= (roleRank[minRole] ?? 0);
-}
+export { roleRank, hasRole, type WorkspaceRole } from "@empulz/shared";
 
 export function requireRole(minRole: WorkspaceRole) {
   return async (request: FastifyRequest, reply: FastifyReply) => {

@@ -1,11 +1,24 @@
-import React from "react";
-import { Outlet, Link, useLocation, useNavigate } from "react-router";
-import { Activity, LogOut, MessageSquare } from "lucide-react";
+import React, { useEffect } from "react";
+import { Outlet, Link, useLocation, useNavigate, Routes, Route } from "react-router";
+import { Activity, LogOut, MessageSquare, X } from "lucide-react";
 import { BRAND_NAME } from "@empulz/shared";
 import { ThemeToggle } from "./components/theme-toggle";
 import { SkipLink } from "./components/skip-link";
+import { ProtectedRoute, GuestRoute } from "./components/route-guards";
 import { useAuthStore } from "./stores/auth";
+import { useUiStore } from "./stores/ui";
+import { clearLastWorkspaceId } from "./lib/workspace-api";
 import { queryClient } from "./lib/query-client";
+import { StatusView } from "./views/status-view";
+import { NotFoundView } from "./views/not-found-view";
+import { LoginView } from "./views/login-view";
+import { SignupView } from "./views/signup-view";
+import { ProfileView } from "./views/profile-view";
+import { RootRedirectView } from "./views/root-redirect-view";
+import { OnboardingView } from "./views/onboarding-view";
+import { InviteView } from "./views/invite-view";
+import { WorkspaceShell } from "./views/workspace-shell";
+import { WorkspaceSettingsView } from "./views/workspace-settings-view";
 
 export function RootLayout() {
   const location = useLocation();
@@ -13,9 +26,23 @@ export function RootLayout() {
   const user = useAuthStore((s) => s.user);
   const status = useAuthStore((s) => s.status);
   const logout = useAuthStore((s) => s.logout);
+  const toast = useUiStore((s) => s.toast);
+  const dismissToast = useUiStore((s) => s.dismissToast);
+  const clearPendingInviteToken = useUiStore((s) => s.clearPendingInviteToken);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => {
+      dismissToast();
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [toast, dismissToast]);
 
   const handleLogout = async () => {
     await logout();
+    clearPendingInviteToken();
+    clearLastWorkspaceId();
+    dismissToast();
     queryClient.clear();
     navigate("/login");
   };
@@ -48,7 +75,7 @@ export function RootLayout() {
             <Link
               to="/"
               className={`px-2.5 py-1.5 rounded-md font-medium transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none ${
-                location.pathname === "/"
+                location.pathname === "/" || location.pathname.startsWith("/w/")
                   ? "bg-surface/80 text-primary font-semibold"
                   : "text-muted hover:text-text hover:bg-surface/40"
               }`}
@@ -115,10 +142,64 @@ export function RootLayout() {
         </div>
       </header>
 
+      {/* Global Toast Banner */}
+      {toast ? (
+        <div
+          role={toast.variant === "error" ? "alert" : "status"}
+          className={`fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-lg border px-4 py-2.5 text-sm shadow-lg ${
+            toast.variant === "error"
+              ? "border-danger/30 bg-surface text-danger"
+              : "border-border bg-surface text-text"
+          }`}
+        >
+          <span>{toast.message}</span>
+          <button
+            type="button"
+            onClick={dismissToast}
+            aria-label="Dismiss notification"
+            className="rounded p-0.5 text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ) : null}
+
       {/* Main Outlet */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <Outlet />
       </div>
     </div>
+  );
+}
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      {/* Guest-only routes: /login, /signup */}
+      <Route element={<GuestRoute />}>
+        <Route path="/login" element={<LoginView />} />
+        <Route path="/signup" element={<SignupView />} />
+      </Route>
+
+      {/* Root layout routes */}
+      <Route element={<RootLayout />}>
+        {/* Invite link handler strips URL fragment token before auth redirect */}
+        <Route path="/invite" element={<InviteView />} />
+
+        {/* Protected routes */}
+        <Route element={<ProtectedRoute />}>
+          <Route path="/" element={<RootRedirectView />} />
+          <Route path="/onboarding" element={<OnboardingView />} />
+          <Route path="/w/:workspaceId" element={<WorkspaceShell />} />
+          <Route path="/w/:workspaceId/c/:channelId" element={<WorkspaceShell />} />
+          <Route path="/w/:workspaceId/settings" element={<WorkspaceSettingsView />} />
+          <Route path="/settings/profile" element={<ProfileView />} />
+        </Route>
+
+        {/* Public routes */}
+        <Route path="/status" element={<StatusView />} />
+        <Route path="*" element={<NotFoundView />} />
+      </Route>
+    </Routes>
   );
 }

@@ -1,0 +1,337 @@
+import type { WorkspaceRole } from "@empulz/shared";
+import { apiClient } from "./api-client";
+import { queryClient } from "./query-client";
+
+export interface WorkspaceDto {
+  id: string;
+  slug: string;
+  name: string;
+  role: WorkspaceRole;
+  createdAt: string;
+}
+
+export interface WorkspaceMemberDto {
+  id: string;
+  displayName: string;
+  avatarUrl: string | null;
+  role: WorkspaceRole;
+  joinedAt: string;
+  email?: string;
+}
+
+export interface WorkspaceInviteDto {
+  id: string;
+  createdBy: string;
+  expiresAt: string;
+  maxUses: number | null;
+  useCount: number;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+export interface CreatedInviteDto {
+  id: string;
+  token: string;
+  expiresAt: string;
+  maxUses: number | null;
+  createdAt: string;
+}
+
+export interface PublicOrPrivateChannelDto {
+  id: string;
+  workspaceId: string;
+  type: "public" | "private";
+  name: string;
+  topic: string | null;
+  createdBy: string;
+  archivedAt: string | null;
+  createdAt: string;
+  isMember: boolean;
+}
+
+export interface DmChannelDto {
+  id: string;
+  workspaceId: string;
+  type: "dm";
+  dmHash: string;
+  createdAt: string;
+  isMember: true;
+  otherUser: {
+    id: string;
+    displayName: string;
+  } | null;
+  archivedAt?: null;
+  name?: null;
+  topic?: null;
+}
+
+export type ChannelDto = PublicOrPrivateChannelDto | DmChannelDto;
+
+export interface ChannelMemberDto {
+  userId: string;
+  displayName: string;
+  email?: string;
+  role: WorkspaceRole;
+  joinedAt: string;
+}
+
+export const LAST_WORKSPACE_KEY = "empulz.lastWorkspaceId";
+
+export function getLastWorkspaceId(): string | null {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage.getItem(LAST_WORKSPACE_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setLastWorkspaceId(workspaceId: string): void {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(LAST_WORKSPACE_KEY, workspaceId);
+    }
+  } catch {
+    // Ignore storage restriction errors
+  }
+}
+
+export function clearLastWorkspaceId(): void {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(LAST_WORKSPACE_KEY);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+export function clearWorkspaceCache(workspaceId: string): void {
+  queryClient.removeQueries({ queryKey: ["workspace", workspaceId] });
+}
+
+/**
+ * Builds an invite URL placing the raw token ONLY in the URL fragment (#t=...),
+ * never in path or query string, so the token is not sent to servers or Referer headers.
+ */
+export function buildInviteUrl(token: string, origin?: string): string {
+  const baseOrigin = origin ?? (typeof window !== "undefined" ? window.location.origin : "");
+  return `${baseOrigin}/invite#t=${encodeURIComponent(token)}`;
+}
+
+/**
+ * Extracts an invite token from a `#t=<token>` fragment, full invite URL, or raw token string.
+ */
+export function extractInviteTokenFromHash(hash: string): string | null {
+  if (!hash) return null;
+  const cleaned = hash.startsWith("#") ? hash.slice(1) : hash;
+  const params = new URLSearchParams(cleaned);
+  const t = params.get("t");
+  return t && t.trim().length > 0 ? t.trim() : null;
+}
+
+export function extractInviteTokenFromInput(rawInput: string): string | null {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return null;
+
+  // Handle full URL or fragment string
+  const hashIndex = trimmed.indexOf("#");
+  if (hashIndex !== -1) {
+    const fragment = trimmed.slice(hashIndex);
+    const fromHash = extractInviteTokenFromHash(fragment);
+    if (fromHash) return fromHash;
+  }
+
+  // Fallback: if someone typed t=<token> without '#'
+  if (trimmed.startsWith("t=")) {
+    const fromParams = extractInviteTokenFromHash(trimmed);
+    if (fromParams) return fromParams;
+  }
+
+  // Raw token string (disallow spaces)
+  if (!/\s/.test(trimmed) && !trimmed.includes("/")) {
+    return trimmed;
+  }
+
+  return null;
+}
+
+// Query Key Builders (strictly scoped by workspaceId)
+export const workspaceKeys = {
+  all: ["workspaces"] as const,
+  detail: (workspaceId: string) => ["workspace", workspaceId] as const,
+  channels: (workspaceId: string) => ["workspace", workspaceId, "channels"] as const,
+  members: (workspaceId: string) => ["workspace", workspaceId, "members"] as const,
+  invites: (workspaceId: string) => ["workspace", workspaceId, "invites"] as const,
+  channelDetail: (workspaceId: string, channelId: string) =>
+    ["workspace", workspaceId, "channel", channelId] as const,
+  channelMembers: (workspaceId: string, channelId: string) =>
+    ["workspace", workspaceId, "channel", channelId, "members"] as const,
+};
+
+// API Calls
+export async function listWorkspaces(): Promise<WorkspaceDto[]> {
+  const data = await apiClient<{ workspaces: WorkspaceDto[] }>("/workspaces");
+  return data.workspaces;
+}
+
+export async function createWorkspace(name: string): Promise<WorkspaceDto> {
+  const data = await apiClient<{ workspace: WorkspaceDto }>("/workspaces", {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+  return data.workspace;
+}
+
+export async function listWorkspaceMembers(workspaceId: string): Promise<WorkspaceMemberDto[]> {
+  const data = await apiClient<{ members: WorkspaceMemberDto[] }>(
+    `/workspaces/${workspaceId}/members`,
+  );
+  return data.members;
+}
+
+export async function updateWorkspaceMemberRole(
+  workspaceId: string,
+  userId: string,
+  role: WorkspaceRole,
+): Promise<void> {
+  await apiClient<{ status: string }>(`/workspaces/${workspaceId}/members/${userId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ role }),
+  });
+}
+
+export async function removeWorkspaceMember(workspaceId: string, userId: string): Promise<void> {
+  await apiClient<{ status: string }>(`/workspaces/${workspaceId}/members/${userId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function listWorkspaceInvites(workspaceId: string): Promise<WorkspaceInviteDto[]> {
+  const data = await apiClient<{ invites: WorkspaceInviteDto[] }>(
+    `/workspaces/${workspaceId}/invites`,
+  );
+  return data.invites;
+}
+
+export async function createWorkspaceInvite(
+  workspaceId: string,
+  input: { maxUses?: number | null; expiresInHours?: number },
+): Promise<CreatedInviteDto> {
+  const data = await apiClient<{ invite: CreatedInviteDto }>(`/workspaces/${workspaceId}/invites`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.invite;
+}
+
+export async function revokeWorkspaceInvite(workspaceId: string, inviteId: string): Promise<void> {
+  await apiClient<{ status: string }>(`/workspaces/${workspaceId}/invites/${inviteId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function redeemInviteToken(
+  token: string,
+): Promise<{ status: string; workspaceId: string }> {
+  return apiClient<{ status: string; workspaceId: string }>("/invites/redeem", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+}
+
+export async function listChannels(workspaceId: string): Promise<ChannelDto[]> {
+  const data = await apiClient<{ channels: ChannelDto[] }>(`/workspaces/${workspaceId}/channels`);
+  return data.channels;
+}
+
+export async function getChannel(workspaceId: string, channelId: string): Promise<ChannelDto> {
+  const data = await apiClient<{ channel: ChannelDto }>(
+    `/workspaces/${workspaceId}/channels/${channelId}`,
+  );
+  return data.channel;
+}
+
+export async function createChannel(
+  workspaceId: string,
+  input: { name: string; type: "public" | "private"; topic?: string | null },
+): Promise<PublicOrPrivateChannelDto> {
+  const data = await apiClient<{ channel: PublicOrPrivateChannelDto }>(
+    `/workspaces/${workspaceId}/channels`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+  return data.channel;
+}
+
+export async function joinChannel(workspaceId: string, channelId: string): Promise<void> {
+  await apiClient<{ status: string }>(`/workspaces/${workspaceId}/channels/${channelId}/join`, {
+    method: "POST",
+  });
+}
+
+export async function leaveChannel(workspaceId: string, channelId: string): Promise<void> {
+  await apiClient<{ status: string }>(`/workspaces/${workspaceId}/channels/${channelId}/leave`, {
+    method: "POST",
+  });
+}
+
+export async function updateChannel(
+  workspaceId: string,
+  channelId: string,
+  input: { name?: string; topic?: string | null },
+): Promise<PublicOrPrivateChannelDto> {
+  const data = await apiClient<{ channel: PublicOrPrivateChannelDto }>(
+    `/workspaces/${workspaceId}/channels/${channelId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    },
+  );
+  return data.channel;
+}
+
+export async function archiveChannel(workspaceId: string, channelId: string): Promise<void> {
+  await apiClient<{ status: string }>(`/workspaces/${workspaceId}/channels/${channelId}/archive`, {
+    method: "POST",
+  });
+}
+
+export async function unarchiveChannel(workspaceId: string, channelId: string): Promise<void> {
+  await apiClient<{ status: string }>(
+    `/workspaces/${workspaceId}/channels/${channelId}/unarchive`,
+    {
+      method: "POST",
+    },
+  );
+}
+
+export async function listChannelMembers(
+  workspaceId: string,
+  channelId: string,
+): Promise<ChannelMemberDto[]> {
+  const data = await apiClient<{ members: ChannelMemberDto[] }>(
+    `/workspaces/${workspaceId}/channels/${channelId}/members`,
+  );
+  return data.members;
+}
+
+export async function addChannelMember(
+  workspaceId: string,
+  channelId: string,
+  userId: string,
+): Promise<void> {
+  await apiClient<{ status: string }>(`/workspaces/${workspaceId}/channels/${channelId}/members`, {
+    method: "POST",
+    body: JSON.stringify({ userId }),
+  });
+}
+
+export async function createOrGetDm(workspaceId: string, userId: string): Promise<DmChannelDto> {
+  const data = await apiClient<{ channel: DmChannelDto }>(`/workspaces/${workspaceId}/dms`, {
+    method: "POST",
+    body: JSON.stringify({ userId }),
+  });
+  return data.channel;
+}
