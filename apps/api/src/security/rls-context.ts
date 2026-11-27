@@ -70,3 +70,28 @@ export async function withTenantContext<T>(
     client.release();
   }
 }
+
+/**
+ * Executes a callback with the invite token hash GUC set for securely looking up an invite.
+ * Bound to the transaction lifetime via parameterized set_config(..., true).
+ */
+export async function withInviteLookup<T>(
+  pool: Pool,
+  tokenHash: string,
+  fn: (tx: NodePgDatabase<typeof schema>, client: PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.invite_token_hash', $1, true)", [tokenHash]);
+    const tx = drizzle(client, { schema });
+    const result = await fn(tx, client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}

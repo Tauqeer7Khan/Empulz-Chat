@@ -5,6 +5,7 @@ import fastifyCors from "@fastify/cors";
 import fastifyCookie from "@fastify/cookie";
 import { ZodError, type ServerEnv } from "@empulz/shared";
 import { authRoutes } from "./auth/routes.js";
+import { workspaceRoutes } from "./workspaces/routes.js";
 
 export interface DatabaseDependency {
   query(
@@ -15,6 +16,7 @@ export interface DatabaseDependency {
 
 export interface ValkeyDependency {
   ping(): Promise<string>;
+  publish?(channel: string, message: string): Promise<number>;
 }
 
 export interface AppDependencies {
@@ -235,8 +237,9 @@ export async function buildApp(
     });
   });
 
-  // Auth routes mounted under /api/v1
+  // Auth & Workspace routes mounted under /api/v1
   await app.register(authRoutes, { prefix: "/api/v1", deps });
+  await app.register(workspaceRoutes, { prefix: "/api/v1", deps });
 
   return app;
 }

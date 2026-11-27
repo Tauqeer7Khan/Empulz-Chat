@@ -1,0 +1,42 @@
+import { z } from "zod";
+
+export const WORKSPACE_ROLES = ["owner", "admin", "member"] as const;
+export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
+
+export const createWorkspaceSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, "Workspace name is required")
+      .max(128, "Workspace name too long"),
+    workspaceId: z.string().optional(), // Client-supplied workspaceId must be ignored
+  })
+  .strict();
+
+export const createInviteSchema = z
+  .object({
+    maxUses: z.number().int().positive().nullable().optional(),
+    expiresInHours: z.number().int().min(1).max(168).default(168).optional(),
+    workspaceId: z.string().optional(), // Client-supplied workspaceId must be ignored
+  })
+  .strict();
+
+export const redeemInviteSchema = z
+  .object({
+    token: z.string().trim().min(1, "Invite token is required"),
+    workspaceId: z.string().optional(), // Client-supplied workspaceId must be ignored
+  })
+  .strict();
+
+export const updateMemberRoleSchema = z
+  .object({
+    role: z.enum(WORKSPACE_ROLES),
+    workspaceId: z.string().optional(), // Client-supplied workspaceId must be ignored
+  })
+  .strict();
+
+export type CreateWorkspaceInput = z.infer<typeof createWorkspaceSchema>;
+export type CreateInviteInput = z.infer<typeof createInviteSchema>;
+export type RedeemInviteInput = z.infer<typeof redeemInviteSchema>;
+export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleSchema>;

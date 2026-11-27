@@ -2,6 +2,9 @@ import { pgTable, uuid, varchar, text, boolean, timestamp, primaryKey } from "dr
 import { workspaces } from "./workspaces.js";
 import { users } from "./users.js";
 
+// TEMPORARY: Demo Cut shortcut (replaced by real roles/permissions bitfield in Phase 2)
+export type WorkspaceRole = "owner" | "admin" | "member";
+
 export const workspaceMembers = pgTable(
   "workspace_members",
   {
@@ -11,6 +14,8 @@ export const workspaceMembers = pgTable(
     userId: uuid("user_id")
       .references(() => users.id, { onDelete: "cascade" })
       .notNull(),
+    // TEMPORARY: Demo Cut role column (replaced by roles + member_roles in Phase 2)
+    role: text("role").default("member").notNull(),
     isGuest: boolean("is_guest").default(false).notNull(),
     guestExpiresAt: timestamp("guest_expires_at", { withTimezone: true, mode: "date" }),
     statusText: text("status_text"),

@@ -1,0 +1,753 @@
+import crypto from "node:crypto";
+import type { FastifyPluginAsync } from "fastify";
+import type { Pool } from "pg";
+import {
+  createWorkspaceSchema,
+  createInviteSchema,
+  redeemInviteSchema,
+  updateMemberRoleSchema,
+  z,
+} from "@empulz/shared";
+import type { AppDependencies } from "../app.js";
+import { createRequireAuth } from "../auth/middleware.js";
+import { createRateLimiter, type ValkeyRateLimitClient } from "../auth/rate-limiter.js";
+import {
+  createRequireWorkspaceMember,
+  requireRole,
+  hasRole,
+  type WorkspaceRole,
+} from "../authz/index.js";
+import { withTenantContext, withInviteLookup } from "../security/rls-context.js";
+import { recordTenantAuditLog } from "./audit.js";
+
+function slugify(name: string): string {
+  const base = name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  const suffix = crypto.randomBytes(3).toString("hex");
+  return `${base || "workspace"}-${suffix}`;
+}
+
+export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
+  fastify,
+  opts,
+) => {
+  const { deps } = opts;
+  const { db, valkey, config } = deps;
+  const pool = db as unknown as Pool;
+
+  const requireAuth = createRequireAuth(db, config.JWT_ACCESS_SECRET);
+  const requireWorkspaceMember = createRequireWorkspaceMember(pool);
+
+  // Rate limiter for invite redemption: 20/hour per user and per IP (fail closed)
+  const redeemRateLimiter = createRateLimiter(valkey as unknown as ValkeyRateLimitClient, {
+    prefix: "invite_redeem",
+    limit: 20,
+    windowSeconds: 3600,
+    keyExtractor: (req) => {
+      const keys = [`ip:${req.ip}`];
+      if (req.principal?.userId) {
+        keys.push(`user:${req.principal.userId}`);
+      }
+      return keys;
+    },
+  });
+
+  // POST /workspaces
+  fastify.post("/workspaces", { preHandler: [requireAuth] }, async (request, reply) => {
+    const principal = request.principal!;
+    const body = createWorkspaceSchema.parse(request.body);
+
+    const workspaceId = crypto.randomUUID();
+    const slug = slugify(body.name);
+
+    const newWorkspace = await withTenantContext(
+      pool,
+      { workspaceId, userId: principal.userId },
+      async (_tx, client) => {
+        const wsRes = await client.query(
+          `INSERT INTO workspaces (id, slug, name, created_at)
+           VALUES ($1, $2, $3, now())
+           RETURNING id, slug, name, created_at`,
+          [workspaceId, slug, body.name],
+        );
+
+        await client.query(
+          `INSERT INTO workspace_members (workspace_id, user_id, role, joined_at)
+           VALUES ($1, $2, 'owner', now())`,
+          [workspaceId, principal.userId],
+        );
+
+        await recordTenantAuditLog(client, {
+          workspaceId,
+          actorId: principal.userId,
+          actorType: "user",
+          action: "workspace.created",
+          metadata: { name: body.name, slug },
+          ipAddress: request.ip,
+          userAgent: request.headers["user-agent"],
+        });
+
+        return wsRes.rows[0] as {
+          id: string;
+          slug: string;
+          name: string;
+          created_at: Date;
+        };
+      },
+    );
+
+    return reply.status(201).send({
+      workspace: {
+        id: newWorkspace.id,
+        slug: newWorkspace.slug,
+        name: newWorkspace.name,
+        role: "owner",
+        createdAt: newWorkspace.created_at,
+      },
+    });
+  });
+
+  // GET /workspaces (mine + my role)
+  fastify.get("/workspaces", { preHandler: [requireAuth] }, async (request, reply) => {
+    const principal = request.principal!;
+    const res = await withTenantContext(pool, { userId: principal.userId }, async (_tx, client) => {
+      return client.query(
+        `SELECT w.id, w.slug, w.name, m.role, w.created_at
+         FROM workspaces w
+         JOIN workspace_members m ON m.workspace_id = w.id
+         WHERE m.user_id = $1
+         ORDER BY w.created_at DESC`,
+        [principal.userId],
+      );
+    });
+
+    return reply.status(200).send({
+      workspaces: res.rows.map(
+        (r: { id: string; slug: string; name: string; role: string; created_at: Date }) => ({
+          id: r.id,
+          slug: r.slug,
+          name: r.name,
+          role: r.role,
+          createdAt: r.created_at,
+        }),
+      ),
+    });
+  });
+
+  // GET /workspaces/:workspaceId
+  fastify.get(
+    "/workspaces/:workspaceId",
+    { preHandler: [requireAuth, requireWorkspaceMember] },
+    async (request, reply) => {
+      const { workspaceId, role } = request.membership!;
+      const res = await withTenantContext(
+        pool,
+        { workspaceId, userId: request.principal!.userId },
+        async (_tx, client) => {
+          return client.query(
+            `SELECT id, slug, name, created_at
+             FROM workspaces
+             WHERE id = $1`,
+            [workspaceId],
+          );
+        },
+      );
+
+      const ws = res.rows[0] as
+        { id: string; slug: string; name: string; created_at: Date } | undefined;
+      if (!ws) {
+        return reply.status(403).send({
+          error: { code: "FORBIDDEN", message: "Forbidden", requestId: request.id },
+        });
+      }
+
+      return reply.status(200).send({
+        workspace: {
+          id: ws.id,
+          slug: ws.slug,
+          name: ws.name,
+          role,
+          createdAt: ws.created_at,
+        },
+      });
+    },
+  );
+
+  // GET /workspaces/:workspaceId/members (displayName, role, joinedAt; email only for admin+)
+  fastify.get(
+    "/workspaces/:workspaceId/members",
+    { preHandler: [requireAuth, requireWorkspaceMember] },
+    async (request, reply) => {
+      const { workspaceId, role } = request.membership!;
+      const canSeeEmail = hasRole(role, "admin");
+
+      const res = await withTenantContext(
+        pool,
+        { workspaceId, userId: request.principal!.userId },
+        async (_tx, client) => {
+          return client.query(
+            `SELECT m.user_id, u.email, u.display_name, u.avatar_url, m.role, m.joined_at
+             FROM workspace_members m
+             JOIN users u ON u.id = m.user_id
+             WHERE m.workspace_id = $1
+             ORDER BY m.joined_at ASC`,
+            [workspaceId],
+          );
+        },
+      );
+
+      return reply.status(200).send({
+        members: res.rows.map(
+          (r: {
+            user_id: string;
+            email: string;
+            display_name: string;
+            avatar_url: string | null;
+            role: string;
+            joined_at: Date;
+          }) => ({
+            id: r.user_id,
+            displayName: r.display_name,
+            avatarUrl: r.avatar_url,
+            role: r.role,
+            joinedAt: r.joined_at,
+            ...(canSeeEmail ? { email: r.email } : {}),
+          }),
+        ),
+      });
+    },
+  );
+
+  // POST /workspaces/:workspaceId/invites (admin+; returns raw token ONCE)
+  fastify.post(
+    "/workspaces/:workspaceId/invites",
+    { preHandler: [requireAuth, requireWorkspaceMember, requireRole("admin")] },
+    async (request, reply) => {
+      const { workspaceId } = request.membership!;
+      const principal = request.principal!;
+      const body = createInviteSchema.parse(request.body ?? {});
+
+      const rawToken = crypto.randomBytes(32).toString("hex");
+      const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+      const expiresInHours = body.expiresInHours ?? 168;
+      const expiresAt = new Date(Date.now() + expiresInHours * 3600 * 1000);
+
+      const res = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const invRes = await client.query(
+            `INSERT INTO workspace_invites (
+               workspace_id,
+               token_hash,
+               created_by,
+               expires_at,
+               max_uses,
+               use_count,
+               created_at
+             ) VALUES ($1, $2, $3, $4, $5, 0, now())
+             RETURNING id, expires_at, max_uses, created_at`,
+            [workspaceId, tokenHash, principal.userId, expiresAt, body.maxUses ?? null],
+          );
+
+          const row = invRes.rows[0] as {
+            id: string;
+            expires_at: Date;
+            max_uses: number | null;
+            created_at: Date;
+          };
+
+          await recordTenantAuditLog(client, {
+            workspaceId,
+            actorId: principal.userId,
+            actorType: "user",
+            action: "invite.created",
+            metadata: {
+              inviteId: row.id,
+              maxUses: body.maxUses ?? null,
+              expiresAt,
+            },
+            ipAddress: request.ip,
+            userAgent: request.headers["user-agent"],
+          });
+
+          return row;
+        },
+      );
+
+      return reply.status(201).send({
+        invite: {
+          id: res.id,
+          token: rawToken,
+          expiresAt: res.expires_at,
+          maxUses: res.max_uses,
+          createdAt: res.created_at,
+        },
+      });
+    },
+  );
+
+  // GET /workspaces/:workspaceId/invites (admin+, no tokens)
+  fastify.get(
+    "/workspaces/:workspaceId/invites",
+    { preHandler: [requireAuth, requireWorkspaceMember, requireRole("admin")] },
+    async (request, reply) => {
+      const { workspaceId } = request.membership!;
+      const res = await withTenantContext(
+        pool,
+        { workspaceId, userId: request.principal!.userId },
+        async (_tx, client) => {
+          return client.query(
+            `SELECT id, created_by, expires_at, max_uses, use_count, revoked_at, created_at
+             FROM workspace_invites
+             WHERE workspace_id = $1
+             ORDER BY created_at DESC`,
+            [workspaceId],
+          );
+        },
+      );
+
+      return reply.status(200).send({
+        invites: res.rows.map(
+          (r: {
+            id: string;
+            created_by: string;
+            expires_at: Date;
+            max_uses: number | null;
+            use_count: number;
+            revoked_at: Date | null;
+            created_at: Date;
+          }) => ({
+            id: r.id,
+            createdBy: r.created_by,
+            expiresAt: r.expires_at,
+            maxUses: r.max_uses,
+            useCount: r.use_count,
+            revokedAt: r.revoked_at,
+            createdAt: r.created_at,
+          }),
+        ),
+      });
+    },
+  );
+
+  // DELETE /workspaces/:workspaceId/invites/:inviteId (revoke)
+  fastify.delete(
+    "/workspaces/:workspaceId/invites/:inviteId",
+    { preHandler: [requireAuth, requireWorkspaceMember, requireRole("admin")] },
+    async (request, reply) => {
+      const { workspaceId } = request.membership!;
+      const { inviteId } = request.params as { inviteId?: string };
+
+      if (!inviteId || !z.string().uuid().safeParse(inviteId).success) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Invite not found", requestId: request.id },
+        });
+      }
+
+      const res = await withTenantContext(
+        pool,
+        { workspaceId, userId: request.principal!.userId },
+        async (_tx, client) => {
+          const updateRes = await client.query(
+            `UPDATE workspace_invites
+             SET revoked_at = now()
+             WHERE id = $1 AND workspace_id = $2 AND revoked_at IS NULL
+             RETURNING id`,
+            [inviteId, workspaceId],
+          );
+
+          if (updateRes.rows.length === 0) {
+            return null;
+          }
+
+          await recordTenantAuditLog(client, {
+            workspaceId,
+            actorId: request.principal!.userId,
+            actorType: "user",
+            action: "invite.revoked",
+            metadata: { inviteId },
+            ipAddress: request.ip,
+            userAgent: request.headers["user-agent"],
+          });
+
+          return updateRes.rows[0];
+        },
+      );
+
+      if (!res) {
+        return reply.status(404).send({
+          error: {
+            code: "NOT_FOUND",
+            message: "Invite not found or already revoked",
+            requestId: request.id,
+          },
+        });
+      }
+
+      return reply.status(200).send({ status: "ok" });
+    },
+  );
+
+  // POST /invites/redeem {token}
+  fastify.post(
+    "/invites/redeem",
+    { preHandler: [requireAuth, redeemRateLimiter] },
+    async (request, reply) => {
+      const principal = request.principal!;
+      const body = redeemInviteSchema.parse(request.body);
+
+      const tokenHash = crypto.createHash("sha256").update(body.token.trim()).digest("hex");
+
+      // 1. Lookup tx with invite token GUC -> trusted workspace_id from DB
+      const lookup = await withInviteLookup(pool, tokenHash, async (_tx, client) => {
+        const res = await client.query(
+          `SELECT id, workspace_id
+           FROM workspace_invites
+           WHERE token_hash = $1`,
+          [tokenHash],
+        );
+        return res.rows[0] as { id: string; workspace_id: string } | undefined;
+      });
+
+      if (!lookup) {
+        return reply.status(404).send({
+          error: {
+            code: "NOT_FOUND",
+            message: "Invite not found or invalid",
+            requestId: request.id,
+          },
+        });
+      }
+
+      // 2. New withTenantContext tx on that workspace: re-select FOR UPDATE, validate, insert member, increment use_count, audit
+      const result = await withTenantContext(
+        pool,
+        { workspaceId: lookup.workspace_id, userId: principal.userId },
+        async (_tx, client) => {
+          const inviteRes = await client.query(
+            `SELECT id, workspace_id, expires_at, max_uses, use_count, revoked_at
+             FROM workspace_invites
+             WHERE id = $1
+             FOR UPDATE`,
+            [lookup.id],
+          );
+
+          const invite = inviteRes.rows[0] as
+            | {
+                id: string;
+                workspace_id: string;
+                expires_at: Date;
+                max_uses: number | null;
+                use_count: number;
+                revoked_at: Date | null;
+              }
+            | undefined;
+
+          if (!invite) {
+            return { error: "NOT_FOUND" as const };
+          }
+
+          const now = new Date();
+          if (
+            invite.revoked_at !== null ||
+            invite.expires_at <= now ||
+            (invite.max_uses !== null && invite.use_count >= invite.max_uses)
+          ) {
+            return { error: "NOT_FOUND" as const };
+          }
+
+          // Check if already a member (idempotent)
+          const memberRes = await client.query(
+            `SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`,
+            [lookup.workspace_id, principal.userId],
+          );
+
+          if (memberRes.rows.length > 0) {
+            return { status: "ok" as const, workspaceId: lookup.workspace_id, alreadyMember: true };
+          }
+
+          // Insert new member
+          await client.query(
+            `INSERT INTO workspace_members (workspace_id, user_id, role, joined_at)
+             VALUES ($1, $2, 'member', now())
+             ON CONFLICT (workspace_id, user_id) DO NOTHING`,
+            [lookup.workspace_id, principal.userId],
+          );
+
+          // Increment use_count
+          await client.query(
+            `UPDATE workspace_invites
+             SET use_count = use_count + 1
+             WHERE id = $1`,
+            [invite.id],
+          );
+
+          // Audit log
+          await recordTenantAuditLog(client, {
+            workspaceId: lookup.workspace_id,
+            actorId: principal.userId,
+            actorType: "user",
+            action: "invite.redeemed",
+            metadata: { inviteId: invite.id },
+            ipAddress: request.ip,
+            userAgent: request.headers["user-agent"],
+          });
+
+          return { status: "ok" as const, workspaceId: lookup.workspace_id, alreadyMember: false };
+        },
+      );
+
+      if ("error" in result && result.error === "NOT_FOUND") {
+        return reply.status(404).send({
+          error: {
+            code: "NOT_FOUND",
+            message: "Invite not found or invalid",
+            requestId: request.id,
+          },
+        });
+      }
+
+      return reply.status(200).send({
+        status: "ok",
+        workspaceId: result.workspaceId,
+      });
+    },
+  );
+
+  // PATCH /workspaces/:workspaceId/members/:userId {role} (owner only; cannot change owner; never leave zero owners)
+  fastify.patch(
+    "/workspaces/:workspaceId/members/:userId",
+    { preHandler: [requireAuth, requireWorkspaceMember, requireRole("owner")] },
+    async (request, reply) => {
+      const { workspaceId } = request.membership!;
+      const { userId: targetUserId } = request.params as { userId?: string };
+      const body = updateMemberRoleSchema.parse(request.body);
+
+      if (!targetUserId || !z.string().uuid().safeParse(targetUserId).success) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Member not found", requestId: request.id },
+        });
+      }
+
+      const res = await withTenantContext(
+        pool,
+        { workspaceId, userId: request.principal!.userId },
+        async (_tx, client) => {
+          const targetRes = await client.query(
+            `SELECT user_id, role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2 FOR UPDATE`,
+            [workspaceId, targetUserId],
+          );
+
+          const target = targetRes.rows[0] as { user_id: string; role: WorkspaceRole } | undefined;
+          if (!target) {
+            return { error: "NOT_FOUND" as const };
+          }
+
+          // Never leave zero owners
+          if (hasRole(target.role, "owner") && !hasRole(body.role, "owner")) {
+            const countRes = await client.query(
+              `SELECT count(*)::int as count FROM workspace_members WHERE workspace_id = $1 AND role = 'owner'`,
+              [workspaceId],
+            );
+            const ownerCount = countRes.rows[0]?.count ?? 0;
+            if (ownerCount <= 1) {
+              return { error: "CANNOT_DEMOTE_LAST_OWNER" as const };
+            }
+          }
+
+          await client.query(
+            `UPDATE workspace_members SET role = $1 WHERE workspace_id = $2 AND user_id = $3`,
+            [body.role, workspaceId, targetUserId],
+          );
+
+          await recordTenantAuditLog(client, {
+            workspaceId,
+            actorId: request.principal!.userId,
+            actorType: "user",
+            action: "member.role_changed",
+            metadata: {
+              targetUserId,
+              oldRole: target.role,
+              newRole: body.role,
+            },
+            ipAddress: request.ip,
+            userAgent: request.headers["user-agent"],
+          });
+
+          return { member: { id: targetUserId, role: body.role } };
+        },
+      );
+
+      if ("error" in res) {
+        if (res.error === "NOT_FOUND") {
+          return reply.status(404).send({
+            error: { code: "NOT_FOUND", message: "Member not found", requestId: request.id },
+          });
+        }
+        if (res.error === "CANNOT_DEMOTE_LAST_OWNER") {
+          return reply.status(400).send({
+            error: {
+              code: "CANNOT_DEMOTE_LAST_OWNER",
+              message: "Cannot demote the only workspace owner",
+              requestId: request.id,
+            },
+          });
+        }
+      }
+
+      return reply.status(200).send(res);
+    },
+  );
+
+  // DELETE /workspaces/:workspaceId/members/:userId (owner: anyone except self; admin: only 'member'; /members/me = leave)
+  fastify.delete(
+    "/workspaces/:workspaceId/members/:userId",
+    { preHandler: [requireAuth, requireWorkspaceMember] },
+    async (request, reply) => {
+      const { workspaceId, role: callerRole } = request.membership!;
+      const { userId: targetParam } = request.params as { userId?: string };
+      const principal = request.principal!;
+
+      const isLeaving = targetParam === "me" || targetParam === principal.userId;
+      const targetUserId = isLeaving ? principal.userId : targetParam;
+
+      if (!targetUserId || !z.string().uuid().safeParse(targetUserId).success) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Member not found", requestId: request.id },
+        });
+      }
+
+      if (isLeaving) {
+        // Leave flow: last owner cannot leave
+        const res = await withTenantContext(
+          pool,
+          { workspaceId, userId: principal.userId },
+          async (_tx, client) => {
+            if (hasRole(callerRole, "owner")) {
+              const countRes = await client.query(
+                `SELECT count(*)::int as count FROM workspace_members WHERE workspace_id = $1 AND role = 'owner'`,
+                [workspaceId],
+              );
+              const ownerCount = countRes.rows[0]?.count ?? 0;
+              if (ownerCount <= 1) {
+                return { error: "CANNOT_LEAVE_AS_LAST_OWNER" as const };
+              }
+            }
+
+            await client.query(
+              `DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`,
+              [workspaceId, principal.userId],
+            );
+
+            await recordTenantAuditLog(client, {
+              workspaceId,
+              actorId: principal.userId,
+              actorType: "user",
+              action: "member.left",
+              metadata: { userId: principal.userId },
+              ipAddress: request.ip,
+              userAgent: request.headers["user-agent"],
+            });
+
+            return { status: "ok" as const };
+          },
+        );
+
+        if ("error" in res && res.error === "CANNOT_LEAVE_AS_LAST_OWNER") {
+          return reply.status(400).send({
+            error: {
+              code: "CANNOT_LEAVE_AS_LAST_OWNER",
+              message: "Last owner cannot leave the workspace",
+              requestId: request.id,
+            },
+          });
+        }
+
+        // Publish to Valkey Pub/Sub channel "ctrl:membership"
+        await valkey.publish?.(
+          "ctrl:membership",
+          JSON.stringify({ type: "member.removed", workspaceId, userId: principal.userId }),
+        );
+
+        return reply.status(200).send({ status: "ok" });
+      }
+
+      // Removal flow: removing another user
+      if (!hasRole(callerRole, "admin")) {
+        return reply.status(403).send({
+          error: { code: "FORBIDDEN", message: "Forbidden", requestId: request.id },
+        });
+      }
+
+      const res = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const targetRes = await client.query(
+            `SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2 FOR UPDATE`,
+            [workspaceId, targetUserId],
+          );
+
+          const target = targetRes.rows[0] as { role: WorkspaceRole } | undefined;
+          if (!target) {
+            return { error: "NOT_FOUND" as const };
+          }
+
+          // Admin cannot remove owner or another admin
+          if (!hasRole(callerRole, "owner")) {
+            if (hasRole(target.role, "admin")) {
+              return { error: "ADMIN_CANNOT_REMOVE_ADMIN_OR_OWNER" as const };
+            }
+          }
+
+          await client.query(
+            `DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`,
+            [workspaceId, targetUserId],
+          );
+
+          await recordTenantAuditLog(client, {
+            workspaceId,
+            actorId: principal.userId,
+            actorType: "user",
+            action: "member.removed",
+            metadata: { targetUserId, removedBy: principal.userId },
+            ipAddress: request.ip,
+            userAgent: request.headers["user-agent"],
+          });
+
+          return { status: "ok" as const };
+        },
+      );
+
+      if ("error" in res) {
+        if (res.error === "NOT_FOUND") {
+          return reply.status(404).send({
+            error: { code: "NOT_FOUND", message: "Member not found", requestId: request.id },
+          });
+        }
+        if (res.error === "ADMIN_CANNOT_REMOVE_ADMIN_OR_OWNER") {
+          return reply.status(403).send({
+            error: {
+              code: "FORBIDDEN",
+              message: "Admins cannot remove other admins or owners",
+              requestId: request.id,
+            },
+          });
+        }
+      }
+
+      // Publish to Valkey Pub/Sub channel "ctrl:membership"
+      await valkey.publish?.(
+        "ctrl:membership",
+        JSON.stringify({ type: "member.removed", workspaceId, userId: targetUserId }),
+      );
+
+      return reply.status(200).send({ status: "ok" });
+    },
+  );
+};

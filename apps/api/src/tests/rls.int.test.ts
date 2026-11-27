@@ -1,10 +1,11 @@
+import crypto from "node:crypto";
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { eq } from "drizzle-orm";
 import { ZodError } from "@empulz/shared";
 import * as schema from "../db/schema/index.js";
-import { withTenantContext } from "../security/rls-context.js";
+import { withTenantContext, withInviteLookup } from "../security/rls-context.js";
 import { getTestMigrationUrl, getTestRuntimeUrl, setupTestDatabase } from "../db/test-setup.js";
 
 const adminUrl = getTestMigrationUrl();
@@ -31,7 +32,9 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
 
   beforeEach(async () => {
     // Clean up test tables between test runs
-    await adminClient.query("TRUNCATE workspaces, users, workspace_members, audit_logs CASCADE");
+    await adminClient.query(
+      "TRUNCATE workspaces, users, workspace_members, audit_logs, workspace_invites CASCADE",
+    );
   });
 
   // Proof 1: uuidv7 defaults: version nibble is 7; sequentially inserted rows sort in insertion order
@@ -546,6 +549,105 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
       }
       expect(deleteError).toBeDefined();
       expect(deleteError?.code).toBe("42501");
+    });
+  });
+
+  // Proof 12: invite GUC lookup: with GUC returns exactly 1 row, without GUC returns 0, wrong hash returns 0
+  it("invite GUC lookup: with GUC returns exactly 1 row, without GUC returns 0, wrong hash returns 0", async () => {
+    const adminDb = drizzle(adminClient, { schema });
+
+    const [ws] = await adminDb
+      .insert(schema.workspaces)
+      .values({ slug: "invite-proof-ws", name: "Invite Proof Workspace" })
+      .returning();
+
+    const [user] = await adminDb
+      .insert(schema.users)
+      .values({ email: "invite-creator@example.com", displayName: "Creator" })
+      .returning();
+
+    const rawToken = "super-secret-invite-token-abc";
+    const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+    const wrongHash = crypto.createHash("sha256").update("wrong-token-xyz").digest("hex");
+
+    await adminDb.insert(schema.workspaceInvites).values({
+      workspaceId: ws!.id,
+      tokenHash,
+      createdBy: user!.id,
+      expiresAt: new Date(Date.now() + 86400000),
+      maxUses: 10,
+    });
+
+    // 1. With correct invite token GUC -> returns exactly 1 row
+    await withInviteLookup(appPool, tokenHash, async (tx) => {
+      const rows = await tx.select().from(schema.workspaceInvites);
+      expect(rows.length).toBe(1);
+      expect(rows[0]!.tokenHash).toBe(tokenHash);
+      expect(rows[0]!.workspaceId).toBe(ws!.id);
+    });
+
+    // 2. Without GUC (standard user/empty context) -> returns 0 rows
+    await withTenantContext(appPool, {}, async (tx) => {
+      const rows = await tx.select().from(schema.workspaceInvites);
+      expect(rows).toEqual([]);
+    });
+
+    // 3. With wrong hash -> returns 0 rows
+    await withInviteLookup(appPool, wrongHash, async (tx) => {
+      const rows = await tx.select().from(schema.workspaceInvites);
+      expect(rows).toEqual([]);
+    });
+  });
+
+  // Proof 13: user A listing memberships never sees B's rows (also at SQL level under user ctx)
+  it("user A listing memberships never sees B's rows (also at SQL level under user ctx)", async () => {
+    const adminDb = drizzle(adminClient, { schema });
+
+    const [wsA] = await adminDb
+      .insert(schema.workspaces)
+      .values({ slug: "ws-a", name: "Workspace A" })
+      .returning();
+
+    const [wsB] = await adminDb
+      .insert(schema.workspaces)
+      .values({ slug: "ws-b", name: "Workspace B" })
+      .returning();
+
+    const [userA] = await adminDb
+      .insert(schema.users)
+      .values({ email: "user-a@example.com", displayName: "User A" })
+      .returning();
+
+    const [userB] = await adminDb
+      .insert(schema.users)
+      .values({ email: "user-b@example.com", displayName: "User B" })
+      .returning();
+
+    await adminDb.insert(schema.workspaceMembers).values([
+      { workspaceId: wsA!.id, userId: userA!.id, role: "owner" },
+      { workspaceId: wsB!.id, userId: userB!.id, role: "owner" },
+    ]);
+
+    // User A under user ctx: sees only user A's membership
+    await withTenantContext(appPool, { userId: userA!.id }, async (tx) => {
+      const rows = await tx.select().from(schema.workspaceMembers);
+      expect(rows.length).toBe(1);
+      expect(rows[0]!.userId).toBe(userA!.id);
+      expect(rows[0]!.workspaceId).toBe(wsA!.id);
+    });
+
+    // User B under user ctx: sees only user B's membership
+    await withTenantContext(appPool, { userId: userB!.id }, async (tx) => {
+      const rows = await tx.select().from(schema.workspaceMembers);
+      expect(rows.length).toBe(1);
+      expect(rows[0]!.userId).toBe(userB!.id);
+      expect(rows[0]!.workspaceId).toBe(wsB!.id);
+    });
+
+    // Empty context: sees 0 rows
+    await withTenantContext(appPool, {}, async (tx) => {
+      const rows = await tx.select().from(schema.workspaceMembers);
+      expect(rows).toEqual([]);
     });
   });
 });

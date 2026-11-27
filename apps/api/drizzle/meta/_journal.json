@@ -29,6 +29,13 @@
       "when": 1795777300000,
       "tag": "0003_sessions_and_nullable_audit_workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795777400000,
+      "tag": "0004_workspace_invites_and_roles",
+      "breakpoints": true
     }
   ]
 }
