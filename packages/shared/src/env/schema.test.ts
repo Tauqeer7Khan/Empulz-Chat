@@ -9,6 +9,8 @@ const validEnv = {
   DATABASE_URL: "postgresql://app:pw@localhost:5432/db",
   DATABASE_MIGRATION_URL: "postgresql://owner:pw@localhost:5432/db",
   VALKEY_URL: "redis://localhost:6379",
+  JWT_ACCESS_SECRET: "super_secret_jwt_access_key_min_32_chars!",
+  JWT_REFRESH_SECRET: "super_secret_jwt_refresh_key_min_32_chars!",
 };
 
 describe("serverEnvSchema", () => {
@@ -56,6 +58,37 @@ describe("serverEnvSchema", () => {
     }
     expect(message).toContain("DATABASE_URL");
     expect(message).not.toContain("supersecret");
+  });
+
+  it("defaults AUTO_VERIFY_EMAIL to false and coerces truthy strings", () => {
+    const envDefault = parseEnv(serverEnvSchema, validEnv);
+    expect(envDefault.AUTO_VERIFY_EMAIL).toBe(false);
+
+    const envTrue = parseEnv(serverEnvSchema, { ...validEnv, AUTO_VERIFY_EMAIL: "true" });
+    expect(envTrue.AUTO_VERIFY_EMAIL).toBe(true);
+
+    const envOne = parseEnv(serverEnvSchema, { ...validEnv, AUTO_VERIFY_EMAIL: "1" });
+    expect(envOne.AUTO_VERIFY_EMAIL).toBe(true);
+  });
+
+  it("rejects JWT secrets shorter than 32 characters", () => {
+    expect(() =>
+      parseEnv(serverEnvSchema, { ...validEnv, JWT_ACCESS_SECRET: "short_secret" }),
+    ).toThrow(EnvValidationError);
+
+    expect(() =>
+      parseEnv(serverEnvSchema, { ...validEnv, JWT_REFRESH_SECRET: "short_secret" }),
+    ).toThrow(EnvValidationError);
+  });
+
+  it("refuses boot when NODE_ENV=production and AUTO_VERIFY_EMAIL=true", () => {
+    expect(() =>
+      parseEnv(serverEnvSchema, {
+        ...validEnv,
+        NODE_ENV: "production",
+        AUTO_VERIFY_EMAIL: "true",
+      }),
+    ).toThrow(EnvValidationError);
   });
 });
 

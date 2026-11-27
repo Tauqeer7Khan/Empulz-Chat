@@ -12,6 +12,9 @@ const testConfig = {
   DATABASE_URL: "postgresql://empulz_app:empulz_app_dev_password@localhost:5433/empulz_chat",
   DATABASE_MIGRATION_URL: "postgresql://empulz:empulz_dev_password@localhost:5433/empulz_chat",
   VALKEY_URL: "redis://localhost:6380",
+  AUTO_VERIFY_EMAIL: true,
+  JWT_ACCESS_SECRET: "test_jwt_access_secret_min_32_characters_long",
+  JWT_REFRESH_SECRET: "test_jwt_refresh_secret_min_32_characters_long",
 };
 
 const healthyDb: DatabaseDependency = {
@@ -409,5 +412,18 @@ describe("Fastify API Shell - Unit Tests with Fake Dependencies", () => {
 
     // Redaction tag should be present
     expect(fullLogOutput).toContain("[REDACTED]");
+  });
+
+  // 14. Server refuses to boot with NODE_ENV=production and AUTO_VERIFY_EMAIL=true
+  it("refuses to boot with NODE_ENV=production and AUTO_VERIFY_EMAIL=true", async () => {
+    const prodConfig = {
+      ...testConfig,
+      NODE_ENV: "production" as const,
+      AUTO_VERIFY_EMAIL: true,
+    };
+
+    await expect(
+      buildApp({ db: healthyDb, valkey: healthyValkey, config: prodConfig }, { logger: false }),
+    ).rejects.toThrow(/AUTO_VERIFY_EMAIL cannot be enabled/);
   });
 });

@@ -12,15 +12,18 @@
     "db:seed": "tsx src/db/seed.ts",
     "db:test:setup": "tsx src/db/test-setup.ts",
     "test": "vitest run --exclude '**/*.int.test.ts'",
-    "test:integration": "vitest run int.test.ts"
+    "test:integration": "vitest run int.test.ts --fileParallelism=false"
   },
   "dependencies": {
     "@empulz/shared": "workspace:*",
+    "@fastify/cookie": "^11.1.5",
     "@fastify/cors": "^11.4.3",
     "@fastify/helmet": "^13.2.0",
+    "argon2": "^0.45.2",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.8",
     "ioredis": "^6.1.0",
+    "jose": "^6.2.18",
     "pg": "^8.23.1"
   },
   "devDependencies": {

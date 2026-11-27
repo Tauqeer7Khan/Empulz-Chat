@@ -70,9 +70,9 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
 
     const ownerRes = await adminClient.query(`
       SELECT tablename, tableowner FROM pg_tables
-      WHERE schemaname = 'public' AND tablename IN ('workspaces', 'users', 'workspace_members', 'audit_logs')
+      WHERE schemaname = 'public' AND tablename IN ('workspaces', 'users', 'workspace_members', 'audit_logs', 'sessions')
     `);
-    expect(ownerRes.rows.length).toBe(4);
+    expect(ownerRes.rows.length).toBe(5);
     for (const row of ownerRes.rows) {
       expect(row.tableowner).toBe("empulz");
       expect(row.tableowner).not.toBe("empulz_app");
@@ -379,7 +379,7 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
         t.tab,
         p.priv,
         has_table_privilege('empulz_app', t.tab, p.priv) AS allowed
-      FROM (VALUES ('workspaces'), ('workspace_members'), ('audit_logs'), ('users')) AS t(tab)
+      FROM (VALUES ('workspaces'), ('workspace_members'), ('audit_logs'), ('users'), ('sessions')) AS t(tab)
       CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv)
       ORDER BY t.tab, p.priv;
     `;
@@ -430,6 +430,122 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
       TRUNCATE: false,
       REFERENCES: false,
       TRIGGER: false,
+    });
+
+    expect(privilegesByTable["sessions"]).toEqual({
+      SELECT: true,
+      INSERT: true,
+      UPDATE: true,
+      DELETE: false,
+      TRUNCATE: false,
+      REFERENCES: false,
+      TRIGGER: false,
+    });
+  });
+
+  // Proof 11: Account-level audit logs RLS isolation
+  it("Proof 11: Dual audit_logs RLS policy: tenant isolation, account-level user isolation, no context = 0 rows, UPDATE/DELETE 42501", async () => {
+    const adminDb = drizzle(adminClient, { schema });
+
+    const [wsA] = await adminDb
+      .insert(schema.workspaces)
+      .values({ slug: "audit-ws-a", name: "Audit WS A" })
+      .returning();
+    const [wsB] = await adminDb
+      .insert(schema.workspaces)
+      .values({ slug: "audit-ws-b", name: "Audit WS B" })
+      .returning();
+
+    const [userA] = await adminDb
+      .insert(schema.users)
+      .values({ email: "audit-user-a@example.com", displayName: "Audit User A" })
+      .returning();
+    const [userB] = await adminDb
+      .insert(schema.users)
+      .values({ email: "audit-user-b@example.com", displayName: "Audit User B" })
+      .returning();
+
+    // 1. Tenant A workspace log
+    await adminDb.insert(schema.auditLogs).values({
+      workspaceId: wsA!.id,
+      actorId: userA!.id,
+      actorType: "user",
+      action: "wsA.event",
+    });
+
+    // 2. Tenant B workspace log
+    await adminDb.insert(schema.auditLogs).values({
+      workspaceId: wsB!.id,
+      actorId: userB!.id,
+      actorType: "user",
+      action: "wsB.event",
+    });
+
+    // 3. User A account-level log (workspace_id = null)
+    await adminDb.insert(schema.auditLogs).values({
+      workspaceId: null,
+      actorId: userA!.id,
+      actorType: "user",
+      action: "auth.signup_userA",
+    });
+
+    // 4. User B account-level log (workspace_id = null)
+    await adminDb.insert(schema.auditLogs).values({
+      workspaceId: null,
+      actorId: userB!.id,
+      actorType: "user",
+      action: "auth.signup_userB",
+    });
+
+    // Verification 1: In context workspace A -> sees only wsA.event
+    await withTenantContext(appPool, { workspaceId: wsA!.id }, async (tx) => {
+      const logs = await tx.select().from(schema.auditLogs);
+      expect(logs.length).toBe(1);
+      expect(logs[0]!.action).toBe("wsA.event");
+    });
+
+    // Verification 2: In context user A (no workspace) -> sees only user A's account-level log
+    await withTenantContext(appPool, { userId: userA!.id }, async (tx) => {
+      const logs = await tx.select().from(schema.auditLogs);
+      expect(logs.length).toBe(1);
+      expect(logs[0]!.action).toBe("auth.signup_userA");
+    });
+
+    // Verification 3: In context user B (no workspace) -> sees only user B's account-level log
+    await withTenantContext(appPool, { userId: userB!.id }, async (tx) => {
+      const logs = await tx.select().from(schema.auditLogs);
+      expect(logs.length).toBe(1);
+      expect(logs[0]!.action).toBe("auth.signup_userB");
+    });
+
+    // Verification 4: No context at all -> returns 0 rows
+    await withTenantContext(appPool, {}, async (tx) => {
+      const logs = await tx.select().from(schema.auditLogs);
+      expect(logs).toEqual([]);
+    });
+
+    // Verification 5: UPDATE on account-level audit log fails with 42501
+    await withTenantContext(appPool, { userId: userA!.id }, async (_tx, client) => {
+      let updateError: (Error & { code?: string }) | undefined;
+      try {
+        await client.query("UPDATE audit_logs SET action = 'tampered' WHERE workspace_id IS NULL");
+      } catch (err) {
+        updateError = err as Error & { code?: string };
+      }
+      expect(updateError).toBeDefined();
+      expect(updateError?.code).toBe("42501");
+    });
+
+    // Verification 6: DELETE on account-level audit log fails with 42501
+    await withTenantContext(appPool, { userId: userA!.id }, async (_tx, client) => {
+      let deleteError: (Error & { code?: string }) | undefined;
+      try {
+        await client.query("DELETE FROM audit_logs WHERE workspace_id IS NULL");
+      } catch (err) {
+        deleteError = err as Error & { code?: string };
+      }
+      expect(deleteError).toBeDefined();
+      expect(deleteError?.code).toBe("42501");
     });
   });
 });

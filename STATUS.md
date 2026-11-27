@@ -81,6 +81,8 @@ This file is the **single source of truth** for the project. It contains:
 | GitHub fetcher is allowlist-only (`api.github.com`); no generic URL unfurler or file pipeline | Phase 6 (SSRF-hardened generic unfurler, R2 quarantine + AV + thumbnail pipeline) |
 | Google Calendar in test-user mode; no public app verification | Phase 8 / Open Item 7 (Google public app verification / Drive picker) |
 | No Admin Audit viewer UI, no automated backups (PITR), no OpenTelemetry / error tracking | Phase 0.6 (Worker observability skeleton) and Phase 9 (Admin Audit Viewer, backups drill) |
+| WS ticket payload is `{userId, sessionId}` (workspace checked at subscribe time) | DC-3 (workspace membership checked at WS channel subscribe rather than handshake ticket) |
+| Signup returns 409 on existing email | Phase 1 (enumeration hardening / generic message flow in Phase 1) |
 
 ### 🛑 Do Not Paint Into a Corner
 - Keep **UUIDv7** primary keys on all tables.
@@ -738,7 +740,7 @@ pnpm dev                              # Web + API + Worker
 ## 🚧 Current Status & Build Progress
 
 **Overall: 🟡 IN PROGRESS — Demo Cut (Prototype)**  
-**Current Step:** Step 0 Demo Cut in progress: 0.5 done. Next: DC-1 Auth Lite
+**Current Step:** Step 0 Demo Cut in progress: DC-1a (Auth Lite backend) done. Next: DC-1b (Web auth screens)
 
 | Step / Phase | Tier | Scope | Status |
 |---|---|---|---|
@@ -777,7 +779,9 @@ pnpm dev                              # Web + API + Worker
   - [x] 0.3 Database Foundation + RLS (`03df04c`, follow-up `c06c2d2`)
   - [x] 0.4 API Shell (Fastify 5, pino, health endpoints, graceful shutdown)
   - [x] 0.5 Web SPA Shell (Vite, React 19, Tailwind v4, theme tokens, light/dark)
-- [ ] **DC-1 Auth Lite:** signup/login/logout, Argon2id, JWT 15m + refresh cookie, sessions, Valkey rate limit, dev auto-verify, WS ticket, profile, audit log, Zod
+- [ ] **DC-1 Auth Lite:**
+  - [x] DC-1a Backend: signup/login/logout, Argon2id, JWT 15m + rotating refresh cookie, sessions, Valkey rate limits, dev auto-verify, WS ticket, /me profile, audit logs, Zod strict
+  - [ ] DC-1b Web: Auth screens (login, signup, auth state, route guards)
 - [ ] **DC-2 Workspace & Channels Lite:** workspace create/switch, invite link, member list, single permission seam, public/private/DM, socket eviction
 - [ ] **DC-3 Real-time Messaging Lite:** persist-first, client_msg_id, UUIDv7, WS fan-out, keyset pagination, edit label, soft delete, reactions, @mentions, reconnect catch-up, chat rate limit
 - [ ] **DC-4 Chat UX Essentials:** sidebar, unread bold + mention pill, mark read, typing, presence dots (ZSET), markdown-lite AST, emoji picker, textarea composer, date dividers, load older
@@ -800,6 +804,7 @@ pnpm dev                              # Web + API + Worker
 - ✅ **API Shell (Step 0.4):** Fastify 5 HTTP shell, health & readiness routes with 2s timeouts, CORS, helmet security headers, state-changing Origin verification, central error handler with unified error shape, request ID propagation, pino log redaction, graceful shutdown (SIGTERM/SIGINT) with 10s force-exit timer. Unit test suite (13 tests) + integration test suite passing. Current step: 0.4 done. Next: 0.5 (Web SPA shell).
 - ✅ **Web SPA Shell (Step 0.5):** React 19 + Vite + TypeScript SPA shell in `apps/web` (`@empulz/web`), Tailwind CSS v4 (`@theme` tokens, WCAG AA compliance, light/dark modes), zero-FOUC external script (`/public/theme-init.js`), Radix/shadcn-style Button with focus rings and motion-reduce support, accessible theme toggle & skip link, static 4-zone layout placeholder, `/status` monitoring view with TanStack Query fetching `/api/health` and `/api/ready`, React error boundary, 404 route, Vite dev proxy for `/api` forwarding to Fastify API (`localhost:4000`). Bundle size: 0.55 kB HTML, 20.36 kB CSS, 427.93 kB JS. All 41 unit tests + 11 integration tests pass. Current step: 0.5 done. Next: DC-1 (Auth Lite).
 - 📘 **Integrations Setup Guide (`docs/INTEGRATIONS_SETUP.md`):** Comprehensive click-by-click developer setup guide for GitHub App (least-privilege read-only permissions, user-to-server tokens, rate limits) and Google Calendar (External Testing mode, 7-day token expiry policy, scope comparison between `calendar.freebusy` vs `calendar.events.readonly`), secrets generation commands (`APP_ENCRYPTION_KEY`, JWT secrets), pre-demo day checklist, and commented placeholder lines in `.env.example`. Open Item 10 updated with recommendations.
+- ✅ **Auth Lite Backend (Step DC-1a):** Argon2id password hashing (OWASP defaults: 64 MiB memory, 3 iterations, 4 parallelism), 15-minute HS256 JWT access tokens via jose, rotating 256-bit opaque refresh tokens in HttpOnly cookies with HMAC-SHA256 hash storage and reuse detection (revokes session on reuse), account-level sessions table with minimal empulz_app grants (SELECT, INSERT, UPDATE), dual RLS policies on audit_logs (Open Item 11 resolved), Valkey sliding-window rate limiters (login 5/min, signup 10/hr, refresh 30/min, fail-closed 503), single-use 30s WS ticket via atomic Valkey GETDEL, dev auto-verify flag (refused in production), /me profile view and patch, full unit & integration test suite (23 integration tests passing). Next step: DC-1b (Web auth screens).
 
 ### Open Items (Need Developer Input)
 1. **Ping etiquette hints** — assumed to mean heavy `@channel/@here/@everyone` usage (confirm when Deferred item #5 starts).
@@ -812,7 +817,7 @@ pnpm dev                              # Web + API + Worker
 8. **Workspace-level "require 2FA"** — optional P1 candidate; confirm.
 9. **Dev object storage tool** (MinIO no longer pullable). Decide before Phase 6.
 10. **Google Calendar scope choice and test-user list; GitHub App vs OAuth App choice** (recommended, developer to confirm: GitHub App with read-only Contents/Issues/PRs permissions; Google Calendar narrowest scope `calendar.freebusy` for privacy/least-privilege or `calendar.events.readonly` if event titles are needed; documented in `docs/INTEGRATIONS_SETUP.md`).
-11. **audit_logs.workspace_id is NOT NULL, but DC-1 needs account-level audit events** (login failure happens before any workspace is known). Decide at DC-1 start. Candidate: nullable workspace_id for account-level events with a dedicated RLS policy.
+11. **audit_logs.workspace_id is NOT NULL, but DC-1 needs account-level audit events** (RESOLVED in DC-1a: workspace_id made nullable; dual RLS policy allows SELECT when workspace_id = app_current_workspace_id() OR (workspace_id IS NULL AND actor_id = app_current_user_id()); INSERT when workspace_id = app_current_workspace_id() OR workspace_id IS NULL; UPDATE/DELETE revoked).
 12. **Dev object storage choice** (already Open Item 9) is required only if the Stretch file upload is picked.
 
 ---
@@ -843,6 +848,7 @@ pnpm dev                              # Web + API + Worker
 | Search ACLs | Pre-filter `channel_id IN [allowed]` | No leakage |
 | Repository | **Private, local only. No git push, no remote, no GitHub** | Developer decision (24 Nov 2026 plan, set during Step 0.2). Revisit only when the developer asks. |
 | RLS Tenant Context | **Two GUCs (app.current_workspace_id, app.current_user_id) via parameterized set_config(is_local=true); NULLIF-safe helper functions; FORCE RLS** | Core multi-tenant security architecture (Step 0.3) |
+| Account-level Audit Logs & Sessions | **audit_logs.workspace_id nullable with dual RLS policy; sessions table is account-level (no tenant RLS)** | Resolves Open Item 11 for DC-1a. Dual policy enforces tenant isolation for workspace logs and user isolation for account-level auth logs. Sessions accessed only via token hash / session ID. |
 
 ---
 

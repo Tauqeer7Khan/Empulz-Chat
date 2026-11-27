@@ -2,7 +2,9 @@ import crypto from "node:crypto";
 import fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import fastifyHelmet from "@fastify/helmet";
 import fastifyCors from "@fastify/cors";
+import fastifyCookie from "@fastify/cookie";
 import { ZodError, type ServerEnv } from "@empulz/shared";
+import { authRoutes } from "./auth/routes.js";
 
 export interface DatabaseDependency {
   query(
@@ -67,6 +69,10 @@ export async function buildApp(
   deps: AppDependencies,
   options?: BuildAppOptions,
 ): Promise<FastifyInstance> {
+  if (deps.config.NODE_ENV === "production" && deps.config.AUTO_VERIFY_EMAIL) {
+    throw new Error("AUTO_VERIFY_EMAIL cannot be enabled when NODE_ENV is production");
+  }
+
   const defaultLoggerOptions = {
     level: deps.config.LOG_LEVEL,
     redact: {
@@ -98,6 +104,9 @@ export async function buildApp(
 
   // Security Headers via Helmet
   await app.register(fastifyHelmet);
+
+  // Parse cookies (used for rotating HttpOnly refresh tokens)
+  await app.register(fastifyCookie);
 
   // CORS: allow ONLY WEB_ORIGIN, credentials true, no wildcard
   await app.register(fastifyCors, {
@@ -157,14 +166,6 @@ export async function buildApp(
       },
     });
   });
-
-  // Empty router mounted at /api/v1 so later modules plug in
-  await app.register(
-    async (_v1) => {
-      // Future routes (auth, workspaces, channels, messages) mount here
-    },
-    { prefix: "/api/v1" },
-  );
 
   // 404 Handler - standard unified error shape
   app.setNotFoundHandler((request, reply) => {
@@ -232,6 +233,9 @@ export async function buildApp(
       },
     });
   });
+
+  // Auth routes mounted under /api/v1
+  await app.register(authRoutes, { prefix: "/api/v1", deps });
 
   return app;
 }

@@ -2,3 +2,4 @@ export * from "./workspaces.js";
 export * from "./users.js";
 export * from "./workspace-members.js";
 export * from "./audit-logs.js";
+export * from "./sessions.js";
