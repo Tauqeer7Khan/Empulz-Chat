@@ -47,15 +47,25 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
     keyExtractor: (req) => req.ip,
   });
 
+  function refreshCookieOptions() {
+    return {
+      httpOnly: true,
+      sameSite: "strict" as const,
+      secure: config.NODE_ENV === "production",
+      path: "/api/v1/auth",
+    };
+  }
+
   // Helper to set the standard HttpOnly refresh cookie
   function setRefreshCookie(reply: FastifyReply, token: string) {
     reply.setCookie("refresh_token", token, {
-      httpOnly: true,
-      sameSite: "strict",
-      secure: config.NODE_ENV === "production",
-      path: "/api/v1/auth",
+      ...refreshCookieOptions(),
       maxAge: 30 * 24 * 60 * 60, // 30 days
     });
+  }
+
+  function clearRefreshCookie(reply: FastifyReply) {
+    reply.clearCookie("refresh_token", refreshCookieOptions());
   }
 
   // POST /api/v1/auth/signup
@@ -330,7 +340,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
     // REUSE DETECTION: If presented token matches prev_refresh_token_hash, revoke session immediately
     if (session.prev_refresh_token_hash === tokenHash) {
       await db.query("UPDATE sessions SET revoked_at = now() WHERE id = $1", [session.id]);
-      reply.clearCookie("refresh_token", { path: "/api/v1/auth" });
+      clearRefreshCookie(reply);
 
       await recordAccountAuditLog(db, {
         action: "auth.refresh_reuse_detected",
@@ -410,7 +420,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
       }
     }
 
-    reply.clearCookie("refresh_token", { path: "/api/v1/auth" });
+    clearRefreshCookie(reply);
 
     await recordAccountAuditLog(db, {
       action: "auth.logout",

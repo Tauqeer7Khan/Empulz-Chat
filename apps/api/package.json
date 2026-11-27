@@ -11,8 +11,8 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
     "db:test:setup": "tsx src/db/test-setup.ts",
-    "test": "vitest run --exclude '**/*.int.test.ts'",
-    "test:integration": "vitest run int.test.ts --fileParallelism=false"
+    "test": "vitest run --config vitest.config.ts",
+    "test:integration": "vitest run --config vitest.int.config.ts"
   },
   "dependencies": {
     "@empulz/shared": "workspace:*",

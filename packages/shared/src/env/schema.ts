@@ -36,6 +36,8 @@ function containsSecretPlaceholder(val: string): boolean {
 
 const jwtSecretSchema = z
   .string()
+  .trim()
+  .min(1, "must not be empty; generate with: openssl rand -base64 32")
   .min(32, "must be at least 32 characters")
   .refine(
     (val) => !containsSecretPlaceholder(val),
@@ -86,6 +88,16 @@ export const serverEnvSchema = z
   .refine((data) => data.JWT_ACCESS_SECRET !== data.JWT_REFRESH_SECRET, {
     message: "JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must differ from each other",
     path: ["JWT_REFRESH_SECRET"],
-  });
+  })
+  .refine(
+    (data) =>
+      !data.APP_ENCRYPTION_KEY ||
+      (data.APP_ENCRYPTION_KEY !== data.JWT_ACCESS_SECRET &&
+        data.APP_ENCRYPTION_KEY !== data.JWT_REFRESH_SECRET),
+    {
+      message: "APP_ENCRYPTION_KEY must differ from JWT_ACCESS_SECRET and JWT_REFRESH_SECRET",
+      path: ["APP_ENCRYPTION_KEY"],
+    },
+  );
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

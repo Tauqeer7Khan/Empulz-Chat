@@ -512,7 +512,7 @@ describe("Auth Lite Integration Tests (DC-1a)", () => {
 
   // Test 13: unknown extra body keys are rejected with 400
   it("Test 13: unknown extra body keys are rejected with 400 (Zod strict)", async () => {
-    const res = await app.inject({
+    const signupRes = await app.inject({
       method: "POST",
       url: "/api/v1/auth/signup",
       headers: { origin: testConfig.WEB_ORIGIN },
@@ -524,10 +524,128 @@ describe("Auth Lite Integration Tests (DC-1a)", () => {
         role: "superuser", // Unknown extra key
       },
     });
+    expect(signupRes.statusCode).toBe(400);
+    expect(signupRes.json().error.code).toBe("VALIDATION_ERROR");
 
-    expect(res.statusCode).toBe(400);
-    const body = res.json();
-    expect(body.error.code).toBe("VALIDATION_ERROR");
+    const loginRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      headers: { origin: testConfig.WEB_ORIGIN },
+      payload: {
+        email: "judy@example.com",
+        password: "ValidPassword123!",
+        extra: "unexpected",
+      },
+    });
+    expect(loginRes.statusCode).toBe(400);
+    expect(loginRes.json().error.code).toBe("VALIDATION_ERROR");
+
+    const okSignup = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/signup",
+      headers: { origin: testConfig.WEB_ORIGIN },
+      payload: {
+        email: "judy@example.com",
+        password: "ValidPassword123!",
+        displayName: "Judy",
+      },
+    });
+    const { accessToken } = okSignup.json();
+    const patchRes = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/me",
+      headers: {
+        origin: testConfig.WEB_ORIGIN,
+        authorization: `Bearer ${accessToken}`,
+      },
+      payload: {
+        displayName: "Judy Updated",
+        email: "evil@example.com", // Unknown extra key on updateMeSchema
+      },
+    });
+    expect(patchRes.statusCode).toBe(400);
+    expect(patchRes.json().error.code).toBe("VALIDATION_ERROR");
+  });
+
+  // Full end-to-end lifecycle test
+  it("Full lifecycle: signup -> login -> /me -> refresh -> ws-ticket -> logout -> /me 401", async () => {
+    const email = "lifecycle@example.com";
+    const password = "LifecyclePassword123!";
+
+    // 1. Signup
+    const signupRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/signup",
+      headers: { origin: testConfig.WEB_ORIGIN },
+      payload: { email, password, displayName: "Lifecycle User" },
+    });
+    expect(signupRes.statusCode).toBe(201);
+
+    // 2. Login
+    const loginRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      headers: { origin: testConfig.WEB_ORIGIN },
+      payload: { email, password },
+    });
+    expect(loginRes.statusCode).toBe(200);
+    const accessToken1 = loginRes.json().accessToken as string;
+    const cookie1 = loginRes.headers["set-cookie"] as string;
+    const refresh1 = cookie1.split(";")[0]!;
+
+    // 3. /me
+    const meRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/me",
+      headers: { authorization: `Bearer ${accessToken1}` },
+    });
+    expect(meRes.statusCode).toBe(200);
+    expect(meRes.json().user.email).toBe(email);
+
+    // 4. Refresh
+    const refreshRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/refresh",
+      headers: { origin: testConfig.WEB_ORIGIN, cookie: refresh1 },
+    });
+    expect(refreshRes.statusCode).toBe(200);
+    const accessToken2 = refreshRes.json().accessToken as string;
+    const cookie2 = refreshRes.headers["set-cookie"] as string;
+    const refresh2 = cookie2.split(";")[0]!;
+    expect(refresh2).not.toBe(refresh1);
+
+    // 5. ws-ticket
+    const wsRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/ws-ticket",
+      headers: {
+        origin: testConfig.WEB_ORIGIN,
+        authorization: `Bearer ${accessToken2}`,
+      },
+    });
+    expect(wsRes.statusCode).toBe(200);
+    expect(wsRes.json().ticket).toBeDefined();
+    expect(wsRes.json().expiresIn).toBe(30);
+
+    // 6. Logout
+    const logoutRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/logout",
+      headers: {
+        origin: testConfig.WEB_ORIGIN,
+        authorization: `Bearer ${accessToken2}`,
+        cookie: refresh2,
+      },
+    });
+    expect(logoutRes.statusCode).toBe(200);
+
+    // 7. /me -> 401 after logout
+    const meAfter = await app.inject({
+      method: "GET",
+      url: "/api/v1/me",
+      headers: { authorization: `Bearer ${accessToken2}` },
+    });
+    expect(meAfter.statusCode).toBe(401);
   });
 
   // =========================================================================
@@ -899,6 +1017,84 @@ describe("Auth Lite Integration Tests (DC-1a)", () => {
       // 2nd consume: atomic GETDEL already deleted the key -> returns null
       const secondConsume = await consumeWsTicket(valkey, ticket);
       expect(secondConsume).toBeNull();
+    });
+
+    // E.1: Logout clearCookie uses the exact same attributes as setCookie
+    it("E.1: Logout clearCookie uses HttpOnly, SameSite=Strict, Path=/api/v1/auth, and Secure in production", async () => {
+      // 1. Standard non-production config
+      const signupRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/signup",
+        headers: { origin: testConfig.WEB_ORIGIN },
+        payload: {
+          email: "logout_cookie_test@example.com",
+          password: "ValidPassword123!",
+          displayName: "Logout Cookie",
+        },
+      });
+      const cookie = signupRes.headers["set-cookie"] as string;
+      const { accessToken } = signupRes.json();
+
+      const logoutRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/logout",
+        headers: {
+          origin: testConfig.WEB_ORIGIN,
+          authorization: `Bearer ${accessToken}`,
+          cookie: cookie.split(";")[0]!,
+        },
+      });
+      expect(logoutRes.statusCode).toBe(200);
+      const clearHeader = logoutRes.headers["set-cookie"] as string;
+      expect(clearHeader).toContain("refresh_token=;");
+      expect(clearHeader).toContain("HttpOnly");
+      expect(clearHeader).toContain("SameSite=Strict");
+      expect(clearHeader).toContain("Path=/api/v1/auth");
+      expect(clearHeader).not.toContain("Secure;");
+
+      // 2. Production config: clearCookie also contains Secure
+      const prodConfig = {
+        ...testConfig,
+        NODE_ENV: "production" as const,
+        AUTO_VERIFY_EMAIL: false,
+      };
+      const prodApp = await buildApp(
+        { db: appPool, valkey, config: prodConfig },
+        { logger: false },
+      );
+
+      await adminClient.query(
+        "UPDATE users SET email_verified_at = now() WHERE email = 'logout_cookie_test@example.com'",
+      );
+
+      const prodLogin = await prodApp.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        headers: { origin: prodConfig.WEB_ORIGIN },
+        payload: {
+          email: "logout_cookie_test@example.com",
+          password: "ValidPassword123!",
+        },
+      });
+      const prodCookie = prodLogin.headers["set-cookie"] as string;
+      const prodLogout = await prodApp.inject({
+        method: "POST",
+        url: "/api/v1/auth/logout",
+        headers: {
+          origin: prodConfig.WEB_ORIGIN,
+          authorization: `Bearer ${prodLogin.json().accessToken}`,
+          cookie: prodCookie.split(";")[0]!,
+        },
+      });
+      expect(prodLogout.statusCode).toBe(200);
+      const prodClearHeader = prodLogout.headers["set-cookie"] as string;
+      expect(prodClearHeader).toContain("refresh_token=;");
+      expect(prodClearHeader).toContain("HttpOnly");
+      expect(prodClearHeader).toContain("SameSite=Strict");
+      expect(prodClearHeader).toContain("Path=/api/v1/auth");
+      expect(prodClearHeader).toContain("Secure");
+
+      await prodApp.close();
     });
   });
 });

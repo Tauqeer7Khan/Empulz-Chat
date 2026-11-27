@@ -71,6 +71,15 @@ describe("serverEnvSchema", () => {
     expect(envOne.AUTO_VERIFY_EMAIL).toBe(true);
   });
 
+  it("rejects empty JWT secrets with a clear message", () => {
+    expect(() => parseEnv(serverEnvSchema, { ...validEnv, JWT_ACCESS_SECRET: "" })).toThrow(
+      /must not be empty/,
+    );
+    expect(() => parseEnv(serverEnvSchema, { ...validEnv, JWT_REFRESH_SECRET: "" })).toThrow(
+      /must not be empty/,
+    );
+  });
+
   it("rejects JWT secrets shorter than 32 characters", () => {
     expect(() =>
       parseEnv(serverEnvSchema, { ...validEnv, JWT_ACCESS_SECRET: "short_non_placeholder_key" }),
@@ -142,6 +151,17 @@ describe("serverEnvSchema", () => {
     ).toThrow(EnvValidationError);
   });
 
+  it("rejects APP_ENCRYPTION_KEY if identical to JWT secrets", () => {
+    const valid32BytesBase64 = Buffer.from("01234567890123456789012345678901").toString("base64");
+    expect(() =>
+      parseEnv(serverEnvSchema, {
+        ...validEnv,
+        JWT_ACCESS_SECRET: valid32BytesBase64,
+        APP_ENCRYPTION_KEY: valid32BytesBase64,
+      }),
+    ).toThrow(EnvValidationError);
+  });
+
   it("refuses boot when NODE_ENV=production and AUTO_VERIFY_EMAIL=true", () => {
     expect(() =>
       parseEnv(serverEnvSchema, {
@@ -157,8 +177,26 @@ describe(".env.example", () => {
   const raw = readFileSync(new URL("../../../../.env.example", import.meta.url), "utf8");
   const dotenv = parseDotenv(raw);
 
-  it("passes the server env schema", () => {
-    expect(() => parseEnv(serverEnvSchema, dotenv)).not.toThrow();
+  it("contains empty/placeholder secret keys and no high-entropy base64 secrets", () => {
+    const secretKeys = ["JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET", "APP_ENCRYPTION_KEY"] as const;
+    const base64SecretPattern = /^[A-Za-z0-9+/=_-]{32,}$/;
+    for (const key of secretKeys) {
+      expect(dotenv[key]).toBeDefined();
+      expect(dotenv[key]).toBe("");
+      expect(dotenv[key]).not.toMatch(base64SecretPattern);
+    }
+  });
+
+  it("fails server env schema fast when secrets are left empty", () => {
+    let message = "";
+    try {
+      parseEnv(serverEnvSchema, dotenv);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain("JWT_ACCESS_SECRET");
+    expect(message).toContain("JWT_REFRESH_SECRET");
+    expect(message).toContain("must not be empty");
   });
 
   it("keeps app URLs consistent with the docker credentials", () => {
