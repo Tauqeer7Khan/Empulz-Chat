@@ -16,7 +16,8 @@ export interface TenantAuditParams {
     | "channel.joined"
     | "channel.left"
     | "channel.member_added"
-    | "channel.updated";
+    | "channel.updated"
+    | "message.deleted";
   actorId?: string | null;
   actorType?: "user" | "system";
   metadata?: Record<string, unknown>;

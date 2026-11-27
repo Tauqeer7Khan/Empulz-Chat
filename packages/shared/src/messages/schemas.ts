@@ -1,0 +1,90 @@
+import { z } from "zod";
+
+const graphemeSegmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
+const textEncoder = new TextEncoder();
+
+// Reject ASCII C0 control chars except \t (0x09) and \n (0x0A), plus DEL (0x7F) and C1 (0x80-0x9F)
+// eslint-disable-next-line no-control-regex
+const DISALLOWED_CONTROL_CHARS = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/;
+
+const KEYCAP_EMOJI_REGEX = /^[#*0-9]\uFE0F?\u20E3$/u;
+const FLAG_EMOJI_REGEX = /^\p{Regional_Indicator}{2}$/u;
+const EXTENDED_PICT_GRAPHEME_REGEX =
+  /^\p{Extended_Pictographic}(?:\p{Extended_Pictographic}|\u200D|\uFE0E|\uFE0F|\p{Emoji_Modifier}|[\u{E0020}-\u{E007F}])*$/u;
+
+export const MAX_MESSAGE_BODY_LENGTH = 4000;
+export const MAX_MESSAGE_MENTIONS = 20;
+export const MAX_EMOJI_BYTES = 32;
+export const MAX_DISTINCT_REACTIONS_PER_MESSAGE = 20;
+
+export function isValidReactionEmoji(value: string): boolean {
+  if (typeof value !== "string" || value.length === 0) {
+    return false;
+  }
+  if (textEncoder.encode(value).byteLength > MAX_EMOJI_BYTES) {
+    return false;
+  }
+
+  const segments = Array.from(graphemeSegmenter.segment(value));
+  if (segments.length !== 1 || segments[0]?.segment !== value) {
+    return false;
+  }
+
+  return (
+    KEYCAP_EMOJI_REGEX.test(value) ||
+    FLAG_EMOJI_REGEX.test(value) ||
+    EXTENDED_PICT_GRAPHEME_REGEX.test(value)
+  );
+}
+
+export const reactionEmojiSchema = z
+  .string()
+  .refine(
+    isValidReactionEmoji,
+    "Invalid emoji reaction: must be a single emoji grapheme (<= 32 UTF-8 bytes)",
+  );
+
+export const messageBodySchema = z
+  .string()
+  .trim()
+  .min(1, "Message body is required")
+  .max(
+    MAX_MESSAGE_BODY_LENGTH,
+    `Message body must be at most ${MAX_MESSAGE_BODY_LENGTH} characters`,
+  )
+  .refine(
+    (val) => !DISALLOWED_CONTROL_CHARS.test(val),
+    "Message body contains disallowed control characters",
+  );
+
+export const sendMessageSchema = z
+  .object({
+    clientMsgId: z.string().uuid("Invalid clientMsgId"),
+    body: messageBodySchema,
+    mentions: z
+      .array(z.string().uuid("Invalid mentioned userId"))
+      .max(MAX_MESSAGE_MENTIONS)
+      .optional(),
+  })
+  .strict();
+
+export const editMessageSchema = z
+  .object({
+    body: messageBodySchema,
+  })
+  .strict();
+
+export const listMessagesQuerySchema = z
+  .object({
+    before: z.string().uuid("Invalid before cursor").optional(),
+    after: z.string().uuid("Invalid after cursor").optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  })
+  .strict()
+  .refine((q) => !(q.before && q.after), {
+    message: "Cannot specify both before and after cursors",
+  });
+
+export type SendMessageInput = z.infer<typeof sendMessageSchema>;
+export type EditMessageInput = z.infer<typeof editMessageSchema>;
+export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;

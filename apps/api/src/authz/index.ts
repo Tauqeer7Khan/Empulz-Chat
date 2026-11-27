@@ -14,6 +14,7 @@ declare module "fastify" {
 }
 
 export * from "./channel-access.js";
+export * from "./message-access.js";
 export { roleRank, hasRole, type WorkspaceRole } from "@empulz/shared";
 
 export function requireRole(minRole: WorkspaceRole) {

@@ -20,6 +20,7 @@ import {
 import { withTenantContext, withInviteLookup } from "../security/rls-context.js";
 import { recordTenantAuditLog } from "./audit.js";
 import { channelEvents } from "../realtime/channel-events.js";
+import { publishWorkspaceEvent } from "../realtime/events.js";
 
 function slugify(name: string): string {
   const base = name
@@ -91,17 +92,22 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
         );
         const generalChannelId = genRes.rows[0].id;
 
-        await client.query(
+        const genMemInsert = await client.query(
           `INSERT INTO channel_members (channel_id, workspace_id, user_id)
-           VALUES ($1, $2, $3)`,
+           VALUES ($1, $2, $3)
+           ON CONFLICT (channel_id, user_id) DO NOTHING
+           RETURNING user_id`,
           [generalChannelId, workspaceId, principal.userId],
         );
 
-        await channelEvents.onMemberJoined(client, {
-          workspaceId,
-          channelId: generalChannelId,
-          userId: principal.userId,
-        });
+        const systemMessage =
+          genMemInsert.rows.length > 0
+            ? await channelEvents.onMemberJoined(client, {
+                workspaceId,
+                channelId: generalChannelId,
+                userId: principal.userId,
+              })
+            : null;
 
         await recordTenantAuditLog(client, {
           workspaceId,
@@ -123,22 +129,39 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
           userAgent: request.headers["user-agent"],
         });
 
-        return wsRes.rows[0] as {
-          id: string;
-          slug: string;
-          name: string;
-          created_at: Date;
+        return {
+          workspace: wsRes.rows[0] as {
+            id: string;
+            slug: string;
+            name: string;
+            created_at: Date;
+          },
+          generalChannelId,
+          systemMessage,
         };
       },
     );
 
+    if (newWorkspace.systemMessage) {
+      await publishWorkspaceEvent(
+        valkey,
+        {
+          type: "message.created",
+          workspaceId: newWorkspace.workspace.id,
+          channelId: newWorkspace.generalChannelId,
+          data: newWorkspace.systemMessage,
+        },
+        request.log,
+      );
+    }
+
     return reply.status(201).send({
       workspace: {
-        id: newWorkspace.id,
-        slug: newWorkspace.slug,
-        name: newWorkspace.name,
+        id: newWorkspace.workspace.id,
+        slug: newWorkspace.workspace.slug,
+        name: newWorkspace.workspace.name,
         role: "owner",
-        createdAt: newWorkspace.created_at,
+        createdAt: newWorkspace.workspace.created_at,
       },
     });
   });
@@ -512,23 +535,30 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
           );
 
           // Auto-join public #general if it exists
+          let generalSystemMessage: { channelId: string; message: unknown } | null = null;
           const genRes = await client.query(
             `SELECT id FROM channels WHERE workspace_id = $1 AND name = 'general' AND type = 'public'`,
             [lookup.workspace_id],
           );
           if (genRes.rows.length > 0) {
             const generalId = genRes.rows[0].id;
-            await client.query(
+            const genMemInsert = await client.query(
               `INSERT INTO channel_members (channel_id, workspace_id, user_id)
                VALUES ($1, $2, $3)
-               ON CONFLICT (channel_id, user_id) DO NOTHING`,
+               ON CONFLICT (channel_id, user_id) DO NOTHING
+               RETURNING user_id`,
               [generalId, lookup.workspace_id, principal.userId],
             );
-            await channelEvents.onMemberJoined(client, {
-              workspaceId: lookup.workspace_id,
-              channelId: generalId,
-              userId: principal.userId,
-            });
+            if (genMemInsert.rows.length > 0) {
+              const msg = await channelEvents.onMemberJoined(client, {
+                workspaceId: lookup.workspace_id,
+                channelId: generalId,
+                userId: principal.userId,
+              });
+              if (msg) {
+                generalSystemMessage = { channelId: generalId, message: msg };
+              }
+            }
             await recordTenantAuditLog(client, {
               workspaceId: lookup.workspace_id,
               actorId: principal.userId,
@@ -559,7 +589,12 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
             userAgent: request.headers["user-agent"],
           });
 
-          return { status: "ok" as const, workspaceId: lookup.workspace_id, alreadyMember: false };
+          return {
+            status: "ok" as const,
+            workspaceId: lookup.workspace_id,
+            alreadyMember: false,
+            generalSystemMessage,
+          };
         },
       );
 
@@ -571,6 +606,19 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
             requestId: request.id,
           },
         });
+      }
+
+      if ("generalSystemMessage" in result && result.generalSystemMessage) {
+        await publishWorkspaceEvent(
+          valkey,
+          {
+            type: "message.created",
+            workspaceId: result.workspaceId,
+            channelId: result.generalSystemMessage.channelId,
+            data: result.generalSystemMessage.message,
+          },
+          request.log,
+        );
       }
 
       return reply.status(200).send({

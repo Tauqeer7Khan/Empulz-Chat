@@ -43,6 +43,13 @@
       "when": 1795777500000,
       "tag": "0005_channels_and_members",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795777600000,
+      "tag": "0006_messages_and_reactions",
+      "breakpoints": true
     }
   ]
 }

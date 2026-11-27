@@ -33,7 +33,7 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
   beforeEach(async () => {
     // Clean up test tables between test runs
     await adminClient.query(
-      "TRUNCATE workspaces, users, workspace_members, audit_logs, workspace_invites, channels, channel_members CASCADE",
+      "TRUNCATE workspaces, users, workspace_members, audit_logs, workspace_invites, channels, channel_members, messages, message_edits, message_reactions, message_mentions CASCADE",
     );
   });
 
@@ -382,7 +382,7 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
         t.tab,
         p.priv,
         has_table_privilege('empulz_app', t.tab, p.priv) AS allowed
-      FROM (VALUES ('workspaces'), ('workspace_members'), ('audit_logs'), ('users'), ('sessions')) AS t(tab)
+      FROM (VALUES ('workspaces'), ('workspace_members'), ('audit_logs'), ('users'), ('sessions'), ('messages'), ('message_edits'), ('message_reactions'), ('message_mentions')) AS t(tab)
       CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv)
       ORDER BY t.tab, p.priv;
     `;
@@ -439,6 +439,46 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
       SELECT: true,
       INSERT: true,
       UPDATE: true,
+      DELETE: false,
+      TRUNCATE: false,
+      REFERENCES: false,
+      TRIGGER: false,
+    });
+
+    expect(privilegesByTable["messages"]).toEqual({
+      SELECT: true,
+      INSERT: true,
+      UPDATE: true,
+      DELETE: false,
+      TRUNCATE: false,
+      REFERENCES: false,
+      TRIGGER: false,
+    });
+
+    expect(privilegesByTable["message_edits"]).toEqual({
+      SELECT: true,
+      INSERT: true,
+      UPDATE: false,
+      DELETE: false,
+      TRUNCATE: false,
+      REFERENCES: false,
+      TRIGGER: false,
+    });
+
+    expect(privilegesByTable["message_reactions"]).toEqual({
+      SELECT: true,
+      INSERT: true,
+      UPDATE: false,
+      DELETE: true,
+      TRUNCATE: false,
+      REFERENCES: false,
+      TRIGGER: false,
+    });
+
+    expect(privilegesByTable["message_mentions"]).toEqual({
+      SELECT: true,
+      INSERT: true,
+      UPDATE: false,
       DELETE: false,
       TRUNCATE: false,
       REFERENCES: false,
@@ -795,5 +835,194 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
       expect(pgErr?.code).toBe("42501");
       expect(pgErr?.message).toMatch(/violates row-level security policy/);
     });
+  });
+
+  // Proof 15: RLS proofs & minimal grants for messages, message_edits, message_reactions, message_mentions
+  it("Proof 15: RLS proofs for messages, message_edits, message_reactions, message_mentions", async () => {
+    // 1. Verify FORCE ROW LEVEL SECURITY on all 4 message tables
+    const rlsRes = await adminClient.query(`
+      SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class
+      WHERE relname IN ('messages', 'message_edits', 'message_reactions', 'message_mentions')
+    `);
+    expect(rlsRes.rows.length).toBe(4);
+    for (const row of rlsRes.rows) {
+      expect(row.relrowsecurity).toBe(true);
+      expect(row.relforcerowsecurity).toBe(true);
+    }
+
+    // 2. Minimal grants enforcement at SQL execution time (42501)
+    const deniedStatements = [
+      "DELETE FROM messages WHERE id = '00000000-0000-0000-0000-000000000000'",
+      "UPDATE message_edits SET previous_body = 'x' WHERE id = '00000000-0000-0000-0000-000000000000'",
+      "DELETE FROM message_edits WHERE id = '00000000-0000-0000-0000-000000000000'",
+      "UPDATE message_reactions SET emoji = '🔥' WHERE message_id = '00000000-0000-0000-0000-000000000000'",
+      "UPDATE message_mentions SET user_id = '00000000-0000-0000-0000-000000000000' WHERE message_id = '00000000-0000-0000-0000-000000000000'",
+      "DELETE FROM message_mentions WHERE message_id = '00000000-0000-0000-0000-000000000000'",
+    ];
+
+    for (const stmt of deniedStatements) {
+      await withTenantContext(appPool, {}, async (_tx, client) => {
+        let privErr: { code?: string } | undefined;
+        try {
+          await client.query(stmt);
+        } catch (err: unknown) {
+          privErr = err as { code?: string };
+        }
+        expect(privErr, `Expected 42501 for statement: ${stmt}`).toBeDefined();
+        expect(privErr?.code).toBe("42501");
+      });
+    }
+
+    const adminDb = drizzle(adminClient, { schema });
+    const [wsA] = await adminDb
+      .insert(schema.workspaces)
+      .values({ slug: "ws-a-msg", name: "Msg WS A" })
+      .returning();
+    const [wsB] = await adminDb
+      .insert(schema.workspaces)
+      .values({ slug: "ws-b-msg", name: "Msg WS B" })
+      .returning();
+
+    const [userA] = await adminDb
+      .insert(schema.users)
+      .values({ email: "user-a-msg@example.com", displayName: "Msg User A" })
+      .returning();
+    const [userB] = await adminDb
+      .insert(schema.users)
+      .values({ email: "user-b-msg@example.com", displayName: "Msg User B" })
+      .returning();
+
+    const [chA] = await adminDb
+      .insert(schema.channels)
+      .values({ workspaceId: wsA!.id, type: "public", name: "gen-a", createdBy: userA!.id })
+      .returning();
+    const [chB] = await adminDb
+      .insert(schema.channels)
+      .values({ workspaceId: wsB!.id, type: "public", name: "gen-b", createdBy: userB!.id })
+      .returning();
+
+    const [msgA] = await adminDb
+      .insert(schema.messages)
+      .values({
+        workspaceId: wsA!.id,
+        channelId: chA!.id,
+        authorId: userA!.id,
+        clientMsgId: crypto.randomUUID(),
+        body: "Hello A",
+      })
+      .returning();
+    const [msgB] = await adminDb
+      .insert(schema.messages)
+      .values({
+        workspaceId: wsB!.id,
+        channelId: chB!.id,
+        authorId: userB!.id,
+        clientMsgId: crypto.randomUUID(),
+        body: "Hello B",
+      })
+      .returning();
+
+    await adminDb.insert(schema.messageEdits).values([
+      { messageId: msgA!.id, workspaceId: wsA!.id, previousBody: "Before A", editedBy: userA!.id },
+      { messageId: msgB!.id, workspaceId: wsB!.id, previousBody: "Before B", editedBy: userB!.id },
+    ]);
+    await adminDb.insert(schema.messageReactions).values([
+      { messageId: msgA!.id, workspaceId: wsA!.id, userId: userA!.id, emoji: "👍" },
+      { messageId: msgB!.id, workspaceId: wsB!.id, userId: userB!.id, emoji: "🔥" },
+    ]);
+    await adminDb.insert(schema.messageMentions).values([
+      { messageId: msgA!.id, workspaceId: wsA!.id, channelId: chA!.id, userId: userA!.id },
+      { messageId: msgB!.id, workspaceId: wsB!.id, channelId: chB!.id, userId: userB!.id },
+    ]);
+
+    // 3. Tenant Isolation: Tenant A context sees only Workspace A rows across all 4 tables
+    await withTenantContext(appPool, { workspaceId: wsA!.id, userId: userA!.id }, async (tx) => {
+      const mRows = await tx.select().from(schema.messages);
+      expect(mRows.map((r) => r.id)).toEqual([msgA!.id]);
+      const eRows = await tx.select().from(schema.messageEdits);
+      expect(eRows.map((r) => r.messageId)).toEqual([msgA!.id]);
+      const rRows = await tx.select().from(schema.messageReactions);
+      expect(rRows.map((r) => r.messageId)).toEqual([msgA!.id]);
+      const mnRows = await tx.select().from(schema.messageMentions);
+      expect(mnRows.map((r) => r.messageId)).toEqual([msgA!.id]);
+    });
+
+    // Tenant B context sees only Workspace B rows across all 4 tables
+    await withTenantContext(appPool, { workspaceId: wsB!.id, userId: userB!.id }, async (tx) => {
+      const mRows = await tx.select().from(schema.messages);
+      expect(mRows.map((r) => r.id)).toEqual([msgB!.id]);
+      const eRows = await tx.select().from(schema.messageEdits);
+      expect(eRows.map((r) => r.messageId)).toEqual([msgB!.id]);
+      const rRows = await tx.select().from(schema.messageReactions);
+      expect(rRows.map((r) => r.messageId)).toEqual([msgB!.id]);
+      const mnRows = await tx.select().from(schema.messageMentions);
+      expect(mnRows.map((r) => r.messageId)).toEqual([msgB!.id]);
+    });
+
+    // 4. No-Context Denied: without tenant context, 0 rows on all 4 tables
+    await withTenantContext(appPool, {}, async (tx) => {
+      expect(await tx.select().from(schema.messages)).toEqual([]);
+      expect(await tx.select().from(schema.messageEdits)).toEqual([]);
+      expect(await tx.select().from(schema.messageReactions)).toEqual([]);
+      expect(await tx.select().from(schema.messageMentions)).toEqual([]);
+    });
+
+    // 5. Cross-Tenant Insert Denied (42501) on all 4 tables
+    const crossTenantCases: Array<{
+      label: string;
+      run: (client: pg.PoolClient) => Promise<unknown>;
+    }> = [
+      {
+        label: "messages",
+        run: (client) =>
+          client.query(
+            `INSERT INTO messages (workspace_id, channel_id, author_id, client_msg_id, body) VALUES ($1, $2, $3, $4, 'cross')`,
+            [wsB!.id, chB!.id, userA!.id, crypto.randomUUID()],
+          ),
+      },
+      {
+        label: "message_edits",
+        run: (client) =>
+          client.query(
+            `INSERT INTO message_edits (message_id, workspace_id, previous_body, edited_by) VALUES ($1, $2, 'x', $3)`,
+            [msgB!.id, wsB!.id, userA!.id],
+          ),
+      },
+      {
+        label: "message_reactions",
+        run: (client) =>
+          client.query(
+            `INSERT INTO message_reactions (message_id, workspace_id, user_id, emoji) VALUES ($1, $2, $3, '👍')`,
+            [msgB!.id, wsB!.id, userA!.id],
+          ),
+      },
+      {
+        label: "message_mentions",
+        run: (client) =>
+          client.query(
+            `INSERT INTO message_mentions (message_id, workspace_id, channel_id, user_id) VALUES ($1, $2, $3, $4)`,
+            [msgB!.id, wsB!.id, chB!.id, userA!.id],
+          ),
+      },
+    ];
+
+    for (const c of crossTenantCases) {
+      await withTenantContext(
+        appPool,
+        { workspaceId: wsA!.id, userId: userA!.id },
+        async (_tx, client) => {
+          let caught: Error | undefined;
+          try {
+            await c.run(client);
+          } catch (err) {
+            caught = err as Error;
+          }
+          expect(caught, `Expected RLS 42501 on ${c.label}`).toBeDefined();
+          const pgErr = (caught?.cause ?? caught) as { code?: string; message?: string };
+          expect(pgErr?.code).toBe("42501");
+          expect(pgErr?.message).toMatch(/violates row-level security policy/);
+        },
+      );
+    }
   });
 });

@@ -7,6 +7,7 @@ import { ZodError, type ServerEnv } from "@empulz/shared";
 import { authRoutes } from "./auth/routes.js";
 import { workspaceRoutes } from "./workspaces/routes.js";
 import { channelRoutes } from "./channels/routes.js";
+import { messageRoutes } from "./messages/routes.js";
 
 export interface DatabaseDependency {
   query(
@@ -238,10 +239,11 @@ export async function buildApp(
     });
   });
 
-  // Auth, Workspace & Channel routes mounted under /api/v1
+  // Auth, Workspace, Channel & Message routes mounted under /api/v1
   await app.register(authRoutes, { prefix: "/api/v1", deps });
   await app.register(workspaceRoutes, { prefix: "/api/v1", deps });
   await app.register(channelRoutes, { prefix: "/api/v1", deps });
+  await app.register(messageRoutes, { prefix: "/api/v1", deps });
 
   return app;
 }

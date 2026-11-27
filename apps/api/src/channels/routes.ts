@@ -14,6 +14,7 @@ import { createRequireWorkspaceMember, canAccessChannel, hasRole } from "../auth
 import { withTenantContext } from "../security/rls-context.js";
 import { recordTenantAuditLog } from "../workspaces/audit.js";
 import { channelEvents } from "../realtime/channel-events.js";
+import { publishWorkspaceEvent } from "../realtime/events.js";
 
 export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
   fastify,
@@ -73,7 +74,7 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               [channelId, workspaceId, principal.userId],
             );
 
-            await channelEvents.onMemberJoined(client, {
+            const systemMessage = await channelEvents.onMemberJoined(client, {
               workspaceId,
               channelId,
               userId: principal.userId,
@@ -94,6 +95,7 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             });
 
             return {
+              systemMessage,
               channel: {
                 id: channelRow.id,
                 workspaceId: channelRow.workspace_id,
@@ -119,7 +121,20 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           });
         }
 
-        return reply.status(201).send(result);
+        if ("systemMessage" in result && result.systemMessage) {
+          await publishWorkspaceEvent(
+            valkey,
+            {
+              type: "message.created",
+              workspaceId,
+              channelId: result.channel.id,
+              data: result.systemMessage,
+            },
+            request.log,
+          );
+        }
+
+        return reply.status(201).send({ channel: result.channel });
       } catch (err: unknown) {
         const pgErr = err as { code?: string };
         if (pgErr.code === "23505") {
@@ -366,18 +381,22 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             return { error: "ONLY_PUBLIC_JOINABLE" };
           }
 
-          await client.query(
+          const joinInsert = await client.query(
             `INSERT INTO channel_members (channel_id, workspace_id, user_id)
              VALUES ($1, $2, $3)
-             ON CONFLICT (channel_id, user_id) DO NOTHING`,
+             ON CONFLICT (channel_id, user_id) DO NOTHING
+             RETURNING user_id`,
             [channelId, workspaceId, principal.userId],
           );
 
-          await channelEvents.onMemberJoined(client, {
-            workspaceId,
-            channelId,
-            userId: principal.userId,
-          });
+          const systemMessage =
+            joinInsert.rows.length > 0
+              ? await channelEvents.onMemberJoined(client, {
+                  workspaceId,
+                  channelId,
+                  userId: principal.userId,
+                })
+              : null;
 
           await recordTenantAuditLog(client, {
             workspaceId,
@@ -389,7 +408,7 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             userAgent: request.headers["user-agent"],
           });
 
-          return { status: "ok" };
+          return { status: "ok", systemMessage };
         },
       );
 
@@ -408,6 +427,19 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             },
           });
         }
+      }
+
+      if ("systemMessage" in result && result.systemMessage) {
+        await publishWorkspaceEvent(
+          valkey,
+          {
+            type: "message.created",
+            workspaceId,
+            channelId,
+            data: result.systemMessage,
+          },
+          request.log,
+        );
       }
 
       return reply.status(200).send({ status: "ok" });
@@ -579,18 +611,22 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             return { error: "TARGET_NOT_WORKSPACE_MEMBER" };
           }
 
-          await client.query(
+          const addInsert = await client.query(
             `INSERT INTO channel_members (channel_id, workspace_id, user_id)
              VALUES ($1, $2, $3)
-             ON CONFLICT (channel_id, user_id) DO NOTHING`,
+             ON CONFLICT (channel_id, user_id) DO NOTHING
+             RETURNING user_id`,
             [channelId, workspaceId, body.userId],
           );
 
-          await channelEvents.onMemberJoined(client, {
-            workspaceId,
-            channelId,
-            userId: body.userId,
-          });
+          const systemMessage =
+            addInsert.rows.length > 0
+              ? await channelEvents.onMemberJoined(client, {
+                  workspaceId,
+                  channelId,
+                  userId: body.userId,
+                })
+              : null;
 
           await recordTenantAuditLog(client, {
             workspaceId,
@@ -602,7 +638,7 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             userAgent: request.headers["user-agent"],
           });
 
-          return { status: "ok" };
+          return { status: "ok", systemMessage };
         },
       );
 
@@ -630,6 +666,19 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             },
           });
         }
+      }
+
+      if ("systemMessage" in result && result.systemMessage) {
+        await publishWorkspaceEvent(
+          valkey,
+          {
+            type: "message.created",
+            workspaceId,
+            channelId,
+            data: result.systemMessage,
+          },
+          request.log,
+        );
       }
 
       return reply.status(201).send({ status: "ok" });
