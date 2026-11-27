@@ -93,7 +93,7 @@ export async function buildApp(
     throw new Error("AUTO_VERIFY_EMAIL cannot be enabled when NODE_ENV is production");
   }
 
-const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+  const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
   const defaultLoggerOptions = {
     level: deps.config.LOG_LEVEL,
