@@ -3,15 +3,18 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { assertLocalhost } from "./seed.js";
+import { assertLocalhost, loadEnvIfPresent } from "./seed.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export async function runMigrations(migrationUrl?: string) {
-  const connectionString =
-    migrationUrl ||
-    process.env.DATABASE_MIGRATION_URL ||
-    "postgresql://empulz:empulz_dev_password@localhost:5433/empulz_chat";
+  loadEnvIfPresent();
+  const connectionString = migrationUrl ?? process.env.DATABASE_MIGRATION_URL;
+  if (!connectionString) {
+    throw new Error(
+      "DATABASE_MIGRATION_URL environment variable is required to run migrations, but was not set.",
+    );
+  }
 
   assertLocalhost(connectionString);
 

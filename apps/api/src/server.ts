@@ -1,0 +1,67 @@
+import { fileURLToPath } from "node:url";
+import pg from "pg";
+import { Redis } from "ioredis";
+import { getConfig } from "./config.js";
+import { buildApp } from "./app.js";
+
+export async function startServer() {
+  const config = getConfig();
+
+  const db = new pg.Pool({
+    connectionString: config.DATABASE_URL,
+    max: 20,
+  });
+
+  const valkey = new Redis(config.VALKEY_URL, {
+    maxRetriesPerRequest: 3,
+    enableReadyCheck: true,
+    lazyConnect: false,
+  });
+
+  const app = await buildApp({ db, valkey, config });
+
+  const host = config.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1";
+
+  await app.listen({ port: config.PORT, host });
+  app.log.info(`Server listening on http://${host}:${config.PORT}`);
+
+  let isShuttingDown = false;
+
+  async function shutdown(signal: string) {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    app.log.info({ signal }, "Received shutdown signal, initiating graceful shutdown");
+
+    // Force exit timer: 10s max
+    const forceExitTimer = setTimeout(() => {
+      app.log.error("Graceful shutdown timed out after 10s. Forcing exit.");
+      process.exit(1);
+    }, 10_000);
+    forceExitTimer.unref();
+
+    try {
+      await app.close();
+      await db.end();
+      await valkey.quit();
+      app.log.info("Graceful shutdown complete.");
+      process.exit(0);
+    } catch (err) {
+      app.log.error({ err }, "Error during graceful shutdown");
+      process.exit(1);
+    }
+  }
+
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
+
+  return { app, db, valkey, shutdown };
+}
+
+// Direct execution
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  startServer().catch((err) => {
+    // eslint-disable-next-line no-console
+    console.error("Fatal startup error:", err);
+    process.exit(1);
+  });
+}

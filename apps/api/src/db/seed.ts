@@ -1,7 +1,26 @@
+import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "./schema/index.js";
+
+export function loadEnvIfPresent() {
+  if (process.env.DATABASE_MIGRATION_URL && process.env.DATABASE_URL) return;
+  let curr = process.cwd();
+  while (curr !== "/") {
+    const candidate = path.join(curr, ".env");
+    if (fs.existsSync(candidate)) {
+      try {
+        process.loadEnvFile(candidate);
+      } catch {
+        // Ignore if unreadable
+      }
+      break;
+    }
+    curr = path.dirname(curr);
+  }
+}
 
 export function assertLocalhost(urlStr: string) {
   if (process.env.ALLOW_REMOTE_RESET === "1") return;
@@ -15,14 +34,13 @@ export function assertLocalhost(urlStr: string) {
 }
 
 export async function seed(targetUrl?: string) {
-  if (process.env.DATABASE_MIGRATION_URL) {
-    assertLocalhost(process.env.DATABASE_MIGRATION_URL);
+  loadEnvIfPresent();
+  const connectionString = targetUrl ?? process.env.DATABASE_MIGRATION_URL;
+  if (!connectionString) {
+    throw new Error(
+      "DATABASE_MIGRATION_URL environment variable is required for database seed, but was not set.",
+    );
   }
-
-  const connectionString =
-    targetUrl ||
-    process.env.DATABASE_MIGRATION_URL ||
-    "postgresql://empulz:empulz_dev_password@localhost:5433/empulz_chat";
 
   assertLocalhost(connectionString);
 
@@ -58,56 +76,63 @@ export async function seed(targetUrl?: string) {
       ])
       .onConflictDoNothing();
 
-    // Seed 2 users with deterministic UUIDv7s
-    const userAId = "01936b80-0001-7000-8000-000000000001";
-    const userBId = "01936b80-0001-7000-8000-000000000002";
+    // Seed 3 users
+    const aliceId = "01936b80-0000-7000-8000-00000000000a";
+    const bobId = "01936b80-0000-7000-8000-00000000000b";
+    const eveId = "01936b80-0000-7000-8000-00000000000e";
 
     await db
       .insert(schema.users)
       .values([
         {
-          id: userAId,
-          email: "alice@example.com",
+          id: aliceId,
+          email: "alice@acme.test",
           displayName: "Alice",
-          totpEnabled: false,
         },
         {
-          id: userBId,
-          email: "bob@example.com",
+          id: bobId,
+          email: "bob@acme.test",
           displayName: "Bob",
-          totpEnabled: false,
+        },
+        {
+          id: eveId,
+          email: "eve@stark.test",
+          displayName: "Eve",
         },
       ])
       .onConflictDoNothing();
 
-    // Seed memberships: Alice in Acme Corp, Bob in Stark Industries
+    // Seed memberships: Alice and Bob in Workspace A; Eve in Workspace B
     await db
       .insert(schema.workspaceMembers)
       .values([
         {
           workspaceId: workspaceAId,
-          userId: userAId,
-          isGuest: false,
+          userId: aliceId,
+        },
+        {
+          workspaceId: workspaceAId,
+          userId: bobId,
         },
         {
           workspaceId: workspaceBId,
-          userId: userBId,
-          isGuest: false,
+          userId: eveId,
         },
       ])
       .onConflictDoNothing();
 
     // eslint-disable-next-line no-console
-    console.log("Database seeded successfully (idempotent ON CONFLICT DO NOTHING).");
+    console.log("Database seeded successfully with test fixtures.");
   } finally {
     await client.end();
   }
 }
 
+// Direct execution
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   seed().catch((err) => {
     // eslint-disable-next-line no-console
-    console.error("Seed failed:", err.message);
+    console.error("Seed failed:", err);
     process.exit(1);
   });
 }

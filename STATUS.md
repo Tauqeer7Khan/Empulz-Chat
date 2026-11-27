@@ -75,7 +75,7 @@ This file is the **single source of truth** for the project. It contains:
 | Hardcoded roles (Owner/Admin/Member) using a temporary `role` column on `workspace_members` | Phase 2 (migrated to `roles` + `member_roles` tables) |
 | No permission overwrites or granular bitfield engine | Phase 2 (Discord-style permission bitfield + channel/category overwrites) |
 | Reconnect catch-up by `after=last_id` + refetch (no `seq` / `channel_events`) | Phase 3 (per-channel monotonic `seq` + `channel_events` catch-up log) |
-| No message edit history table, no 5s undo send | Phase 3 (`message_versions` table, undo send buffer) |
+| No message edit history table, no 5s undo send | Phase 3 (`message_edits` table, undo send buffer) |
 | No virtualization, plain textarea composer, no delta-sync cache | Phase 4 (`@tanstack/react-virtual`, TipTap rich editor, client delta-sync cache) |
 | No DND schedules, per-channel notification preferences, or 45s smart push suppression | Phase 5 (granular notification prefs, DND schedules, BullMQ push suppression) |
 | GitHub fetcher is allowlist-only (`api.github.com`); no generic URL unfurler or file pipeline | Phase 6 (SSRF-hardened generic unfurler, R2 quarantine + AV + thumbnail pipeline) |
@@ -738,7 +738,7 @@ pnpm dev                              # Web + API + Worker
 ## 🚧 Current Status & Build Progress
 
 **Overall: 🟡 IN PROGRESS — Demo Cut (Prototype)**  
-**Current Step:** Step 0 Demo Cut in progress: 0.3 done. Next: 0.4 + 0.5 (combined)
+**Current Step:** Step 0 Demo Cut in progress: 0.4 done. Next: 0.5 (Web SPA shell)
 
 | Step / Phase | Tier | Scope | Status |
 |---|---|---|---|
@@ -775,7 +775,7 @@ pnpm dev                              # Web + API + Worker
   - [x] 0.1 Rename & Repo Skeleton (`45edb28`)
   - [x] 0.2 Infra & Environment Validation (ports 5433/6380)
   - [x] 0.3 Database Foundation + RLS (`03df04c`, follow-up `c06c2d2`)
-  - [ ] 0.4 API Shell (Fastify 5, pino, health endpoints, graceful shutdown)
+  - [x] 0.4 API Shell (Fastify 5, pino, health endpoints, graceful shutdown)
   - [ ] 0.5 Web SPA Shell (Vite, React 19, Tailwind v4, theme tokens, light/dark)
 - [ ] **DC-1 Auth Lite:** signup/login/logout, Argon2id, JWT 15m + refresh cookie, sessions, Valkey rate limit, dev auto-verify, WS ticket, profile, audit log, Zod
 - [ ] **DC-2 Workspace & Channels Lite:** workspace create/switch, invite link, member list, single permission seam, public/private/DM, socket eviction
@@ -797,6 +797,7 @@ pnpm dev                              # Web + API + Worker
 - ✅ **Database Foundation (Step 0.3):** Drizzle schema (workspaces, users, workspace_members, audit_logs), native PostgreSQL 18 UUIDv7 PKs, RLS with NULLIF-safe GUC helper functions, `withTenantContext` helper with Zod UUID pre-validation and transaction-scoped `set_config`, idempotent remote-guarded seeder, and comprehensive 10-proof integration test suite passing 100%. Next step: Step 0.4 (Fastify 5 API shell). Deviations/assumptions: Follow-up audit confirmed `users` table matches the exact 9 columns (`id`, `email`, `email_verified_at`, `password_hash`, `display_name`, `avatar_url`, `totp_enabled`, `deleted_at`, `created_at`) with status/DND columns correctly located on `workspace_members`, verified migration role separation (DATABASE_MIGRATION_URL for DDL/seed/test-setup vs DATABASE_URL for runtime/RLS), and locked minimal table grants via migration 0002.
 - 📋 **Housekeeping (Step 0.3 -> 0.4):** TODO in 0.4: remove `|| ...` fallbacks for DATABASE_MIGRATION_URL in migrate.ts, seed.ts, test-setup.ts, drizzle.config.ts (fail hard if unset) and make the remote guard run unconditionally.
 - ✅ **Planning v3 (27 Nov 2026):** Demo Cut added as first build target; scope moved out of Phases 0–8 into DC-0..DC-7; rules 3 and 12 amended, rule 17 added. Current step: 0.3 (DB foundation done). Next: 0.4 + 0.5.
+- ✅ **API Shell (Step 0.4):** Fastify 5 HTTP shell, health & readiness routes with 2s timeouts, CORS, helmet security headers, state-changing Origin verification, central error handler with unified error shape, request ID propagation, pino log redaction, graceful shutdown (SIGTERM/SIGINT) with 10s force-exit timer. Unit test suite (13 tests) + integration test suite passing. Current step: 0.4 done. Next: 0.5 (Web SPA shell).
 
 ### Open Items (Need Developer Input)
 1. **Ping etiquette hints** — assumed to mean heavy `@channel/@here/@everyone` usage (confirm when Deferred item #5 starts).

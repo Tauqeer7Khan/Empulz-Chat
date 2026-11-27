@@ -21,6 +21,7 @@
     "infra:reset": "docker compose down -v && docker compose up -d --wait",
     "infra:logs": "docker compose logs -f",
     "infra:ps": "docker compose ps",
+    "dev:api": "pnpm --filter @empulz/api dev",
     "db:generate": "pnpm --filter @empulz/api db:generate",
     "db:migrate": "pnpm --filter @empulz/api db:migrate",
     "db:seed": "pnpm --filter @empulz/api db:seed",

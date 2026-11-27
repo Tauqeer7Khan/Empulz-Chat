@@ -1,12 +1,18 @@
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { assertLocalhost } from "./seed.js";
+import { assertLocalhost, loadEnvIfPresent } from "./seed.js";
 import { runMigrations } from "./migrate.js";
 
 export function getTestMigrationUrl(): string {
-  const baseMigrationUrl =
-    process.env.DATABASE_MIGRATION_URL ||
-    "postgresql://empulz:empulz_dev_password@localhost:5433/empulz_chat";
+  loadEnvIfPresent();
+  const baseMigrationUrl = process.env.DATABASE_MIGRATION_URL;
+  if (!baseMigrationUrl) {
+    throw new Error(
+      "DATABASE_MIGRATION_URL environment variable is required for test setup, but was not set.",
+    );
+  }
+
+  assertLocalhost(baseMigrationUrl);
 
   const url = new URL(baseMigrationUrl);
   url.pathname = "/empulz_chat_test";
@@ -14,9 +20,13 @@ export function getTestMigrationUrl(): string {
 }
 
 export function getTestRuntimeUrl(): string {
-  const baseRuntimeUrl =
-    process.env.DATABASE_URL ||
-    "postgresql://empulz_app:empulz_app_dev_password@localhost:5433/empulz_chat";
+  loadEnvIfPresent();
+  const baseRuntimeUrl = process.env.DATABASE_URL;
+  if (!baseRuntimeUrl) {
+    throw new Error(
+      "DATABASE_URL environment variable is required for test setup, but was not set.",
+    );
+  }
 
   const url = new URL(baseRuntimeUrl);
   url.pathname = "/empulz_chat_test";
@@ -24,9 +34,13 @@ export function getTestRuntimeUrl(): string {
 }
 
 export async function setupTestDatabase() {
-  const baseMigrationUrl =
-    process.env.DATABASE_MIGRATION_URL ||
-    "postgresql://empulz:empulz_dev_password@localhost:5433/empulz_chat";
+  loadEnvIfPresent();
+  const baseMigrationUrl = process.env.DATABASE_MIGRATION_URL;
+  if (!baseMigrationUrl) {
+    throw new Error(
+      "DATABASE_MIGRATION_URL environment variable is required for test setup, but was not set.",
+    );
+  }
 
   assertLocalhost(baseMigrationUrl);
 
@@ -61,10 +75,11 @@ export async function setupTestDatabase() {
   console.log("Test database setup complete and migrations applied.");
 }
 
+// Direct execution
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   setupTestDatabase().catch((err) => {
     // eslint-disable-next-line no-console
-    console.error("Test setup failed:", err.message);
+    console.error("Test database setup failed:", err);
     process.exit(1);
   });
 }

@@ -1,0 +1,237 @@
+import crypto from "node:crypto";
+import fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
+import fastifyHelmet from "@fastify/helmet";
+import fastifyCors from "@fastify/cors";
+import { ZodError, type ServerEnv } from "@empulz/shared";
+
+export interface DatabaseDependency {
+  query(
+    queryText: string,
+    values?: unknown[],
+  ): Promise<{ rows?: unknown[]; rowCount?: number | null }>;
+}
+
+export interface ValkeyDependency {
+  ping(): Promise<string>;
+}
+
+export interface AppDependencies {
+  db: DatabaseDependency;
+  valkey: ValkeyDependency;
+  config: ServerEnv;
+}
+
+export interface BuildAppOptions {
+  logger?: FastifyServerOptions["logger"];
+}
+
+interface CustomAppError extends Error {
+  code?: string;
+  statusCode?: number;
+  validation?: unknown;
+}
+
+const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+async function checkPostgres(db: DatabaseDependency): Promise<boolean> {
+  let timeoutId: NodeJS.Timeout;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => reject(new Error("Database check timed out")), 2000);
+  });
+  try {
+    await Promise.race([db.query("SELECT 1"), timeoutPromise]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeoutId!);
+  }
+}
+
+async function checkValkey(valkey: ValkeyDependency): Promise<boolean> {
+  let timeoutId: NodeJS.Timeout;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => reject(new Error("Valkey check timed out")), 2000);
+  });
+  try {
+    const res = await Promise.race([valkey.ping(), timeoutPromise]);
+    return res === "PONG" || typeof res === "string";
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeoutId!);
+  }
+}
+
+export async function buildApp(
+  deps: AppDependencies,
+  options?: BuildAppOptions,
+): Promise<FastifyInstance> {
+  const defaultLoggerOptions = {
+    level: deps.config.LOG_LEVEL,
+    redact: {
+      paths: [
+        "req.headers.authorization",
+        "req.headers.cookie",
+        "body.password",
+        "req.body.password",
+        "*.password",
+        "password",
+      ],
+      censor: "[REDACTED]",
+    },
+  };
+
+  const app = fastify({
+    requestIdHeader: "x-request-id",
+    genReqId: (req) => {
+      const incoming = req.headers["x-request-id"];
+      return typeof incoming === "string" && incoming.length > 0 ? incoming : crypto.randomUUID();
+    },
+    logger: options?.logger ?? defaultLoggerOptions,
+  });
+
+  // Echo X-Request-Id header on all responses
+  app.addHook("onSend", async (request, reply) => {
+    reply.header("x-request-id", request.id);
+  });
+
+  // Security Headers via Helmet
+  await app.register(fastifyHelmet);
+
+  // CORS: allow ONLY WEB_ORIGIN, credentials true, no wildcard
+  await app.register(fastifyCors, {
+    origin: (origin, cb) => {
+      // Disallow mismatched origins (sends no Access-Control-Allow-Origin)
+      if (!origin || origin === deps.config.WEB_ORIGIN) {
+        cb(null, true);
+      } else {
+        cb(null, false);
+      }
+    },
+    credentials: true,
+  });
+
+  // Origin check hook: for POST/PUT/PATCH/DELETE, require Origin header === WEB_ORIGIN, else 403
+  app.addHook("preHandler", async (request, reply) => {
+    if (STATE_CHANGING_METHODS.has(request.method)) {
+      const origin = request.headers.origin;
+      if (!origin || origin !== deps.config.WEB_ORIGIN) {
+        return reply.status(403).send({
+          error: {
+            code: "FORBIDDEN",
+            message: "Origin validation failed",
+            requestId: request.id,
+          },
+        });
+      }
+    }
+  });
+
+  // GET /health - liveness, touches no dependency
+  app.get("/health", async (_request, reply) => {
+    return reply.status(200).send({ status: "ok" });
+  });
+
+  // GET /ready - readiness, checks Postgres and Valkey with 2s timeout
+  app.get("/ready", async (request, reply) => {
+    const [dbOk, valkeyOk] = await Promise.all([checkPostgres(deps.db), checkValkey(deps.valkey)]);
+
+    if (dbOk && valkeyOk) {
+      return reply.status(200).send({
+        status: "ready",
+        database: "ok",
+        valkey: "ok",
+      });
+    }
+
+    const failedServices: string[] = [];
+    if (!dbOk) failedServices.push("database");
+    if (!valkeyOk) failedServices.push("valkey");
+
+    return reply.status(503).send({
+      error: {
+        code: "SERVICE_UNAVAILABLE",
+        message: `Readiness check failed: ${failedServices.join(", ")} unavailable`,
+        requestId: request.id,
+      },
+    });
+  });
+
+  // Empty router mounted at /api/v1 so later modules plug in
+  await app.register(
+    async (_v1) => {
+      // Future routes (auth, workspaces, channels, messages) mount here
+    },
+    { prefix: "/api/v1" },
+  );
+
+  // 404 Handler - standard unified error shape
+  app.setNotFoundHandler((request, reply) => {
+    reply.status(404).send({
+      error: {
+        code: "NOT_FOUND",
+        message: `Route ${request.method} ${request.url} not found`,
+        requestId: request.id,
+      },
+    });
+  });
+
+  // Central Error Handler - unified error shape { error: { code, message, requestId } }
+  app.setErrorHandler((error: CustomAppError | Error, request, reply) => {
+    request.log.error({ err: error }, "Request processing error");
+
+    const errObj = error as CustomAppError;
+
+    // Zod validation error -> 400
+    if (error instanceof ZodError || error.name === "ZodError" || errObj.validation) {
+      return reply.status(400).send({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Validation failed",
+          requestId: request.id,
+        },
+      });
+    }
+
+    // PostgreSQL 42501 (insufficient privilege / RLS violation) -> 403
+    const pgCode = errObj.code;
+    const errorMessage = typeof error.message === "string" ? error.message : "";
+    if (pgCode === "42501" || /row-level security/i.test(errorMessage)) {
+      return reply.status(403).send({
+        error: {
+          code: "FORBIDDEN",
+          message: "Insufficient permissions or policy violation",
+          requestId: request.id,
+        },
+      });
+    }
+
+    // Explicit HTTP 4xx errors
+    const statusCode =
+      typeof errObj.statusCode === "number" && errObj.statusCode >= 400 && errObj.statusCode < 500
+        ? errObj.statusCode
+        : 500;
+
+    if (statusCode !== 500) {
+      return reply.status(statusCode).send({
+        error: {
+          code: errObj.code || "REQUEST_ERROR",
+          message: errorMessage || "Request failed",
+          requestId: request.id,
+        },
+      });
+    }
+
+    // Any other error -> 500 generic message with NO stack or SQL in response body
+    return reply.status(500).send({
+      error: {
+        code: "INTERNAL_SERVER_ERROR",
+        message: "An unexpected internal server error occurred",
+        requestId: request.id,
+      },
+    });
+  });
+
+  return app;
+}

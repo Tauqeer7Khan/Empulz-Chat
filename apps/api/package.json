@@ -4,21 +4,29 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
     "typecheck": "tsc -p tsconfig.json",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
     "db:test:setup": "tsx src/db/test-setup.ts",
-    "test:integration": "vitest run src/tests/rls.test.ts"
+    "test": "vitest run --exclude '**/*.int.test.ts'",
+    "test:integration": "vitest run int.test.ts"
   },
   "dependencies": {
     "@empulz/shared": "workspace:*",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/helmet": "^13.2.0",
     "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.8",
+    "ioredis": "^6.1.0",
     "pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
+    "pino-pretty": "^13.2.0",
     "tsx": "^4.23.15"
   }
 }
