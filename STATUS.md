@@ -83,6 +83,7 @@ This file is the **single source of truth** for the project. It contains:
 | No Admin Audit viewer UI, no automated backups (PITR), no OpenTelemetry / error tracking | Phase 0.6 (Worker observability skeleton) and Phase 9 (Admin Audit Viewer, backups drill) |
 | WS ticket payload is `{userId, sessionId}` (workspace checked at subscribe time) | DC-3 (workspace membership checked at WS channel subscribe rather than handshake ticket) |
 | Signup returns 409 on existing email | Phase 1 (enumeration hardening / generic message flow in Phase 1) |
+| sessions has no RLS: lookup by refresh_token_hash happens before identity is known; access limited to auth module + minimal grants | Phase 1 (account-level auth architecture; minimal empulz_app grants SELECT, INSERT, UPDATE) |
 
 ### 🛑 Do Not Paint Into a Corner
 - Keep **UUIDv7** primary keys on all tables.

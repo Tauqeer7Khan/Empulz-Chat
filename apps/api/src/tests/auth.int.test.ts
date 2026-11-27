@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import pg from "pg";
 import { Redis } from "ioredis";
 import { SignJWT } from "jose";
@@ -18,8 +18,8 @@ const testConfig = {
   DATABASE_MIGRATION_URL: adminUrl,
   VALKEY_URL: "redis://localhost:6380",
   AUTO_VERIFY_EMAIL: true,
-  JWT_ACCESS_SECRET: "test_jwt_access_secret_min_32_characters_long",
-  JWT_REFRESH_SECRET: "test_jwt_refresh_secret_min_32_characters_long",
+  JWT_ACCESS_SECRET: "k8xL9pQ2mZ4vB7cD1eF3aH5jK6nM8oP0qR2sT4uV6wX8",
+  JWT_REFRESH_SECRET: "y9zB1cD3eF5gH7jK9mN1oP3qR5sT7uV9wX1yZ3aB5cD7",
 };
 
 describe("Auth Lite Integration Tests (DC-1a)", () => {
@@ -27,6 +27,7 @@ describe("Auth Lite Integration Tests (DC-1a)", () => {
   let appPool: pg.Pool;
   let valkey: Redis;
   let app: Awaited<ReturnType<typeof buildApp>>;
+  const dummyVerifySpy = vi.fn().mockResolvedValue(undefined);
 
   beforeAll(async () => {
     await setupTestDatabase();
@@ -37,7 +38,10 @@ describe("Auth Lite Integration Tests (DC-1a)", () => {
     appPool = new pg.Pool({ connectionString: runtimeUrl, max: 10 });
     valkey = new Redis(testConfig.VALKEY_URL);
 
-    app = await buildApp({ db: appPool, valkey, config: testConfig }, { logger: false });
+    app = await buildApp(
+      { db: appPool, valkey, config: testConfig, dummyVerifyPassword: dummyVerifySpy },
+      { logger: false },
+    );
   });
 
   afterAll(async () => {
@@ -48,6 +52,8 @@ describe("Auth Lite Integration Tests (DC-1a)", () => {
   });
 
   beforeEach(async () => {
+    dummyVerifySpy.mockClear();
+
     // Truncate tables and clear rate limit keys in Valkey
     await adminClient.query(
       "TRUNCATE sessions, audit_logs, workspace_members, users, workspaces CASCADE",
@@ -119,6 +125,7 @@ describe("Auth Lite Integration Tests (DC-1a)", () => {
     expect(okRes.json().accessToken).toBeDefined();
 
     // 3. Login wrong password -> 401
+    dummyVerifySpy.mockClear();
     const wrongPwRes = await app.inject({
       method: "POST",
       url: "/api/v1/auth/login",
@@ -132,8 +139,11 @@ describe("Auth Lite Integration Tests (DC-1a)", () => {
     const wrongPwBody = wrongPwRes.json();
     expect(wrongPwBody.error.code).toBe("UNAUTHORIZED");
     expect(wrongPwBody.error.message).toBe("Invalid email or password");
+    // Known email -> dummyVerify is NOT called (real verify is performed)
+    expect(dummyVerifySpy).not.toHaveBeenCalled();
 
     // 4. Login unknown email -> 401 with same error shape and message
+    dummyVerifySpy.mockClear();
     const unknownEmailRes = await app.inject({
       method: "POST",
       url: "/api/v1/auth/login",
@@ -148,6 +158,8 @@ describe("Auth Lite Integration Tests (DC-1a)", () => {
     expect(unknownEmailBody.error.code).toBe("UNAUTHORIZED");
     expect(unknownEmailBody.error.message).toBe("Invalid email or password");
     expect(wrongPwBody.error.message).toEqual(unknownEmailBody.error.message);
+    // Unknown email -> dummyVerify IS called observable spy
+    expect(dummyVerifySpy).toHaveBeenCalledTimes(1);
   });
 
   // Test 3: refresh rotates and old token fails
@@ -373,7 +385,6 @@ describe("Auth Lite Integration Tests (DC-1a)", () => {
     expect(Number(blockedLogin.headers["x-ratelimit-remaining"])).toBe(0);
 
     // Test signup rate limit (10 per hour per IP)
-    // Clear Valkey rate limits for IP first so login attempts don't pollute signup prefix
     const keys = await valkey.keys("rl:signup:*");
     if (keys.length > 0) await valkey.del(...keys);
 
@@ -434,6 +445,11 @@ describe("Auth Lite Integration Tests (DC-1a)", () => {
     expect(ticket).toBeDefined();
     expect(expiresIn).toBe(30);
 
+    // Check Valkey key TTL directly before consuming
+    const ticketTtl = await valkey.ttl(`ws:ticket:${ticket}`);
+    expect(ticketTtl).toBeGreaterThan(0);
+    expect(ticketTtl).toBeLessThanOrEqual(30);
+
     // 1st consume: returns payload
     const consumed1 = await consumeWsTicket(valkey, ticket);
     expect(consumed1).not.toBeNull();
@@ -448,7 +464,7 @@ describe("Auth Lite Integration Tests (DC-1a)", () => {
     expect(expiredConsumed).toBeNull();
   });
 
-  // Test 9: cookie flags (HttpOnly, SameSite=Strict, Path=/api/v1/auth, Secure in prod)
+  // Test 10: refresh cookie has HttpOnly, SameSite=Strict, Path=/api/v1/auth
   it("Test 10: refresh cookie has HttpOnly, SameSite=Strict, Path=/api/v1/auth", async () => {
     const res = await app.inject({
       method: "POST",
@@ -512,5 +528,377 @@ describe("Auth Lite Integration Tests (DC-1a)", () => {
     expect(res.statusCode).toBe(400);
     const body = res.json();
     expect(body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  // =========================================================================
+  // Section B: DC-1a Hardening Automated Tests
+  // =========================================================================
+  describe("DC-1a Hardening Specifications (Section B)", () => {
+    // B.1: Set-Cookie on login/refresh has HttpOnly, SameSite=Strict, Path=/api/v1/auth (and Secure in production)
+    it("B.1: Set-Cookie on login and refresh contains HttpOnly, SameSite=Strict, Path=/api/v1/auth; with NODE_ENV=production config it also contains Secure", async () => {
+      // 1. In standard test configuration:
+      const signupRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/signup",
+        headers: { origin: testConfig.WEB_ORIGIN },
+        payload: {
+          email: "cookie_test@example.com",
+          password: "ValidPassword123!",
+          displayName: "Cookie Test",
+        },
+      });
+      expect(signupRes.statusCode).toBe(201);
+      const testCookie = signupRes.headers["set-cookie"] as string;
+      expect(testCookie).toContain("HttpOnly");
+      expect(testCookie).toContain("SameSite=Strict");
+      expect(testCookie).toContain("Path=/api/v1/auth");
+      expect(testCookie).not.toContain("Secure;");
+
+      const testToken = testCookie.split(";")[0]?.split("=")[1];
+      const refreshRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/refresh",
+        headers: {
+          origin: testConfig.WEB_ORIGIN,
+          cookie: `refresh_token=${testToken}`,
+        },
+      });
+      expect(refreshRes.statusCode).toBe(200);
+      const testRefreshCookie = refreshRes.headers["set-cookie"] as string;
+      expect(testRefreshCookie).toContain("HttpOnly");
+      expect(testRefreshCookie).toContain("SameSite=Strict");
+      expect(testRefreshCookie).toContain("Path=/api/v1/auth");
+
+      // 2. In NODE_ENV=production configuration (with AUTO_VERIFY_EMAIL=false so it boots):
+      const prodConfig = {
+        ...testConfig,
+        NODE_ENV: "production" as const,
+        AUTO_VERIFY_EMAIL: false,
+      };
+      const prodApp = await buildApp(
+        { db: appPool, valkey, config: prodConfig },
+        { logger: false },
+      );
+
+      // Verify the user email in DB so login is permitted with AUTO_VERIFY_EMAIL=false
+      await adminClient.query(
+        "UPDATE users SET email_verified_at = now() WHERE email = 'cookie_test@example.com'",
+      );
+
+      // Login in production app
+      const prodLoginRes = await prodApp.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        headers: { origin: prodConfig.WEB_ORIGIN },
+        payload: {
+          email: "cookie_test@example.com",
+          password: "ValidPassword123!",
+        },
+      });
+      expect(prodLoginRes.statusCode).toBe(200);
+      const prodLoginCookie = prodLoginRes.headers["set-cookie"] as string;
+      expect(prodLoginCookie).toContain("HttpOnly");
+      expect(prodLoginCookie).toContain("SameSite=Strict");
+      expect(prodLoginCookie).toContain("Path=/api/v1/auth");
+      expect(prodLoginCookie).toContain("Secure");
+
+      // Refresh in production app
+      const prodToken = prodLoginCookie.split(";")[0]?.split("=")[1];
+      const prodRefreshRes = await prodApp.inject({
+        method: "POST",
+        url: "/api/v1/auth/refresh",
+        headers: {
+          origin: prodConfig.WEB_ORIGIN,
+          cookie: `refresh_token=${prodToken}`,
+        },
+      });
+      expect(prodRefreshRes.statusCode).toBe(200);
+      const prodRefreshCookie = prodRefreshRes.headers["set-cookie"] as string;
+      expect(prodRefreshCookie).toContain("HttpOnly");
+      expect(prodRefreshCookie).toContain("SameSite=Strict");
+      expect(prodRefreshCookie).toContain("Path=/api/v1/auth");
+      expect(prodRefreshCookie).toContain("Secure");
+
+      await prodApp.close();
+    });
+
+    // B.2: After signup+login: password_hash starts with $argon2id$, refresh_token_hash matches 64 hex, no metadata leaks
+    it("B.2: After signup+login: users.password_hash starts with '$argon2id$', sessions.refresh_token_hash is 64-char hex, and no audit_logs.metadata leaks secret keys/values", async () => {
+      const email = "audit_redaction@example.com";
+      const signupRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/signup",
+        headers: { origin: testConfig.WEB_ORIGIN },
+        payload: {
+          email,
+          password: "ValidPassword123!",
+          displayName: "Audit User",
+        },
+      });
+      expect(signupRes.statusCode).toBe(201);
+      const userId = signupRes.json().user.id;
+
+      const loginRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        headers: { origin: testConfig.WEB_ORIGIN },
+        payload: { email, password: "ValidPassword123!" },
+      });
+      expect(loginRes.statusCode).toBe(200);
+
+      // Check users.password_hash
+      const userDbRes = await adminClient.query("SELECT password_hash FROM users WHERE id = $1", [
+        userId,
+      ]);
+      expect(userDbRes.rows.length).toBe(1);
+      expect(userDbRes.rows[0].password_hash.startsWith("$argon2id$")).toBe(true);
+
+      // Check sessions.refresh_token_hash
+      const sessionDbRes = await adminClient.query(
+        "SELECT refresh_token_hash FROM sessions WHERE user_id = $1",
+        [userId],
+      );
+      expect(sessionDbRes.rows.length).toBeGreaterThan(0);
+      for (const row of sessionDbRes.rows) {
+        expect(row.refresh_token_hash).toMatch(/^[0-9a-f]{64}$/);
+      }
+
+      // Check audit_logs.metadata for all rows belonging to that user
+      const userAuditRes = await adminClient.query(
+        "SELECT action, metadata FROM audit_logs WHERE actor_id = $1",
+        [userId],
+      );
+      expect(userAuditRes.rows.length).toBeGreaterThan(0);
+      const forbiddenRegex = /password|token|hash|secret|cookie/i;
+      for (const row of userAuditRes.rows) {
+        const metadata = row.metadata as Record<string, unknown>;
+        for (const [key, value] of Object.entries(metadata)) {
+          expect(key).not.toMatch(forbiddenRegex);
+          expect(String(value)).not.toMatch(forbiddenRegex);
+        }
+      }
+    });
+
+    // B.3: POST /auth/login and /auth/signup with bad/missing Origin -> 403
+    it("B.3: POST /auth/login and /auth/signup with bad or missing Origin returns 403", async () => {
+      // 1. Signup without Origin header -> 403
+      const signupNoOrigin = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/signup",
+        payload: {
+          email: "origin_test1@example.com",
+          password: "ValidPassword123!",
+          displayName: "No Origin",
+        },
+      });
+      expect(signupNoOrigin.statusCode).toBe(403);
+      expect(signupNoOrigin.json().error.code).toBe("FORBIDDEN");
+
+      // 2. Signup with mismatched Origin -> 403
+      const signupBadOrigin = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/signup",
+        headers: { origin: "http://attacker-site.com" },
+        payload: {
+          email: "origin_test2@example.com",
+          password: "ValidPassword123!",
+          displayName: "Bad Origin",
+        },
+      });
+      expect(signupBadOrigin.statusCode).toBe(403);
+      expect(signupBadOrigin.json().error.code).toBe("FORBIDDEN");
+
+      // 3. Login without Origin header -> 403
+      const loginNoOrigin = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: {
+          email: "origin_test1@example.com",
+          password: "ValidPassword123!",
+        },
+      });
+      expect(loginNoOrigin.statusCode).toBe(403);
+      expect(loginNoOrigin.json().error.code).toBe("FORBIDDEN");
+
+      // 4. Login with mismatched Origin -> 403
+      const loginBadOrigin = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        headers: { origin: "http://attacker-site.com" },
+        payload: {
+          email: "origin_test1@example.com",
+          password: "ValidPassword123!",
+        },
+      });
+      expect(loginBadOrigin.statusCode).toBe(403);
+      expect(loginBadOrigin.json().error.code).toBe("FORBIDDEN");
+    });
+
+    // B.4: Login failure body and status code identical for wrong-password vs unknown-email
+    it("B.4: Login failure body and status code are strictly identical for wrong-password vs unknown-email", async () => {
+      // Sign up a user
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/signup",
+        headers: { origin: testConfig.WEB_ORIGIN },
+        payload: {
+          email: "identical_error@example.com",
+          password: "CorrectPassword123!",
+          displayName: "Identical Error",
+        },
+      });
+
+      // Wrong password attempt
+      const wrongPw = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        headers: { origin: testConfig.WEB_ORIGIN },
+        payload: {
+          email: "identical_error@example.com",
+          password: "WrongPassword999!",
+        },
+      });
+
+      // Unknown email attempt
+      const unknownEmail = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        headers: { origin: testConfig.WEB_ORIGIN },
+        payload: {
+          email: "nonexistent_email_404@example.com",
+          password: "WrongPassword999!",
+        },
+      });
+
+      expect(wrongPw.statusCode).toBe(401);
+      expect(unknownEmail.statusCode).toBe(401);
+
+      const wrongPwJson = wrongPw.json();
+      const unknownEmailJson = unknownEmail.json();
+
+      expect(wrongPwJson.error.code).toBe(unknownEmailJson.error.code);
+      expect(wrongPwJson.error.code).toBe("UNAUTHORIZED");
+      expect(wrongPwJson.error.message).toBe(unknownEmailJson.error.message);
+      expect(wrongPwJson.error.message).toBe("Invalid email or password");
+    });
+
+    // B.5: Test 6 timing: dummy-verify call is observable and called for unknown email
+    it("B.5: Dummy-verify Argon2 call is observable (spy) and called strictly for unknown email, not for known email with wrong password", async () => {
+      // Create user
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/signup",
+        headers: { origin: testConfig.WEB_ORIGIN },
+        payload: {
+          email: "dummy_verify_user@example.com",
+          password: "CorrectPassword123!",
+          displayName: "Dummy Verify User",
+        },
+      });
+
+      // 1. Unknown email: dummy verify MUST be called
+      dummyVerifySpy.mockClear();
+      const resUnknown = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        headers: { origin: testConfig.WEB_ORIGIN },
+        payload: {
+          email: "completely_unknown_user@example.com",
+          password: "AnyPassword123!",
+        },
+      });
+      expect(resUnknown.statusCode).toBe(401);
+      expect(dummyVerifySpy).toHaveBeenCalledTimes(1);
+
+      // 2. Known email with wrong password: dummy verify MUST NOT be called (real verifyPassword runs)
+      dummyVerifySpy.mockClear();
+      const resWrongPw = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        headers: { origin: testConfig.WEB_ORIGIN },
+        payload: {
+          email: "dummy_verify_user@example.com",
+          password: "WrongPassword123!",
+        },
+      });
+      expect(resWrongPw.statusCode).toBe(401);
+      expect(dummyVerifySpy).not.toHaveBeenCalled();
+    });
+
+    // B.6: Rate limiter fails closed with 503 when Valkey is down (closed port, zero container manipulation)
+    it("B.6: Rate limiter fails closed with 503 when Valkey is down (simulated via closed port without touching docker)", async () => {
+      // Connect to closed port 6399 on localhost (no server running there)
+      const offlineValkey = new Redis("redis://127.0.0.1:6399", {
+        maxRetriesPerRequest: 0,
+        enableOfflineQueue: false,
+        retryStrategy: () => null, // Do not retry connection
+        lazyConnect: true,
+      });
+
+      const appOfflineValkey = await buildApp(
+        { db: appPool, valkey: offlineValkey, config: testConfig },
+        { logger: false },
+      );
+
+      const res = await appOfflineValkey.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        headers: { origin: testConfig.WEB_ORIGIN },
+        payload: {
+          email: "anyone@example.com",
+          password: "Password123!",
+        },
+      });
+
+      expect(res.statusCode).toBe(503);
+      const body = res.json();
+      expect(body.error.code).toBe("SERVICE_UNAVAILABLE");
+      expect(body.error.message).toMatch(/rate limit/i);
+
+      await offlineValkey.disconnect();
+      await appOfflineValkey.close();
+    });
+
+    // B.7: WS ticket via POST /auth/ws-ticket, assert TTL <= 30s, and single-use atomic consumption
+    it("B.7: WS ticket via POST /auth/ws-ticket: assert TTL <= 30s and single-use atomic consumption (2nd consume is null)", async () => {
+      const signupRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/signup",
+        headers: { origin: testConfig.WEB_ORIGIN },
+        payload: {
+          email: "ws_hardening@example.com",
+          password: "ValidPassword123!",
+          displayName: "WS User",
+        },
+      });
+      const { accessToken, user } = signupRes.json();
+
+      const ticketRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/ws-ticket",
+        headers: {
+          origin: testConfig.WEB_ORIGIN,
+          authorization: `Bearer ${accessToken}`,
+        },
+      });
+      expect(ticketRes.statusCode).toBe(200);
+      const { ticket, expiresIn } = ticketRes.json();
+      expect(ticket).toBeDefined();
+      expect(expiresIn).toBe(30);
+
+      // Check TTL in Valkey directly
+      const ttl = await valkey.ttl(`ws:ticket:${ticket}`);
+      expect(ttl).toBeGreaterThan(0);
+      expect(ttl).toBeLessThanOrEqual(30);
+
+      // 1st consume: succeeds and returns payload
+      const firstConsume = await consumeWsTicket(valkey, ticket);
+      expect(firstConsume).not.toBeNull();
+      expect(firstConsume!.userId).toBe(user.id);
+
+      // 2nd consume: atomic GETDEL already deleted the key -> returns null
+      const secondConsume = await consumeWsTicket(valkey, ticket);
+      expect(secondConsume).toBeNull();
+    });
   });
 });

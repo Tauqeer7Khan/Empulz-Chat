@@ -21,6 +21,7 @@ export interface AppDependencies {
   db: DatabaseDependency;
   valkey: ValkeyDependency;
   config: ServerEnv;
+  dummyVerifyPassword?: (password?: string) => Promise<void>;
 }
 
 export interface BuildAppOptions {

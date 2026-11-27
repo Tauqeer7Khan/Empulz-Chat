@@ -13,8 +13,8 @@ const testConfig = {
   DATABASE_MIGRATION_URL: "postgresql://empulz:empulz_dev_password@localhost:5433/empulz_chat",
   VALKEY_URL: "redis://localhost:6380",
   AUTO_VERIFY_EMAIL: true,
-  JWT_ACCESS_SECRET: "test_jwt_access_secret_min_32_characters_long",
-  JWT_REFRESH_SECRET: "test_jwt_refresh_secret_min_32_characters_long",
+  JWT_ACCESS_SECRET: "k8xL9pQ2mZ4vB7cD1eF3aH5jK6nM8oP0qR2sT4uV6wX8",
+  JWT_REFRESH_SECRET: "y9zB1cD3eF5gH7jK9mN1oP3qR5sT7uV9wX1yZ3aB5cD7",
 };
 
 const healthyDb: DatabaseDependency = {

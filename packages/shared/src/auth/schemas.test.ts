@@ -1,0 +1,169 @@
+import { describe, expect, it } from "vitest";
+import {
+  avatarUrlSchema,
+  displayNameSchema,
+  emailSchema,
+  loginSchema,
+  signupSchema,
+  updateMeSchema,
+} from "./schemas";
+
+describe("auth schemas validation", () => {
+  describe("avatarUrlSchema", () => {
+    it("accepts valid https URL", () => {
+      const res = avatarUrlSchema.parse("https://example.com/avatar.png");
+      expect(res).toBe("https://example.com/avatar.png");
+    });
+
+    it("accepts null", () => {
+      const res = avatarUrlSchema.parse(null);
+      expect(res).toBeNull();
+    });
+
+    it("rejects http URLs", () => {
+      expect(() => avatarUrlSchema.parse("http://example.com/avatar.png")).toThrow();
+    });
+
+    it("rejects javascript: URLs", () => {
+      expect(() => avatarUrlSchema.parse("javascript:alert(1)")).toThrow();
+    });
+
+    it("rejects data: URLs", () => {
+      expect(() => avatarUrlSchema.parse("data:image/png;base64,iVBORw0KGgoAAAANSU=")).toThrow();
+    });
+
+    it("rejects relative paths", () => {
+      expect(() => avatarUrlSchema.parse("/uploads/avatar.png")).toThrow();
+      expect(() => avatarUrlSchema.parse("avatar.png")).toThrow();
+    });
+
+    it("rejects URLs exceeding 2048 characters", () => {
+      const longUrl = "https://example.com/" + "a".repeat(2035);
+      expect(longUrl.length).toBeGreaterThan(2048);
+      expect(() => avatarUrlSchema.parse(longUrl)).toThrow();
+    });
+  });
+
+  describe("displayNameSchema", () => {
+    it("trims whitespace", () => {
+      const res = displayNameSchema.parse("  Jane Doe  ");
+      expect(res).toBe("Jane Doe");
+    });
+
+    it("accepts 1 to 80 characters", () => {
+      expect(displayNameSchema.parse("A")).toBe("A");
+      const eightyChars = "A".repeat(80);
+      expect(displayNameSchema.parse(eightyChars)).toBe(eightyChars);
+    });
+
+    it("rejects empty or whitespace-only strings", () => {
+      expect(() => displayNameSchema.parse("")).toThrow();
+      expect(() => displayNameSchema.parse("   ")).toThrow();
+    });
+
+    it("rejects display names longer than 80 characters", () => {
+      expect(() => displayNameSchema.parse("A".repeat(81))).toThrow();
+    });
+
+    it("rejects control characters (ASCII and Unicode)", () => {
+      expect(() => displayNameSchema.parse("Jane\u0000Doe")).toThrow();
+      expect(() => displayNameSchema.parse("Jane\nDoe")).toThrow();
+      expect(() => displayNameSchema.parse("Jane\rDoe")).toThrow();
+      expect(() => displayNameSchema.parse("Jane\tDoe")).toThrow();
+      expect(() => displayNameSchema.parse("Jane\u007FDoe")).toThrow();
+      expect(() => displayNameSchema.parse("Jane\u0085Doe")).toThrow();
+      expect(() => displayNameSchema.parse("Jane\u009FDoe")).toThrow();
+    });
+  });
+
+  describe("emailSchema", () => {
+    it("trims and lowercases email before returning", () => {
+      const res = emailSchema.parse("  USER@Example.COM  ");
+      expect(res).toBe("user@example.com");
+    });
+
+    it("accepts valid email up to 254 characters", () => {
+      // 64-char local part + @ + 185-char domain + .com (total 254)
+      const localPart = "a".repeat(60);
+      const domainPart = "b".repeat(185) + ".com";
+      const email250 = `${localPart}@${domainPart}`;
+      expect(email250.length).toBeLessThanOrEqual(254);
+      expect(emailSchema.parse(email250)).toBe(email250.toLowerCase());
+    });
+
+    it("rejects email exceeding 254 characters", () => {
+      const longLocal = "a".repeat(64);
+      const longDomain = "b".repeat(186) + ".com";
+      const email255 = `${longLocal}@${longDomain}`;
+      expect(email255.length).toBe(255);
+      expect(() => emailSchema.parse(email255)).toThrow();
+    });
+
+    it("rejects invalid email formats", () => {
+      expect(() => emailSchema.parse("not-an-email")).toThrow();
+      expect(() => emailSchema.parse("@missing-local.com")).toThrow();
+      expect(() => emailSchema.parse("missing-domain@")).toThrow();
+    });
+  });
+
+  describe("updateMeSchema", () => {
+    it("allows updating displayName alone", () => {
+      const res = updateMeSchema.parse({ displayName: "New Name" });
+      expect(res.displayName).toBe("New Name");
+      expect(res.avatarUrl).toBeUndefined();
+    });
+
+    it("allows updating avatarUrl alone", () => {
+      const res = updateMeSchema.parse({ avatarUrl: "https://example.com/pic.jpg" });
+      expect(res.avatarUrl).toBe("https://example.com/pic.jpg");
+      expect(res.displayName).toBeUndefined();
+    });
+
+    it("allows setting avatarUrl to null", () => {
+      const res = updateMeSchema.parse({ avatarUrl: null });
+      expect(res.avatarUrl).toBeNull();
+    });
+
+    it("allows updating both fields", () => {
+      const res = updateMeSchema.parse({
+        displayName: "New Name",
+        avatarUrl: "https://example.com/pic.jpg",
+      });
+      expect(res.displayName).toBe("New Name");
+      expect(res.avatarUrl).toBe("https://example.com/pic.jpg");
+    });
+
+    it("rejects empty object", () => {
+      expect(() => updateMeSchema.parse({})).toThrow();
+    });
+
+    it("rejects unknown keys due to strict", () => {
+      expect(() =>
+        updateMeSchema.parse({
+          displayName: "New Name",
+          role: "admin",
+        }),
+      ).toThrow();
+    });
+  });
+
+  describe("signupSchema & loginSchema", () => {
+    it("signup trims displayName and normalizes email", () => {
+      const res = signupSchema.parse({
+        email: "  NewUser@Example.COM ",
+        password: "ValidPassword123!",
+        displayName: "  New User  ",
+      });
+      expect(res.email).toBe("newuser@example.com");
+      expect(res.displayName).toBe("New User");
+    });
+
+    it("login normalizes email", () => {
+      const res = loginSchema.parse({
+        email: "  LoginUser@Example.COM ",
+        password: "ValidPassword123!",
+      });
+      expect(res.email).toBe("loginuser@example.com");
+    });
+  });
+});

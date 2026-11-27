@@ -9,8 +9,8 @@ const validEnv = {
   DATABASE_URL: "postgresql://app:pw@localhost:5432/db",
   DATABASE_MIGRATION_URL: "postgresql://owner:pw@localhost:5432/db",
   VALKEY_URL: "redis://localhost:6379",
-  JWT_ACCESS_SECRET: "super_secret_jwt_access_key_min_32_chars!",
-  JWT_REFRESH_SECRET: "super_secret_jwt_refresh_key_min_32_chars!",
+  JWT_ACCESS_SECRET: "k8xL9pQ2mZ4vB7cD1eF3aH5jK6nM8oP0qR2sT4uV6wX8",
+  JWT_REFRESH_SECRET: "y9zB1cD3eF5gH7jK9mN1oP3qR5sT7uV9wX1yZ3aB5cD7",
 };
 
 describe("serverEnvSchema", () => {
@@ -73,11 +73,72 @@ describe("serverEnvSchema", () => {
 
   it("rejects JWT secrets shorter than 32 characters", () => {
     expect(() =>
-      parseEnv(serverEnvSchema, { ...validEnv, JWT_ACCESS_SECRET: "short_secret" }),
+      parseEnv(serverEnvSchema, { ...validEnv, JWT_ACCESS_SECRET: "short_non_placeholder_key" }),
     ).toThrow(EnvValidationError);
 
     expect(() =>
-      parseEnv(serverEnvSchema, { ...validEnv, JWT_REFRESH_SECRET: "short_secret" }),
+      parseEnv(serverEnvSchema, { ...validEnv, JWT_REFRESH_SECRET: "short_non_placeholder_key" }),
+    ).toThrow(EnvValidationError);
+  });
+
+  it("rejects JWT secrets if they are identical to each other", () => {
+    const sameSecret = "k8xL9pQ2mZ4vB7cD1eF3aH5jK6nM8oP0qR2sT4uV6wX8";
+    expect(() =>
+      parseEnv(serverEnvSchema, {
+        ...validEnv,
+        JWT_ACCESS_SECRET: sameSecret,
+        JWT_REFRESH_SECRET: sameSecret,
+      }),
+    ).toThrow(EnvValidationError);
+  });
+
+  it("rejects JWT secrets containing obvious placeholders", () => {
+    const placeholders = [
+      "change-me-012345678901234567890123456789",
+      "super-secret-key-that-is-at-least-32-chars-long",
+      "my-password-key-that-is-at-least-32-chars-long",
+      "an-example-key-that-is-at-least-32-chars-long",
+    ];
+
+    for (const placeholder of placeholders) {
+      expect(() =>
+        parseEnv(serverEnvSchema, { ...validEnv, JWT_ACCESS_SECRET: placeholder }),
+      ).toThrow(EnvValidationError);
+      expect(() =>
+        parseEnv(serverEnvSchema, { ...validEnv, JWT_REFRESH_SECRET: placeholder }),
+      ).toThrow(EnvValidationError);
+    }
+  });
+
+  it("validates APP_ENCRYPTION_KEY if present", () => {
+    // 1. Omitted / undefined -> passes
+    const envWithoutKey = parseEnv(serverEnvSchema, validEnv);
+    expect(envWithoutKey.APP_ENCRYPTION_KEY).toBeUndefined();
+
+    // 2. Empty string -> passes (preprocessed to undefined)
+    const envEmptyKey = parseEnv(serverEnvSchema, { ...validEnv, APP_ENCRYPTION_KEY: "" });
+    expect(envEmptyKey.APP_ENCRYPTION_KEY).toBeUndefined();
+
+    // 3. Exactly 32 bytes base64-encoded -> passes
+    const valid32BytesBase64 = Buffer.from("01234567890123456789012345678901").toString("base64");
+    const envWithValidKey = parseEnv(serverEnvSchema, {
+      ...validEnv,
+      APP_ENCRYPTION_KEY: valid32BytesBase64,
+    });
+    expect(envWithValidKey.APP_ENCRYPTION_KEY).toBe(valid32BytesBase64);
+
+    // 4. Invalid length (16 bytes base64) -> throws
+    const invalid16BytesBase64 = Buffer.from("0123456789012345").toString("base64");
+    expect(() =>
+      parseEnv(serverEnvSchema, { ...validEnv, APP_ENCRYPTION_KEY: invalid16BytesBase64 }),
+    ).toThrow(EnvValidationError);
+
+    // 5. Invalid base64 string -> throws
+    expect(() =>
+      parseEnv(serverEnvSchema, {
+        ...validEnv,
+        APP_ENCRYPTION_KEY: "not-a-valid-base64-string-min-32-chars!",
+      }),
     ).toThrow(EnvValidationError);
   });
 

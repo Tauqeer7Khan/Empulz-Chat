@@ -1,10 +1,52 @@
 import { z } from "zod";
 
+function hasControlCharacters(str: string): boolean {
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if ((code >= 0 && code <= 31) || (code >= 127 && code <= 159)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254, "Email cannot exceed 254 characters")
+  .email("Invalid email address");
+
+export const displayNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Display name cannot be empty")
+  .max(80, "Display name cannot exceed 80 characters")
+  .refine((val) => !hasControlCharacters(val), {
+    message: "Display name cannot contain control characters",
+  });
+
+export const avatarUrlSchema = z
+  .string()
+  .max(2048, "avatarUrl cannot exceed 2048 characters")
+  .refine(
+    (val) => {
+      try {
+        const u = new URL(val);
+        return u.protocol === "https:";
+      } catch {
+        return false;
+      }
+    },
+    { message: "avatarUrl must be a valid https URL" },
+  )
+  .nullable();
+
 export const signupSchema = z
   .object({
-    email: z.string().trim().toLowerCase().email().max(255),
+    email: emailSchema,
     password: z.string().min(10, "Password must be at least 10 characters").max(128),
-    displayName: z.string().trim().min(1, "Display name cannot be empty").max(64),
+    displayName: displayNameSchema,
   })
   .strict();
 
@@ -12,7 +54,7 @@ export type SignupInput = z.infer<typeof signupSchema>;
 
 export const loginSchema = z
   .object({
-    email: z.string().trim().toLowerCase().email().max(255),
+    email: emailSchema,
     password: z.string().min(1, "Password is required").max(128),
   })
   .strict();
@@ -21,8 +63,12 @@ export type LoginInput = z.infer<typeof loginSchema>;
 
 export const updateMeSchema = z
   .object({
-    displayName: z.string().trim().min(1, "Display name cannot be empty").max(64),
+    displayName: displayNameSchema.optional(),
+    avatarUrl: avatarUrlSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine((data) => data.displayName !== undefined || data.avatarUrl !== undefined, {
+    message: "At least one field must be provided",
+  });
 
 export type UpdateMeInput = z.infer<typeof updateMeSchema>;

@@ -14,21 +14,13 @@ export interface AccountAuditParams {
   userAgent?: string;
 }
 
-const REDACTED_KEYS = new Set([
-  "password",
-  "token",
-  "refreshToken",
-  "accessToken",
-  "secret",
-  "authorization",
-  "cookie",
-]);
+const FORBIDDEN_METADATA_REGEX = /password|token|hash|secret|cookie/i;
 
 function sanitizeMetadata(metadata?: Record<string, unknown>): Record<string, unknown> {
   if (!metadata) return {};
   const cleaned: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(metadata)) {
-    if (REDACTED_KEYS.has(key.toLowerCase())) {
+    if (FORBIDDEN_METADATA_REGEX.test(key) || FORBIDDEN_METADATA_REGEX.test(String(value))) {
       continue;
     }
     cleaned[key] = value;

@@ -14,6 +14,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
   const { db, valkey, config } = deps;
 
   const requireAuth = createRequireAuth(db, config.JWT_ACCESS_SECRET);
+  const dummyVerify = deps.dummyVerifyPassword ?? dummyVerifyPassword;
 
   // Rate limiters
   const rateLimitClient = valkey as unknown as ValkeyRateLimitClient;
@@ -136,7 +137,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
     await recordAccountAuditLog(db, {
       action: "auth.signup",
       actorId: user.id,
-      metadata: { emailHash: hashEmail(user.email) },
+      metadata: {},
       ipAddress: request.ip,
       userAgent: request.headers["user-agent"],
     });
@@ -178,11 +179,11 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
 
     if (!user) {
       // Run dummy Argon2 verify to mitigate timing enumeration attacks
-      await dummyVerifyPassword(body.password);
+      await dummyVerify(body.password);
       await recordAccountAuditLog(db, {
         action: "auth.login_failure",
         actorId: null,
-        metadata: { emailHash: hashEmail(body.email) },
+        metadata: {},
         ipAddress: request.ip,
         userAgent: request.headers["user-agent"],
       });
@@ -200,7 +201,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
       await recordAccountAuditLog(db, {
         action: "auth.login_failure",
         actorId: user.id,
-        metadata: { emailHash: hashEmail(user.email) },
+        metadata: {},
         ipAddress: request.ip,
         userAgent: request.headers["user-agent"],
       });
@@ -482,12 +483,26 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
     const principal = request.principal!;
     const body = updateMeSchema.parse(request.body);
 
+    const sets: string[] = [];
+    const values: unknown[] = [];
+    let paramIndex = 1;
+
+    if (body.displayName !== undefined) {
+      sets.push(`display_name = $${paramIndex++}`);
+      values.push(body.displayName);
+    }
+    if (body.avatarUrl !== undefined) {
+      sets.push(`avatar_url = $${paramIndex++}`);
+      values.push(body.avatarUrl);
+    }
+
+    values.push(principal.userId);
     const userRes = await db.query(
       `UPDATE users
-         SET display_name = $1
-         WHERE id = $2 AND deleted_at IS NULL
+         SET ${sets.join(", ")}
+         WHERE id = $${paramIndex} AND deleted_at IS NULL
          RETURNING id, email, display_name, avatar_url, created_at`,
-      [body.displayName, principal.userId],
+      values,
     );
 
     const user = userRes.rows?.[0] as

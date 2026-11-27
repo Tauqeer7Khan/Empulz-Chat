@@ -27,6 +27,39 @@ const booleanFlag = z
   }, z.boolean())
   .default(false);
 
+const FORBIDDEN_SECRET_PLACEHOLDERS = ["change-me", "secret", "password", "example"];
+
+function containsSecretPlaceholder(val: string): boolean {
+  const lower = val.toLowerCase();
+  return FORBIDDEN_SECRET_PLACEHOLDERS.some((word) => lower.includes(word));
+}
+
+const jwtSecretSchema = z
+  .string()
+  .min(32, "must be at least 32 characters")
+  .refine(
+    (val) => !containsSecretPlaceholder(val),
+    "must not contain obvious placeholders (change-me, secret, password, example)",
+  );
+
+const appEncryptionKeySchema = z
+  .preprocess(
+    (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+    z
+      .string()
+      .refine((val) => {
+        try {
+          const buf = Buffer.from(val, "base64");
+          const isBase64 = /^[A-Za-z0-9+/]+={0,2}$/.test(val);
+          return buf.length === 32 && isBase64;
+        } catch {
+          return false;
+        }
+      }, "must be a valid base64-encoded string decoding to exactly 32 bytes")
+      .optional(),
+  )
+  .optional();
+
 /**
  * Server environment schema. Validated at boot time.
  */
@@ -42,12 +75,17 @@ export const serverEnvSchema = z
     DATABASE_MIGRATION_URL: postgresUrl,
     VALKEY_URL: valkeyUrl,
     AUTO_VERIFY_EMAIL: booleanFlag,
-    JWT_ACCESS_SECRET: z.string().min(32, "must be at least 32 characters"),
-    JWT_REFRESH_SECRET: z.string().min(32, "must be at least 32 characters"),
+    JWT_ACCESS_SECRET: jwtSecretSchema,
+    JWT_REFRESH_SECRET: jwtSecretSchema,
+    APP_ENCRYPTION_KEY: appEncryptionKeySchema,
   })
   .refine((data) => !(data.NODE_ENV === "production" && data.AUTO_VERIFY_EMAIL), {
     message: "AUTO_VERIFY_EMAIL cannot be enabled when NODE_ENV is production",
     path: ["AUTO_VERIFY_EMAIL"],
+  })
+  .refine((data) => data.JWT_ACCESS_SECRET !== data.JWT_REFRESH_SECRET, {
+    message: "JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must differ from each other",
+    path: ["JWT_REFRESH_SECRET"],
   });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

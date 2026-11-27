@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { pgTable, uuid, text, timestamp, index } from "drizzle-orm/pg-core";
 import { users } from "./users.js";
 
+// sessions has no RLS: lookup by refresh_token_hash happens before identity is known; access limited to auth module + minimal grants
 /**
  * sessions has no workspace_id, so no tenant RLS; it is an account-level table
  * like users, accessed only by token-hash or session-id lookups inside the auth module.
