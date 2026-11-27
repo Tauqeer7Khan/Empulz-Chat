@@ -20,7 +20,11 @@ import {
 import { withTenantContext, withInviteLookup } from "../security/rls-context.js";
 import { recordTenantAuditLog } from "./audit.js";
 import { channelEvents } from "../realtime/channel-events.js";
-import { publishWorkspaceEvent } from "../realtime/events.js";
+import {
+  CTRL_MEMBERSHIP_CHANNEL,
+  publishControlEvent,
+  publishWorkspaceEvent,
+} from "../realtime/events.js";
 
 function slugify(name: string): string {
   const base = name
@@ -143,6 +147,17 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
     );
 
     if (newWorkspace.systemMessage) {
+      await publishControlEvent(
+        valkey,
+        CTRL_MEMBERSHIP_CHANNEL,
+        {
+          type: "channel.member_added",
+          workspaceId: newWorkspace.workspace.id,
+          channelId: newWorkspace.generalChannelId,
+          userId: principal.userId,
+        },
+        request.log,
+      );
       await publishWorkspaceEvent(
         valkey,
         {
@@ -609,6 +624,17 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
       }
 
       if ("generalSystemMessage" in result && result.generalSystemMessage) {
+        await publishControlEvent(
+          valkey,
+          CTRL_MEMBERSHIP_CHANNEL,
+          {
+            type: "channel.member_added",
+            workspaceId: result.workspaceId,
+            channelId: result.generalSystemMessage.channelId,
+            userId: principal.userId,
+          },
+          request.log,
+        );
         await publishWorkspaceEvent(
           valkey,
           {

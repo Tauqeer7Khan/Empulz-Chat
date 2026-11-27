@@ -20,6 +20,35 @@ export function workspaceEventChannel(workspaceId: string): string {
   return `evt:workspace:${workspaceId}`;
 }
 
+export const CTRL_MEMBERSHIP_CHANNEL = "ctrl:membership";
+export const CTRL_SESSION_CHANNEL = "ctrl:session";
+
+export type ControlMembershipEvent =
+  | { type: "channel.member_added"; workspaceId: string; channelId: string; userId: string }
+  | { type: "channel.member_removed"; workspaceId: string; channelId: string; userId: string }
+  | { type: "member.removed"; workspaceId: string; userId: string };
+
+export interface ControlSessionEvent {
+  type: "session.revoked";
+  sessionId: string;
+  userId: string;
+}
+
+export async function publishControlEvent(
+  valkey: Pick<ValkeyDependency, "publish">,
+  channel: typeof CTRL_MEMBERSHIP_CHANNEL | typeof CTRL_SESSION_CHANNEL,
+  payload: ControlMembershipEvent | ControlSessionEvent,
+  logger?: EventLogger,
+): Promise<boolean> {
+  try {
+    await valkey.publish?.(channel, JSON.stringify(payload));
+    return true;
+  } catch (err) {
+    logger?.error({ err, channel, type: payload.type }, "Failed to publish control event");
+    return false;
+  }
+}
+
 /**
  * Publishes a workspace event to Valkey AFTER the DB transaction has committed.
  * Best-effort: logs and continues on publish failure so persisted writes succeed

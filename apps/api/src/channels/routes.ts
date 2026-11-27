@@ -14,7 +14,11 @@ import { createRequireWorkspaceMember, canAccessChannel, hasRole } from "../auth
 import { withTenantContext } from "../security/rls-context.js";
 import { recordTenantAuditLog } from "../workspaces/audit.js";
 import { channelEvents } from "../realtime/channel-events.js";
-import { publishWorkspaceEvent } from "../realtime/events.js";
+import {
+  CTRL_MEMBERSHIP_CHANNEL,
+  publishControlEvent,
+  publishWorkspaceEvent,
+} from "../realtime/events.js";
 
 export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
   fastify,
@@ -122,6 +126,17 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
         }
 
         if ("systemMessage" in result && result.systemMessage) {
+          await publishControlEvent(
+            valkey,
+            CTRL_MEMBERSHIP_CHANNEL,
+            {
+              type: "channel.member_added",
+              workspaceId,
+              channelId: result.channel.id,
+              userId: principal.userId,
+            },
+            request.log,
+          );
           await publishWorkspaceEvent(
             valkey,
             {
@@ -430,6 +445,17 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       }
 
       if ("systemMessage" in result && result.systemMessage) {
+        await publishControlEvent(
+          valkey,
+          CTRL_MEMBERSHIP_CHANNEL,
+          {
+            type: "channel.member_added",
+            workspaceId,
+            channelId,
+            userId: principal.userId,
+          },
+          request.log,
+        );
         await publishWorkspaceEvent(
           valkey,
           {
@@ -461,7 +487,7 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
         });
       }
 
-      let shouldPublishPrivateEviction = false;
+      let shouldPublishChannelRemoved = false;
 
       const result = await withTenantContext(
         pool,
@@ -505,9 +531,7 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             userAgent: request.headers["user-agent"],
           });
 
-          if (channel.type === "private") {
-            shouldPublishPrivateEviction = true;
-          }
+          shouldPublishChannelRemoved = true;
 
           return { status: "ok" };
         },
@@ -544,15 +568,17 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
         }
       }
 
-      if (shouldPublishPrivateEviction) {
-        await valkey.publish?.(
-          "ctrl:membership",
-          JSON.stringify({
+      if (shouldPublishChannelRemoved) {
+        await publishControlEvent(
+          valkey,
+          CTRL_MEMBERSHIP_CHANNEL,
+          {
             type: "channel.member_removed",
             workspaceId,
             channelId,
             userId: principal.userId,
-          }),
+          },
+          request.log,
         );
       }
 
@@ -669,6 +695,17 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       }
 
       if ("systemMessage" in result && result.systemMessage) {
+        await publishControlEvent(
+          valkey,
+          CTRL_MEMBERSHIP_CHANNEL,
+          {
+            type: "channel.member_added",
+            workspaceId,
+            channelId,
+            userId: body.userId,
+          },
+          request.log,
+        );
         await publishWorkspaceEvent(
           valkey,
           {
@@ -1164,17 +1201,23 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           );
           const channel = chRes.rows[0];
 
-          // Ensure members exist
+          // Ensure members exist and track newly inserted userIds
+          const addedUserIds: string[] = [];
           for (const uid of memberUserIds) {
-            await client.query(
+            const insRes = await client.query(
               `INSERT INTO channel_members (channel_id, workspace_id, user_id)
                VALUES ($1, $2, $3)
-               ON CONFLICT (channel_id, user_id) DO NOTHING`,
+               ON CONFLICT (channel_id, user_id) DO NOTHING
+               RETURNING user_id`,
               [channel.id, workspaceId, uid],
             );
+            if (insRes.rows.length > 0) {
+              addedUserIds.push(uid);
+            }
           }
 
           return {
+            addedUserIds,
             channel: {
               id: channel.id,
               workspaceId: channel.workspace_id,
@@ -1201,7 +1244,23 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
         });
       }
 
-      return reply.status(200).send(result);
+      if ("addedUserIds" in result && Array.isArray(result.addedUserIds)) {
+        for (const uid of result.addedUserIds) {
+          await publishControlEvent(
+            valkey,
+            CTRL_MEMBERSHIP_CHANNEL,
+            {
+              type: "channel.member_added",
+              workspaceId,
+              channelId: result.channel.id,
+              userId: uid,
+            },
+            request.log,
+          );
+        }
+      }
+
+      return reply.status(200).send({ channel: result.channel });
     },
   );
 };

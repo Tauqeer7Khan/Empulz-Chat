@@ -8,6 +8,7 @@ import { createWsTicket, type ValkeyTicketClient } from "./ws-ticket.js";
 import { createRateLimiter, type ValkeyRateLimitClient } from "./rate-limiter.js";
 import { recordAccountAuditLog } from "./audit.js";
 import { createRequireAuth } from "./middleware.js";
+import { CTRL_SESSION_CHANNEL, publishControlEvent } from "../realtime/events.js";
 
 export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (fastify, opts) => {
   const { deps } = opts;
@@ -350,6 +351,13 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
         userAgent: request.headers["user-agent"],
       });
 
+      await publishControlEvent(
+        valkey,
+        CTRL_SESSION_CHANNEL,
+        { type: "session.revoked", sessionId: session.id, userId: session.user_id },
+        request.log,
+      );
+
       return reply.status(401).send({
         error: {
           code: "UNAUTHORIZED",
@@ -389,6 +397,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
   // POST /api/v1/auth/logout
   fastify.post("/auth/logout", async (request, reply) => {
     let actorId: string | null = null;
+    const revokedSessions = new Map<string, string>();
 
     // 1. Try resolving session from Bearer token
     const authHeader = request.headers.authorization;
@@ -400,6 +409,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
           await db.query("UPDATE sessions SET revoked_at = now() WHERE id = $1", [
             principal.sessionId,
           ]);
+          revokedSessions.set(principal.sessionId, principal.userId);
         }
       } catch {
         // Ignore token verification errors during logout
@@ -411,10 +421,13 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
     if (rawCookie) {
       const tokenHash = hashRefreshToken(rawCookie, config.JWT_REFRESH_SECRET);
       const sessionRes = await db.query(
-        "UPDATE sessions SET revoked_at = now() WHERE refresh_token_hash = $1 RETURNING user_id",
+        "UPDATE sessions SET revoked_at = now() WHERE refresh_token_hash = $1 RETURNING id, user_id",
         [tokenHash],
       );
-      const revokedSession = sessionRes.rows?.[0] as { user_id?: string } | undefined;
+      const revokedSession = sessionRes.rows?.[0] as { id?: string; user_id?: string } | undefined;
+      if (revokedSession?.id && revokedSession.user_id) {
+        revokedSessions.set(revokedSession.id, revokedSession.user_id);
+      }
       if (!actorId && revokedSession?.user_id) {
         actorId = revokedSession.user_id;
       }
@@ -429,6 +442,15 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
       ipAddress: request.ip,
       userAgent: request.headers["user-agent"],
     });
+
+    for (const [sessionId, userId] of revokedSessions.entries()) {
+      await publishControlEvent(
+        valkey,
+        CTRL_SESSION_CHANNEL,
+        { type: "session.revoked", sessionId, userId },
+        request.log,
+      );
+    }
 
     return reply.status(200).send({ status: "ok" });
   });

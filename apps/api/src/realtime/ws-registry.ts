@@ -1,0 +1,331 @@
+import {
+  WS_CLOSE_CODES,
+  WS_MAX_BUFFERED_BYTES,
+  WS_MAX_SOCKETS_PER_USER,
+  WS_MAX_WORKSPACES_PER_SOCKET,
+  WS_PROTOCOL_VERSION,
+  type WsEventFrame,
+  type WsServerFrame,
+} from "@empulz/shared";
+import type { ControlMembershipEvent, ControlSessionEvent } from "./events.js";
+
+export interface WsLikeSocket {
+  readyState: number;
+  bufferedAmount: number;
+  send(data: string): void;
+  close(code?: number, data?: string): void;
+  ping(): void;
+  terminate(): void;
+}
+
+export interface RegisteredSocket {
+  id: string;
+  socket: WsLikeSocket;
+  userId: string;
+  sessionId: string;
+  isAlive: boolean;
+  channelsByWorkspace: Map<string, Set<string>>;
+}
+
+export interface WsLogger {
+  info(obj: unknown, msg: string): void;
+  warn(obj: unknown, msg: string): void;
+  error(obj: unknown, msg: string): void;
+}
+
+export type ChannelMembershipLookup = (
+  workspaceId: string,
+  userId: string,
+  channelId: string,
+) => Promise<boolean>;
+
+export class WsRegistry {
+  private readonly allSockets = new Set<RegisteredSocket>();
+  private readonly userSockets = new Map<string, RegisteredSocket[]>();
+  private readonly sessionSockets = new Map<string, Set<RegisteredSocket>>();
+  private readonly workspaceSockets = new Map<string, Set<RegisteredSocket>>();
+
+  constructor(private readonly logger?: WsLogger) {}
+
+  get socketCount(): number {
+    return this.allSockets.size;
+  }
+
+  getWorkspaceSubscribers(workspaceId: string): ReadonlySet<RegisteredSocket> | undefined {
+    return this.workspaceSockets.get(workspaceId);
+  }
+
+  /**
+   * Sends a JSON frame cleanly, checking backpressure (>1 MB closes 4408).
+   */
+  sendFrame(entry: RegisteredSocket, frame: WsServerFrame): boolean {
+    if (entry.socket.readyState !== 1) {
+      return false;
+    }
+
+    if (entry.socket.bufferedAmount > WS_MAX_BUFFERED_BYTES) {
+      this.logger?.warn(
+        {
+          socketId: entry.id,
+          userId: entry.userId,
+          bufferedAmount: entry.socket.bufferedAmount,
+          code: WS_CLOSE_CODES.BACKPRESSURE,
+        },
+        "Closing WebSocket due to backpressure",
+      );
+      this.removeSocket(entry);
+      entry.socket.close(WS_CLOSE_CODES.BACKPRESSURE, "Slow consumer backpressure limit exceeded");
+      return false;
+    }
+
+    entry.socket.send(JSON.stringify(frame));
+    return true;
+  }
+
+  /**
+   * Registers an authenticated socket. Enforces max 5 sockets per user by evicting oldest with 4409.
+   */
+  registerAuthenticated(entry: RegisteredSocket): void {
+    const existing = this.userSockets.get(entry.userId) ?? [];
+    while (existing.length >= WS_MAX_SOCKETS_PER_USER) {
+      const oldest = existing.shift();
+      if (oldest) {
+        this.logger?.info(
+          {
+            socketId: oldest.id,
+            userId: oldest.userId,
+            code: WS_CLOSE_CODES.SOCKET_LIMIT,
+          },
+          "Evicting oldest WebSocket due to max connections per user",
+        );
+        this.removeSocket(oldest);
+        oldest.socket.close(WS_CLOSE_CODES.SOCKET_LIMIT, "Maximum connections per user reached");
+      }
+    }
+
+    existing.push(entry);
+    this.userSockets.set(entry.userId, existing);
+    this.allSockets.add(entry);
+
+    let sessionSet = this.sessionSockets.get(entry.sessionId);
+    if (!sessionSet) {
+      sessionSet = new Set();
+      this.sessionSockets.set(entry.sessionId, sessionSet);
+    }
+    sessionSet.add(entry);
+  }
+
+  subscribeWorkspace(
+    entry: RegisteredSocket,
+    workspaceId: string,
+    initialChannelIds: Iterable<string>,
+  ): boolean {
+    if (
+      !entry.channelsByWorkspace.has(workspaceId) &&
+      entry.channelsByWorkspace.size >= WS_MAX_WORKSPACES_PER_SOCKET
+    ) {
+      return false;
+    }
+
+    entry.channelsByWorkspace.set(workspaceId, new Set(initialChannelIds));
+    let wsSet = this.workspaceSockets.get(workspaceId);
+    if (!wsSet) {
+      wsSet = new Set();
+      this.workspaceSockets.set(workspaceId, wsSet);
+    }
+    wsSet.add(entry);
+    return true;
+  }
+
+  unsubscribeWorkspace(entry: RegisteredSocket, workspaceId: string): void {
+    entry.channelsByWorkspace.delete(workspaceId);
+    const wsSet = this.workspaceSockets.get(workspaceId);
+    if (wsSet) {
+      wsSet.delete(entry);
+      if (wsSet.size === 0) {
+        this.workspaceSockets.delete(workspaceId);
+      }
+    }
+  }
+
+  removeSocket(entry: RegisteredSocket): void {
+    if (!this.allSockets.delete(entry)) {
+      return;
+    }
+
+    const uList = this.userSockets.get(entry.userId);
+    if (uList) {
+      const filtered = uList.filter((s) => s !== entry);
+      if (filtered.length > 0) {
+        this.userSockets.set(entry.userId, filtered);
+      } else {
+        this.userSockets.delete(entry.userId);
+      }
+    }
+
+    const sSet = this.sessionSockets.get(entry.sessionId);
+    if (sSet) {
+      sSet.delete(entry);
+      if (sSet.size === 0) {
+        this.sessionSockets.delete(entry.sessionId);
+      }
+    }
+
+    for (const workspaceId of entry.channelsByWorkspace.keys()) {
+      const wsSet = this.workspaceSockets.get(workspaceId);
+      if (wsSet) {
+        wsSet.delete(entry);
+        if (wsSet.size === 0) {
+          this.workspaceSockets.delete(workspaceId);
+        }
+      }
+    }
+    entry.channelsByWorkspace.clear();
+  }
+
+  /**
+   * Fans out a workspace event to subscribed sockets that are members of `event.channelId`.
+   * Performs at most one DB check per un-cached (userId, channelId) pair and caches positives only.
+   */
+  async dispatchWorkspaceEvent(
+    event: WsEventFrame,
+    lookupChannelMembership: ChannelMembershipLookup,
+  ): Promise<void> {
+    const subscribers = this.workspaceSockets.get(event.workspaceId);
+    if (!subscribers || subscribers.size === 0) {
+      return;
+    }
+
+    const snapshot = Array.from(subscribers);
+    const perUserLookup = new Map<string, boolean>();
+
+    for (const entry of snapshot) {
+      const channelSet = entry.channelsByWorkspace.get(event.workspaceId);
+      if (!channelSet) {
+        continue;
+      }
+
+      if (!channelSet.has(event.channelId)) {
+        let allowed = perUserLookup.get(entry.userId);
+        if (allowed === undefined) {
+          allowed = await lookupChannelMembership(event.workspaceId, entry.userId, event.channelId);
+          perUserLookup.set(entry.userId, allowed);
+        }
+
+        if (!allowed) {
+          continue;
+        }
+
+        // Cache positive membership across all sockets of this user subscribed to this workspace
+        for (const sibling of this.userSockets.get(entry.userId) ?? []) {
+          sibling.channelsByWorkspace.get(event.workspaceId)?.add(event.channelId);
+        }
+      }
+
+      if (entry.channelsByWorkspace.get(event.workspaceId)?.has(event.channelId)) {
+        this.sendFrame(entry, event);
+      }
+    }
+  }
+
+  handleControlMembership(event: ControlMembershipEvent): void {
+    const sockets = [...(this.userSockets.get(event.userId) ?? [])];
+    if (sockets.length === 0) {
+      return;
+    }
+
+    if (event.type === "channel.member_added") {
+      for (const entry of sockets) {
+        entry.channelsByWorkspace.get(event.workspaceId)?.add(event.channelId);
+      }
+      return;
+    }
+
+    if (event.type === "channel.member_removed") {
+      for (const entry of sockets) {
+        entry.channelsByWorkspace.get(event.workspaceId)?.delete(event.channelId);
+      }
+      return;
+    }
+
+    if (event.type === "member.removed") {
+      for (const entry of sockets) {
+        if (!entry.channelsByWorkspace.has(event.workspaceId)) {
+          continue;
+        }
+
+        this.sendFrame(entry, {
+          v: WS_PROTOCOL_VERSION,
+          type: "error",
+          code: "removed",
+          message: "You have been removed from this workspace",
+        });
+
+        this.unsubscribeWorkspace(entry, event.workspaceId);
+
+        if (entry.channelsByWorkspace.size === 0) {
+          this.logger?.info(
+            {
+              socketId: entry.id,
+              userId: entry.userId,
+              workspaceId: event.workspaceId,
+              code: WS_CLOSE_CODES.WORKSPACE_REMOVED,
+            },
+            "Closing WebSocket after workspace removal",
+          );
+          this.removeSocket(entry);
+          entry.socket.close(WS_CLOSE_CODES.WORKSPACE_REMOVED, "Removed from workspace");
+        }
+      }
+    }
+  }
+
+  handleControlSession(event: ControlSessionEvent): void {
+    if (event.type !== "session.revoked") {
+      return;
+    }
+
+    const sockets = [...(this.sessionSockets.get(event.sessionId) ?? [])];
+    for (const entry of sockets) {
+      this.logger?.info(
+        {
+          socketId: entry.id,
+          userId: entry.userId,
+          sessionId: entry.sessionId,
+          code: WS_CLOSE_CODES.AUTH_FAILED,
+        },
+        "Closing WebSocket after session revocation",
+      );
+      this.removeSocket(entry);
+      entry.socket.close(WS_CLOSE_CODES.AUTH_FAILED, "Session revoked");
+    }
+  }
+
+  runHeartbeat(): void {
+    for (const entry of [...this.allSockets]) {
+      if (!entry.isAlive) {
+        this.logger?.info(
+          { socketId: entry.id, userId: entry.userId, reason: "heartbeat_timeout" },
+          "Terminating unresponsive WebSocket",
+        );
+        this.removeSocket(entry);
+        entry.socket.terminate();
+        continue;
+      }
+
+      entry.isAlive = false;
+      if (entry.socket.readyState === 1) {
+        entry.socket.ping();
+      }
+    }
+  }
+
+  closeAll(code: number, reason: string): void {
+    for (const entry of [...this.allSockets]) {
+      this.removeSocket(entry);
+      if (entry.socket.readyState === 1 || entry.socket.readyState === 0) {
+        entry.socket.close(code, reason);
+      }
+    }
+  }
+}

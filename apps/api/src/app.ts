@@ -3,11 +3,13 @@ import fastify, { type FastifyInstance, type FastifyServerOptions } from "fastif
 import fastifyHelmet from "@fastify/helmet";
 import fastifyCors from "@fastify/cors";
 import fastifyCookie from "@fastify/cookie";
-import { ZodError, type ServerEnv } from "@empulz/shared";
+import fastifyWebsocket from "@fastify/websocket";
+import { ZodError, WS_MAX_PAYLOAD_BYTES, type ServerEnv } from "@empulz/shared";
 import { authRoutes } from "./auth/routes.js";
 import { workspaceRoutes } from "./workspaces/routes.js";
 import { channelRoutes } from "./channels/routes.js";
 import { messageRoutes } from "./messages/routes.js";
+import { createWsGatewayController, wsRoutes } from "./realtime/ws-gateway.js";
 
 export interface DatabaseDependency {
   query(
@@ -38,7 +40,20 @@ interface CustomAppError extends Error {
   validation?: unknown;
 }
 
-const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+export const DEFAULT_LOG_REDACT_PATHS = [
+  "req.headers.authorization",
+  "req.headers.cookie",
+  "body.password",
+  "req.body.password",
+  "*.password",
+  "password",
+  "ticket",
+  "*.ticket",
+  "frame.ticket",
+  "req.body.ticket",
+  "req.query.ticket",
+  "req.query.token",
+];
 
 async function checkPostgres(db: DatabaseDependency): Promise<boolean> {
   let timeoutId: NodeJS.Timeout;
@@ -78,17 +93,12 @@ export async function buildApp(
     throw new Error("AUTO_VERIFY_EMAIL cannot be enabled when NODE_ENV is production");
   }
 
+const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
   const defaultLoggerOptions = {
     level: deps.config.LOG_LEVEL,
     redact: {
-      paths: [
-        "req.headers.authorization",
-        "req.headers.cookie",
-        "body.password",
-        "req.body.password",
-        "*.password",
-        "password",
-      ],
+      paths: DEFAULT_LOG_REDACT_PATHS,
       censor: "[REDACTED]",
     },
   };
@@ -244,6 +254,27 @@ export async function buildApp(
   await app.register(workspaceRoutes, { prefix: "/api/v1", deps });
   await app.register(channelRoutes, { prefix: "/api/v1", deps });
   await app.register(messageRoutes, { prefix: "/api/v1", deps });
+
+  // WebSocket gateway + dedicated per-process Valkey subscriber
+  const wsController = createWsGatewayController(app, deps) as ReturnType<
+    typeof createWsGatewayController
+  > & { startSubscriber?: () => Promise<void> };
+
+  await app.register(fastifyWebsocket, {
+    options: { maxPayload: WS_MAX_PAYLOAD_BYTES },
+    preClose: (done) => {
+      wsController.closeAllForShutdown();
+      done();
+    },
+  });
+
+  await app.register(wsRoutes, { deps, registry: wsController.registry });
+  await wsController.startSubscriber?.();
+
+  app.addHook("onClose", async () => {
+    wsController.closeAllForShutdown();
+    await wsController.closeSubscriber();
+  });
 
   return app;
 }
