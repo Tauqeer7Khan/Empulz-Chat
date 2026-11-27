@@ -741,7 +741,7 @@ pnpm dev                              # Web + API + Worker
 ## 🚧 Current Status & Build Progress
 
 **Overall: 🟡 IN PROGRESS — Demo Cut (Prototype)**  
-**Current Step:** Step 0 Demo Cut in progress: DC-1a (Auth Lite backend) done. Next: DC-1b (Web auth screens)
+**Current Step:** DC-1 Auth Lite done. Next: DC-2 Workspace & Channels Lite
 
 | Step / Phase | Tier | Scope | Status |
 |---|---|---|---|
@@ -780,9 +780,9 @@ pnpm dev                              # Web + API + Worker
   - [x] 0.3 Database Foundation + RLS (`03df04c`, follow-up `c06c2d2`)
   - [x] 0.4 API Shell (Fastify 5, pino, health endpoints, graceful shutdown)
   - [x] 0.5 Web SPA Shell (Vite, React 19, Tailwind v4, theme tokens, light/dark)
-- [ ] **DC-1 Auth Lite:**
+- [x] **DC-1 Auth Lite:**
   - [x] DC-1a Backend: signup/login/logout, Argon2id, JWT 15m + rotating refresh cookie, sessions, Valkey rate limits, dev auto-verify, WS ticket, /me profile, audit logs, Zod strict
-  - [ ] DC-1b Web: Auth screens (login, signup, auth state, route guards)
+  - [x] DC-1b Web: Auth screens (login, signup, auth state, route guards)
 - [ ] **DC-2 Workspace & Channels Lite:** workspace create/switch, invite link, member list, single permission seam, public/private/DM, socket eviction
 - [ ] **DC-3 Real-time Messaging Lite:** persist-first, client_msg_id, UUIDv7, WS fan-out, keyset pagination, edit label, soft delete, reactions, @mentions, reconnect catch-up, chat rate limit
 - [ ] **DC-4 Chat UX Essentials:** sidebar, unread bold + mention pill, mark read, typing, presence dots (ZSET), markdown-lite AST, emoji picker, textarea composer, date dividers, load older
@@ -806,6 +806,7 @@ pnpm dev                              # Web + API + Worker
 - ✅ **Web SPA Shell (Step 0.5):** React 19 + Vite + TypeScript SPA shell in `apps/web` (`@empulz/web`), Tailwind CSS v4 (`@theme` tokens, WCAG AA compliance, light/dark modes), zero-FOUC external script (`/public/theme-init.js`), Radix/shadcn-style Button with focus rings and motion-reduce support, accessible theme toggle & skip link, static 4-zone layout placeholder, `/status` monitoring view with TanStack Query fetching `/api/health` and `/api/ready`, React error boundary, 404 route, Vite dev proxy for `/api` forwarding to Fastify API (`localhost:4000`). Bundle size: 0.55 kB HTML, 20.36 kB CSS, 427.93 kB JS. All 41 unit tests + 11 integration tests pass. Current step: 0.5 done. Next: DC-1 (Auth Lite).
 - 📘 **Integrations Setup Guide (`docs/INTEGRATIONS_SETUP.md`):** Comprehensive click-by-click developer setup guide for GitHub App (least-privilege read-only permissions, user-to-server tokens, rate limits) and Google Calendar (External Testing mode, 7-day token expiry policy, scope comparison between `calendar.freebusy` vs `calendar.events.readonly`), secrets generation commands (`APP_ENCRYPTION_KEY`, JWT secrets), pre-demo day checklist, and commented placeholder lines in `.env.example`. Open Item 10 updated with recommendations.
 - ✅ **Auth Lite Backend (Step DC-1a):** Argon2id password hashing (OWASP defaults: 64 MiB memory, 3 iterations, 4 parallelism), 15-minute HS256 JWT access tokens via jose, rotating 256-bit opaque refresh tokens in HttpOnly cookies with HMAC-SHA256 hash storage and reuse detection (revokes session on reuse), account-level sessions table with minimal empulz_app grants (SELECT, INSERT, UPDATE), dual RLS policies on audit_logs (Open Item 11 resolved), Valkey sliding-window rate limiters (login 5/min, signup 10/hr, refresh 30/min, fail-closed 503), single-use 30s WS ticket via atomic Valkey GETDEL, dev auto-verify flag (refused in production), /me profile view and patch, full unit & integration test suite (23 integration tests passing). Next step: DC-1b (Web auth screens).
+- ✅ **Auth Lite Web Screens (Step DC-1b):** In-memory access token storage (Zustand auth store, zero storage/cookie leakage), single-flight deduplicated 401 token refresh queue with 1-retry and redirect on failure, route guards (GuestRoute, ProtectedRoute, SplashScreen, sanitizeNext open-redirect protection), accessible login & signup cards with live Zod validation, autofocus on first invalid input, show/hide password toggle, button pending state blocking double submits, status code mapping (401, 409, 429 Retry-After, 503, generic with requestId), profile view (/settings/profile) with editable displayName and read-only email, user header menu with initials avatar and logout (clearing Zustand & TanStack Query cache). Unit tests (37 passing across 11 test suites) and end-to-end curl walkthrough via Vite proxy verifying signup -> login -> refresh -> me -> logout with HttpOnly/SameSite=Strict cookie rotation. Current step: DC-1 complete. Next: DC-2 (Workspace & Channels Lite).
 
 ### Open Items (Need Developer Input)
 1. **Ping etiquette hints** — assumed to mean heavy `@channel/@here/@everyone` usage (confirm when Deferred item #5 starts).

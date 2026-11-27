@@ -1,0 +1,87 @@
+import React from "react";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { ProfileView } from "../views/profile-view";
+import { useAuthStore } from "../stores/auth";
+
+describe("ProfileView Component", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    useAuthStore.setState({
+      status: "authed",
+      user: {
+        id: "u-profile-1",
+        email: "profile@example.com",
+        displayName: "Original Name",
+        avatarUrl: null,
+      },
+      accessToken: "profile-token",
+    });
+  });
+
+  it("renders email as read-only and displays current display name", () => {
+    render(
+      <MemoryRouter>
+        <ProfileView />
+      </MemoryRouter>,
+    );
+
+    const emailInput = screen.getByLabelText(/email address/i);
+    expect(emailInput).toBeDisabled();
+    expect(emailInput).toHaveValue("profile@example.com");
+
+    const displayNameInput = screen.getByLabelText(/display name/i);
+    expect(displayNameInput).toHaveValue("Original Name");
+  });
+
+  it("validates displayName and submits PATCH /me to update profile", async () => {
+    let patchPayload: { displayName?: string } | undefined;
+    global.fetch = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.includes("/api/v1/me") && init?.method === "PATCH") {
+        patchPayload = JSON.parse(init.body as string) as { displayName?: string };
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => ({
+            user: {
+              id: "u-profile-1",
+              email: "profile@example.com",
+              displayName: patchPayload?.displayName ?? "Updated Name",
+              avatarUrl: null,
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    render(
+      <MemoryRouter>
+        <ProfileView />
+      </MemoryRouter>,
+    );
+
+    const displayNameInput = screen.getByLabelText(/display name/i);
+    const saveButton = screen.getByRole("button", { name: /save changes/i });
+
+    // 1. Invalid display name (control character)
+    fireEvent.change(displayNameInput, { target: { value: "Bad\u0000Name" } });
+    fireEvent.click(saveButton);
+
+    expect(await screen.findByText(/cannot contain control characters/i)).toBeInTheDocument();
+    expect(global.fetch).not.toHaveBeenCalled();
+
+    // 2. Valid display name
+    fireEvent.change(displayNameInput, { target: { value: "Updated Name" } });
+    fireEvent.click(saveButton);
+
+    await waitFor(() => {
+      expect(screen.getByText(/profile updated successfully/i)).toBeInTheDocument();
+    });
+
+    expect(patchPayload).toEqual({ displayName: "Updated Name" });
+    expect(useAuthStore.getState().user?.displayName).toBe("Updated Name");
+  });
+});
