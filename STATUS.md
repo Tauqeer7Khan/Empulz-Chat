@@ -642,9 +642,10 @@ empulz-chat/
 ```bash
 nvm use                               # Node 24 LTS
 pnpm install
-docker compose up -d                  # Postgres 18, Valkey, MinIO, Mailpit
-pnpm --filter api db:migrate          # Schema + RLS + indexes + audit role grants
-pnpm --filter api db:seed             # Idempotent local seed (remote-guarded)
+docker compose up -d                  # Postgres 18, Valkey, Mailpit
+pnpm db:migrate                       # Schema + RLS + indexes + audit role grants
+pnpm db:seed                          # Idempotent local seed (remote-guarded)
+pnpm test:integration                 # RLS proofs & isolation test suite (9 tests)
 pnpm dev                              # Web + API + Worker
 ```
 
@@ -663,6 +664,15 @@ pnpm dev                              # Web + API + Worker
 | Phase | Tier | Scope | Status |
 |---|---|---|---|
 | 0. Foundation & Infra | P0 | Monorepo, Compose, schema+RLS, shells, logging/error tracking | ⬜ |
+
+### Phase 0 Sub-steps
+- [x] **0.1 Rename & Repo Skeleton:** Codename KOVA -> Empulz Chat, monorepo root setup, packages/shared constants & tests.
+- [x] **0.2 Infra & Environment Validation:** Docker Compose (Postgres 18, Valkey, Mailpit), .env.example, zod serverEnvSchema.
+- [x] **0.3 Database Foundation:** Drizzle schema (workspaces, users, workspace_members, audit_logs), UUIDv7, RLS, tenant-context helper, RLS proof tests.
+- [ ] **0.4 API Shell:** Fastify 5 HTTP + WS server skeleton, health route, tenant context plugin.
+- [ ] **0.5 Web SPA Shell:** Vite + React 19 + Tailwind v4 shell.
+- [ ] **0.6 Worker Shell & Observability:** BullMQ worker skeleton + structured logging / OpenTelemetry skeleton.
+- [ ] **0.7 Phase 0 Sign-off:** Verification suite passing end-to-end.
 | 1. Auth & Security Core | P0 | Argon2id, JWT, email verify/reset, TOTP+recovery, passkeys, Turnstile/HIBP, WS ticket, rate limiter, audit logger | ⬜ |
 | 2. Workspace Shell, Channels & Roles | P0 | 4-zone shell, workspaces, invites, unified channels, roles/permissions/overwrites, pins, socket eviction | ⬜ |
 | 3. Core Real-Time Messaging | P0 | persist-first, idempotency, event seq, undo send, edit history, system msgs, Unicode reactions, broadcast mentions | ⬜ |
@@ -693,6 +703,8 @@ pnpm dev                              # Web + API + Worker
 - ✅ **Planning v1 (23 Nov 2026):** Slack & Pumble architectural teardown, locked 2026 stack, unified schema, failure-mode playbook, security spec, 11-phase roadmap.
 - ✅ **Planning v2 (24 Nov 2026):** Competitor gap analysis vs Slack/Pumble/Discord. Developer reviewed every feature and sorted it into Approved / Deferred / On Hold / Rejected. Added Discord-grade roles & permissions, broadcast mentions spec, event sequence numbers, 2FA/passkeys, email verification/reset, signup abuse protection, account deletion/export, observability/backups, GitHub/Google integrations. Removed calls, billing, multi-language, email notifications, retention/eDiscovery, Slack Connect. Restructured roadmap into tiers P0–P3 (Phases 0–23). Locked versions: Node 24 LTS, Postgres 18, Drizzle, Fastify 5.
 - ✅ **Rename (Step 0.1):** Codename KOVA replaced by **Empulz Chat**. Package scope `@empulz/*`, repo `empulz-chat`.
+- ⚠️ **Step 0.2:** MinIO image was no longer pullable. Dev object storage removed from Compose for now; choose an S3-compatible dev tool before Phase 6.
+- ✅ **Database Foundation (Step 0.3):** Drizzle schema (workspaces, users, workspace_members, audit_logs), native PostgreSQL 18 UUIDv7 PKs, RLS with NULLIF-safe GUC helper functions, `withTenantContext` helper with Zod UUID pre-validation and transaction-scoped `set_config`, idempotent remote-guarded seeder, and comprehensive 9-proof integration test suite passing 100%. Next step: Step 0.4 (Fastify 5 API shell). Deviations/assumptions: none.
 
 ### Open Items (Need Developer Input)
 1. **Ping etiquette hints** — assumed to mean heavy `@channel/@here/@everyone` usage (confirm when Deferred item #5 starts).
@@ -703,6 +715,7 @@ pnpm dev                              # Web + API + Worker
 6. **EKM / envelope encryption** and **per-message read receipts** — carried from v1 P2; EKM kept in P3, read receipts listed as rejected pending confirmation.
 7. **Google verification** — decide whether Calendar/Drive stays in test-user mode or goes through Google's public-app verification.
 8. **Workspace-level "require 2FA"** — optional P1 candidate; confirm.
+9. **Dev object storage tool** (MinIO no longer pullable). Decide before Phase 6.
 
 ---
 
@@ -730,6 +743,8 @@ pnpm dev                              # Web + API + Worker
 | Encryption | TLS 1.3 + AES-256 + app-layer GCM; not E2EE | Keeps search, unfurls, moderation |
 | Presence & Typing | Valkey ZSET + fire-and-forget | No SQL write storms |
 | Search ACLs | Pre-filter `channel_id IN [allowed]` | No leakage |
+| Repository | **Private, local only. No git push, no remote, no GitHub** | Developer decision (24 Nov 2026 plan, set during Step 0.2). Revisit only when the developer asks. |
+| RLS Tenant Context | **Two GUCs (app.current_workspace_id, app.current_user_id) via parameterized set_config(is_local=true); NULLIF-safe helper functions; FORCE RLS** | Core multi-tenant security architecture (Step 0.3) |
 
 ---
 
@@ -750,6 +765,7 @@ pnpm dev                              # Web + API + Worker
 13. **Ask before assuming.** If a requirement is ambiguous or touches an Open Item, ask the developer.
 14. **Update this file at the end of EVERY coding session:** tick the Build Progress table, add a Session Log entry (what was built, deviations, next step), update Open Items, and move items between Approved / Deferred / On Hold / Rejected only on the developer's instruction. Always note the **current phase** and **next phase** at the top of the log entry.
 15. **Respond to the developer in simple English (or Hinglish).** Explain unfamiliar concepts plainly, and give resource cost + a recommendation when asking for decisions.
+16. **Never push or publish the repo.** No git remote, no git push, no GitHub repo creation. The project is private and local-only until the developer says otherwise.
 
 ---
 

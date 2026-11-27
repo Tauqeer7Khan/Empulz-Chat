@@ -1,0 +1,374 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
+import pg from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { eq } from "drizzle-orm";
+import { ZodError } from "@empulz/shared";
+import * as schema from "../db/schema/index.js";
+import { withTenantContext } from "../security/rls-context.js";
+import { getTestMigrationUrl, getTestRuntimeUrl, setupTestDatabase } from "../db/test-setup.js";
+
+const adminUrl = getTestMigrationUrl();
+const runtimeUrl = getTestRuntimeUrl();
+
+describe("Database Foundation & Row Level Security (Step 0.3)", () => {
+  let adminClient: pg.Client;
+  let appPool: pg.Pool;
+
+  beforeAll(async () => {
+    // Ensure test database empulz_chat_test exists and migrations are applied
+    await setupTestDatabase();
+
+    adminClient = new pg.Client({ connectionString: adminUrl });
+    await adminClient.connect();
+
+    appPool = new pg.Pool({ connectionString: runtimeUrl, max: 5 });
+  });
+
+  afterAll(async () => {
+    await appPool.end();
+    await adminClient.end();
+  });
+
+  beforeEach(async () => {
+    // Clean up test tables between test runs
+    await adminClient.query("TRUNCATE workspaces, users, workspace_members, audit_logs CASCADE");
+  });
+
+  // Proof 1: uuidv7 defaults: version nibble is 7; sequentially inserted rows sort in insertion order
+  it("Proof 1: uuidv7 defaults - version nibble is 7 and sequential rows sort chronologically", async () => {
+    const adminDb = drizzle(adminClient, { schema });
+
+    const [u1] = await adminDb
+      .insert(schema.users)
+      .values({ email: "proof1-1@example.com", displayName: "User 1" })
+      .returning();
+
+    // 13th character (index 14 with dashes) must be '7'
+    expect(u1!.id.charAt(14)).toBe("7");
+
+    const [u2] = await adminDb
+      .insert(schema.users)
+      .values({ email: "proof1-2@example.com", displayName: "User 2" })
+      .returning();
+    const [u3] = await adminDb
+      .insert(schema.users)
+      .values({ email: "proof1-3@example.com", displayName: "User 3" })
+      .returning();
+
+    const ids = [u1!.id, u2!.id, u3!.id];
+    const sorted = [...ids].sort();
+    expect(ids).toEqual(sorted);
+  });
+
+  // Proof 2: empulz_app: rolsuper=false, rolbypassrls=false, not owner of any table, relforcerowsecurity=true
+  it("Proof 2: empulz_app is non-superuser, non-bypassrls, not table owner, and tables FORCE RLS", async () => {
+    const roleRes = await adminClient.query(
+      "SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'empulz_app'",
+    );
+    expect(roleRes.rows[0].rolsuper).toBe(false);
+    expect(roleRes.rows[0].rolbypassrls).toBe(false);
+
+    const ownerRes = await adminClient.query(`
+      SELECT tablename, tableowner FROM pg_tables
+      WHERE schemaname = 'public' AND tablename IN ('workspaces', 'users', 'workspace_members', 'audit_logs')
+    `);
+    expect(ownerRes.rows.length).toBe(4);
+    for (const row of ownerRes.rows) {
+      expect(row.tableowner).toBe("empulz");
+      expect(row.tableowner).not.toBe("empulz_app");
+    }
+
+    const rlsRes = await adminClient.query(`
+      SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class
+      WHERE relname IN ('workspaces', 'workspace_members', 'audit_logs')
+    `);
+    expect(rlsRes.rows.length).toBe(3);
+    for (const row of rlsRes.rows) {
+      expect(row.relrowsecurity).toBe(true);
+      expect(row.relforcerowsecurity).toBe(true);
+    }
+  });
+
+  // Proof 3: Cross-tenant isolation
+  it("Proof 3: Cross-tenant isolation - context A sees only A; userId context sees only their memberships", async () => {
+    const adminDb = drizzle(adminClient, { schema });
+
+    const [wsA] = await adminDb
+      .insert(schema.workspaces)
+      .values({ slug: "ws-a", name: "Workspace A" })
+      .returning();
+    const [wsB] = await adminDb
+      .insert(schema.workspaces)
+      .values({ slug: "ws-b", name: "Workspace B" })
+      .returning();
+
+    const [userA] = await adminDb
+      .insert(schema.users)
+      .values({ email: "user-a@example.com", displayName: "User A" })
+      .returning();
+    const [userB] = await adminDb
+      .insert(schema.users)
+      .values({ email: "user-b@example.com", displayName: "User B" })
+      .returning();
+
+    await adminDb.insert(schema.workspaceMembers).values([
+      { workspaceId: wsA!.id, userId: userA!.id },
+      { workspaceId: wsB!.id, userId: userB!.id },
+    ]);
+
+    await adminDb.insert(schema.auditLogs).values([
+      { workspaceId: wsA!.id, actorId: userA!.id, actorType: "user", action: "log.a" },
+      { workspaceId: wsB!.id, actorId: userB!.id, actorType: "user", action: "log.b" },
+    ]);
+
+    // Context workspace A: only sees workspace A, its members, and its audit logs
+    await withTenantContext(appPool, { workspaceId: wsA!.id }, async (tx) => {
+      const visibleWs = await tx.select().from(schema.workspaces);
+      expect(visibleWs.length).toBe(1);
+      expect(visibleWs[0]!.id).toBe(wsA!.id);
+
+      const visibleMembers = await tx.select().from(schema.workspaceMembers);
+      expect(visibleMembers.length).toBe(1);
+      expect(visibleMembers[0]!.workspaceId).toBe(wsA!.id);
+
+      const visibleLogs = await tx.select().from(schema.auditLogs);
+      expect(visibleLogs.length).toBe(1);
+      expect(visibleLogs[0]!.workspaceId).toBe(wsA!.id);
+    });
+
+    // Context userId only (userA): sees only memberships for User A and the workspaces they belong to
+    await withTenantContext(appPool, { userId: userA!.id }, async (tx) => {
+      const visibleWs = await tx.select().from(schema.workspaces);
+      expect(visibleWs.length).toBe(1);
+      expect(visibleWs[0]!.id).toBe(wsA!.id);
+
+      const visibleMembers = await tx.select().from(schema.workspaceMembers);
+      expect(visibleMembers.length).toBe(1);
+      expect(visibleMembers[0]!.userId).toBe(userA!.id);
+    });
+  });
+
+  // Proof 4: No context at all -> 0 rows (not an error) on all 3 tables
+  it("Proof 4: No context at all returns 0 rows (not an error) on all 3 RLS tables", async () => {
+    const adminDb = drizzle(adminClient, { schema });
+
+    const [ws] = await adminDb
+      .insert(schema.workspaces)
+      .values({ slug: "ws-test", name: "Workspace Test" })
+      .returning();
+    const [user] = await adminDb
+      .insert(schema.users)
+      .values({ email: "no-context@example.com", displayName: "No Context" })
+      .returning();
+    await adminDb.insert(schema.workspaceMembers).values({ workspaceId: ws!.id, userId: user!.id });
+    await adminDb
+      .insert(schema.auditLogs)
+      .values({ workspaceId: ws!.id, actorType: "system", action: "test" });
+
+    await withTenantContext(appPool, {}, async (tx) => {
+      const wRows = await tx.select().from(schema.workspaces);
+      expect(wRows).toEqual([]);
+
+      const mRows = await tx.select().from(schema.workspaceMembers);
+      expect(mRows).toEqual([]);
+
+      const aRows = await tx.select().from(schema.auditLogs);
+      expect(aRows).toEqual([]);
+    });
+  });
+
+  // Proof 5: In context A: inserting workspace_id = B fails with RLS violation; UPDATE/DELETE of B's rows affects 0 rows
+  it("Proof 5: Context A cannot insert workspace_id = B (RLS error); UPDATE/DELETE of B affects 0 rows", async () => {
+    const adminDb = drizzle(adminClient, { schema });
+
+    const [wsA] = await adminDb
+      .insert(schema.workspaces)
+      .values({ slug: "ws-a", name: "Workspace A" })
+      .returning();
+    const [wsB] = await adminDb
+      .insert(schema.workspaces)
+      .values({ slug: "ws-b", name: "Workspace B" })
+      .returning();
+
+    const [userB] = await adminDb
+      .insert(schema.users)
+      .values({ email: "user-b@example.com", displayName: "User B" })
+      .returning();
+    await adminDb
+      .insert(schema.workspaceMembers)
+      .values({ workspaceId: wsB!.id, userId: userB!.id });
+
+    // In context A: inserting workspace_id = B fails with RLS violation
+    await withTenantContext(appPool, { workspaceId: wsA!.id }, async (tx) => {
+      let insertError: Error | undefined;
+      try {
+        await tx.insert(schema.auditLogs).values({
+          workspaceId: wsB!.id,
+          actorType: "system",
+          action: "forbidden.insert",
+        });
+      } catch (err) {
+        insertError = err as Error;
+      }
+      expect(insertError).toBeDefined();
+      const pgErr = (insertError?.cause as Error | undefined) ?? insertError;
+      expect(pgErr?.message).toMatch(/violates row-level security policy/);
+    });
+
+    // In context A: UPDATE and DELETE of B's rows affects 0 rows (silent filter)
+    await withTenantContext(appPool, { workspaceId: wsA!.id }, async (tx) => {
+      // Updating workspace_members of workspace B in context A affects 0 rows
+      const updateResult = await tx
+        .update(schema.workspaceMembers)
+        .set({ statusText: "hacked" })
+        .where(eq(schema.workspaceMembers.workspaceId, wsB!.id));
+      expect(updateResult.rowCount ?? 0).toBe(0);
+
+      // Deleting workspace_members of workspace B in context A affects 0 rows
+      const deleteResult = await tx
+        .delete(schema.workspaceMembers)
+        .where(eq(schema.workspaceMembers.workspaceId, wsB!.id));
+      expect(deleteResult.rowCount ?? 0).toBe(0);
+    });
+  });
+
+  // Proof 6: Workspace creation: id generated app-side + set as context -> insert succeeds; id different from context fails
+  it("Proof 6: Workspace creation - app generates UUID and sets context; mismatch fails", async () => {
+    // Use an admin query to obtain a native uuidv7
+    const uuidRes = await adminClient.query("SELECT uuidv7()::text AS id1, uuidv7()::text AS id2");
+    const targetId = uuidRes.rows[0].id1;
+    const differentId = uuidRes.rows[0].id2;
+
+    // Insert with matching context succeeds
+    await withTenantContext(appPool, { workspaceId: targetId }, async (tx) => {
+      const [created] = await tx
+        .insert(schema.workspaces)
+        .values({
+          id: targetId,
+          slug: "brand-new-ws",
+          name: "Brand New Workspace",
+        })
+        .returning();
+      expect(created!.id).toBe(targetId);
+    });
+
+    // Insert with mismatched ID must fail RLS WITH CHECK
+    await withTenantContext(appPool, { workspaceId: targetId }, async (tx) => {
+      let insertError: Error | undefined;
+      try {
+        await tx.insert(schema.workspaces).values({
+          id: differentId,
+          slug: "mismatched-ws",
+          name: "Mismatched Workspace",
+        });
+      } catch (err) {
+        insertError = err as Error;
+      }
+      expect(insertError).toBeDefined();
+      const pgErr = (insertError?.cause as Error | undefined) ?? insertError;
+      expect(pgErr?.message).toMatch(/violates row-level security policy/);
+    });
+  });
+
+  // Proof 7: audit_logs: INSERT works in context; UPDATE and DELETE fail with SQLSTATE 42501 (permission denied)
+  it("Proof 7: audit_logs - INSERT works in context; UPDATE and DELETE fail with SQLSTATE 42501", async () => {
+    const adminDb = drizzle(adminClient, { schema });
+    const [ws] = await adminDb
+      .insert(schema.workspaces)
+      .values({ slug: "audit-proof", name: "Audit Proof" })
+      .returning();
+
+    // INSERT works
+    await withTenantContext(appPool, { workspaceId: ws!.id }, async (tx) => {
+      const [log] = await tx
+        .insert(schema.auditLogs)
+        .values({
+          workspaceId: ws!.id,
+          actorType: "system",
+          action: "allowed.create",
+        })
+        .returning();
+      expect(log!.action).toBe("allowed.create");
+    });
+
+    // UPDATE fails with SQLSTATE 42501 (REVOKE UPDATE on audit_logs)
+    await withTenantContext(appPool, { workspaceId: ws!.id }, async (_tx, client) => {
+      let updateError: (Error & { code?: string }) | undefined;
+      try {
+        await client.query("UPDATE audit_logs SET action = 'tampered' WHERE workspace_id = $1", [
+          ws!.id,
+        ]);
+      } catch (err) {
+        updateError = err as Error & { code?: string };
+      }
+      expect(updateError).toBeDefined();
+      expect(updateError?.code).toBe("42501"); // 42501 = insufficient_privilege
+    });
+
+    // DELETE fails with SQLSTATE 42501 (REVOKE DELETE on audit_logs)
+    await withTenantContext(appPool, { workspaceId: ws!.id }, async (_tx, client) => {
+      let deleteError: (Error & { code?: string }) | undefined;
+      try {
+        await client.query("DELETE FROM audit_logs WHERE workspace_id = $1", [ws!.id]);
+      } catch (err) {
+        deleteError = err as Error & { code?: string };
+      }
+      expect(deleteError).toBeDefined();
+      expect(deleteError?.code).toBe("42501");
+    });
+  });
+
+  // Proof 8: Pool leak test: pool max=1; tx1 with context A, then tx2 with no context on same connection -> 0 rows
+  it("Proof 8: Pool connection does not leak tenant context across transactions", async () => {
+    const adminDb = drizzle(adminClient, { schema });
+    const [ws] = await adminDb
+      .insert(schema.workspaces)
+      .values({ slug: "pool-leak-test", name: "Pool Leak Test" })
+      .returning();
+
+    const singleConnPool = new pg.Pool({ connectionString: runtimeUrl, max: 1 });
+
+    try {
+      // tx1: sets context to ws.id and verifies it sees the workspace
+      await withTenantContext(singleConnPool, { workspaceId: ws!.id }, async (tx) => {
+        const rows = await tx.select().from(schema.workspaces);
+        expect(rows.length).toBe(1);
+        expect(rows[0]!.id).toBe(ws!.id);
+      });
+
+      // tx2: uses the exact same connection without context -> must see 0 rows
+      await withTenantContext(singleConnPool, {}, async (tx) => {
+        const rows = await tx.select().from(schema.workspaces);
+        expect(rows.length).toBe(0);
+      });
+
+      // Also verify direct query on connection has empty/null GUC
+      const directClient = await singleConnPool.connect();
+      try {
+        const res = await directClient.query("SELECT app_current_workspace_id() AS ws_id");
+        expect(res.rows[0].ws_id).toBeNull();
+      } finally {
+        directClient.release();
+      }
+    } finally {
+      await singleConnPool.end();
+    }
+  });
+
+  // Proof 9: Non-UUID workspaceId is rejected by Zod before any query is sent
+  it("Proof 9: Non-UUID workspaceId is rejected by Zod before touching the database", async () => {
+    const connectSpy = vi.spyOn(appPool, "connect");
+
+    let thrownError: unknown;
+    try {
+      await withTenantContext(appPool, { workspaceId: "not-a-valid-uuid" }, async () => {});
+    } catch (err) {
+      thrownError = err;
+    }
+
+    expect(thrownError).toBeInstanceOf(ZodError);
+    // Verified that connect was not even invoked
+    expect(connectSpy).not.toHaveBeenCalled();
+    connectSpy.mockRestore();
+  });
+});

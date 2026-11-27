@@ -73,4 +73,10 @@ describe(".env.example", () => {
       `${dotenv.POSTGRES_USER}:${dotenv.POSTGRES_PASSWORD}@`,
     );
   });
+
+  it("keeps URL ports consistent with the published host ports", () => {
+    expect(new URL(dotenv.DATABASE_URL!).port).toBe(dotenv.POSTGRES_PORT);
+    expect(new URL(dotenv.DATABASE_MIGRATION_URL!).port).toBe(dotenv.POSTGRES_PORT);
+    expect(new URL(dotenv.VALKEY_URL!).port).toBe(dotenv.VALKEY_PORT);
+  });
 });

@@ -16,3 +16,13 @@ alwaysApply: true
 - Do not add dependencies the prompt did not list. If one seems necessary, stop and ask.
 - Do not commit to git unless told to.
 - Always finish with the report format the prompt requests (files, real command output, checklist ✅/❌, deviations).
+
+## Git policy (private, local-only project)
+- NEVER run `git push`, `git remote add`, `git remote set-url`, `gh repo create`, or anything that publishes code anywhere.
+- NEVER create a GitHub/GitLab repo or configure a remote.
+- Local `git add` / `git commit` are allowed ONLY when the developer's prompt explicitly says to commit.
+- If a task seems to need a remote or a push, STOP and ask the developer.
+
+## Gotchas / Lessons Learned
+- PostgreSQL empty string GUC: `current_setting('app.current_workspace_id', true)` returns `''` when unset by default in some sessions. Always wrap with `nullif(current_setting(..., true), '')::uuid` in RLS policies, otherwise type-casting to uuid fails.
+- Never string-interpolate tenant context into queries: always use parameterized `set_config('name', $1, true)`.
