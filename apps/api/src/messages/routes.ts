@@ -43,6 +43,24 @@ interface HydratedMessageRow {
   mentions: string[] | null;
 }
 
+/**
+ * Updates `channels.last_message_id` and `channels.last_message_at` forward-only.
+ */
+export async function advanceChannelLastMessage(
+  client: PoolClient,
+  channelId: string,
+  messageId: string,
+  createdAt: Date | string,
+): Promise<void> {
+  await client.query(
+    `UPDATE channels
+     SET last_message_id = $1, last_message_at = $2
+     WHERE id = $3
+       AND (last_message_id IS NULL OR last_message_id < $1)`,
+    [messageId, createdAt, channelId],
+  );
+}
+
 const MESSAGE_LATERAL_JOINS = `
   JOIN users u ON u.id = p.author_id
   LEFT JOIN LATERAL (
@@ -236,13 +254,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             const createdAt = insertRes.rows[0]!.created_at;
 
             // Update channel latest user message pointer forward-only
-            await client.query(
-              `UPDATE channels
-               SET last_message_id = $1, last_message_at = $2
-               WHERE id = $3
-                 AND (last_message_id IS NULL OR last_message_id < $1)`,
-              [messageId, createdAt, channelId],
-            );
+            await advanceChannelLastMessage(client, channelId, messageId, createdAt);
 
             // Author has immediately read their own newly sent message
             await client.query(

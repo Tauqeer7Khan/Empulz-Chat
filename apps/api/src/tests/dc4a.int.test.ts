@@ -20,6 +20,7 @@ import {
 } from "../db/test-setup.js";
 import { withTenantContext } from "../security/rls-context.js";
 import { presenceKey } from "../realtime/presence.js";
+import { advanceChannelLastMessage } from "../messages/routes.js";
 
 const adminUrl = getTestMigrationUrl();
 const runtimeUrl = getTestRuntimeUrl();
@@ -154,6 +155,10 @@ describe("DC-4a Backend Integration Tests (Unread, Typing & Presence)", () => {
   });
 
   afterAll(async () => {
+    await adminClient.query(
+      "DROP TRIGGER IF EXISTS dc4a_fail_mention_insert_trg ON message_mentions",
+    );
+    await adminClient.query("DROP FUNCTION IF EXISTS dc4a_fail_mention_insert_fn()");
     await app.close();
     await valkey.quit();
     await appPool.end();
@@ -860,6 +865,373 @@ describe("DC-4a Backend Integration Tests (Unread, Typing & Presence)", () => {
       ownerSock3?.close();
       memberSock.close();
       outsiderSock.close();
+    }
+  });
+
+  it("(a) channels.last_message_id and last_message_at remain forward-only when older message id arrives", async () => {
+    const { owner, workspaceId, generalId } = await setupWorkspaceWithUsers();
+
+    const newerRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/messages`,
+      headers: authed(owner.token, true),
+      payload: { body: "Newer message", clientMsgId: crypto.randomUUID() },
+    });
+    expect(newerRes.statusCode).toBe(201);
+    const newerMsgId = (newerRes.json() as { message: { id: string } }).message.id;
+
+    const beforeRes = await adminClient.query<{
+      last_message_id: string | null;
+      last_message_at: Date | null;
+    }>(`SELECT last_message_id, last_message_at FROM channels WHERE id = $1`, [generalId]);
+    const newerLastMessageId = beforeRes.rows[0]!.last_message_id;
+    const newerLastMessageAt = beforeRes.rows[0]!.last_message_at!;
+    expect(newerLastMessageId).toBe(newerMsgId);
+
+    const olderMsgId = "01000000-0000-7000-8000-000000000001";
+    const olderAt = new Date("2020-01-01T00:00:00.000Z");
+    expect(olderMsgId < newerMsgId).toBe(true);
+
+    await withTenantContext(appPool, { workspaceId, userId: owner.userId }, async (_tx, client) => {
+      await advanceChannelLastMessage(client, generalId, olderMsgId, olderAt);
+    });
+
+    const afterRes = await adminClient.query<{
+      last_message_id: string | null;
+      last_message_at: Date | null;
+    }>(`SELECT last_message_id, last_message_at FROM channels WHERE id = $1`, [generalId]);
+    expect(afterRes.rows[0]!.last_message_id).toBe(newerMsgId);
+    expect(afterRes.rows[0]!.last_message_at?.toISOString()).toBe(newerLastMessageAt.toISOString());
+  });
+
+  it("(b) author channel_members.last_read_message_id equals posted message id via admin query", async () => {
+    const { owner, workspaceId, generalId } = await setupWorkspaceWithUsers();
+
+    const msgRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/messages`,
+      headers: authed(owner.token, true),
+      payload: { body: "Author self read check", clientMsgId: crypto.randomUUID() },
+    });
+    expect(msgRes.statusCode).toBe(201);
+    const postedMsgId = (msgRes.json() as { message: { id: string } }).message.id;
+
+    const memRes = await adminClient.query<{ last_read_message_id: string | null }>(
+      `SELECT last_read_message_id FROM channel_members WHERE channel_id = $1 AND user_id = $2`,
+      [generalId, owner.userId],
+    );
+    expect(memRes.rows[0]!.last_read_message_id).toBe(postedMsgId);
+  });
+
+  it("(e) invite-redeem #general, public join, and private add initialize last_read_message_id === channels.last_message_id", async () => {
+    const owner = await createTestUser(
+      `owner-e-${crypto.randomUUID()}@example.com`,
+      "Owner Join Check",
+    );
+    const joiner = await createTestUser(
+      `joiner-e-${crypto.randomUUID()}@example.com`,
+      "Joiner User",
+    );
+
+    const wsRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/workspaces",
+      headers: authed(owner.token, true),
+      payload: { name: "Join Init Workspace" },
+    });
+    expect(wsRes.statusCode).toBe(201);
+    const workspaceId = (wsRes.json() as { workspace: { id: string } }).workspace.id;
+
+    const chListRes = await app.inject({
+      method: "GET",
+      url: `/api/v1/workspaces/${workspaceId}/channels`,
+      headers: authed(owner.token),
+    });
+    const generalId = (
+      chListRes.json() as { channels: Array<{ id: string; name: string }> }
+    ).channels.find((c) => c.name === "general")!.id;
+
+    // 1. Pre-populate #general BEFORE joiner redeems invite
+    const genMsgRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/messages`,
+      headers: authed(owner.token, true),
+      payload: { body: "Pre-existing general msg", clientMsgId: crypto.randomUUID() },
+    });
+    expect(genMsgRes.statusCode).toBe(201);
+    const genMsgId = (genMsgRes.json() as { message: { id: string } }).message.id;
+
+    const invRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/invites`,
+      headers: authed(owner.token, true),
+      payload: { maxUses: 5 },
+    });
+    const inviteToken = (invRes.json() as { invite: { token: string } }).invite.token;
+
+    const redeemRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/invites/redeem",
+      headers: authed(joiner.token, true),
+      payload: { token: inviteToken },
+    });
+    expect(redeemRes.statusCode).toBe(200);
+
+    // 2. Public channel with pre-existing message
+    const pubRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels`,
+      headers: authed(owner.token, true),
+      payload: { name: "public-pre", type: "public" },
+    });
+    const pubId = (pubRes.json() as { channel: { id: string } }).channel.id;
+    const pubMsgRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${pubId}/messages`,
+      headers: authed(owner.token, true),
+      payload: { body: "Public pre msg", clientMsgId: crypto.randomUUID() },
+    });
+    expect(pubMsgRes.statusCode).toBe(201);
+    const pubMsgId = (pubMsgRes.json() as { message: { id: string } }).message.id;
+
+    const pubJoinRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${pubId}/join`,
+      headers: authed(joiner.token),
+    });
+    expect(pubJoinRes.statusCode).toBe(200);
+
+    // 3. Private channel with pre-existing message
+    const privRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels`,
+      headers: authed(owner.token, true),
+      payload: { name: "private-pre", type: "private" },
+    });
+    const privId = (privRes.json() as { channel: { id: string } }).channel.id;
+    const privMsgRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${privId}/messages`,
+      headers: authed(owner.token, true),
+      payload: { body: "Private pre msg", clientMsgId: crypto.randomUUID() },
+    });
+    expect(privMsgRes.statusCode).toBe(201);
+    const privMsgId = (privMsgRes.json() as { message: { id: string } }).message.id;
+
+    const privAddRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${privId}/members`,
+      headers: authed(owner.token, true),
+      payload: { userId: joiner.userId },
+    });
+    expect(privAddRes.statusCode).toBe(201);
+
+    // Verify directly via admin query on all three channels
+    for (const [channelId, expectedLastId] of [
+      [generalId, genMsgId],
+      [pubId, pubMsgId],
+      [privId, privMsgId],
+    ] as const) {
+      const checkRes = await adminClient.query<{
+        ch_last_id: string | null;
+        mem_last_read_id: string | null;
+      }>(
+        `SELECT c.last_message_id AS ch_last_id,
+                cm.last_read_message_id AS mem_last_read_id
+         FROM channels c
+         JOIN channel_members cm ON cm.channel_id = c.id
+         WHERE c.id = $1 AND cm.user_id = $2`,
+        [channelId, joiner.userId],
+      );
+      expect(checkRes.rows).toHaveLength(1);
+      expect(checkRes.rows[0]!.ch_last_id).toBe(expectedLastId);
+      expect(checkRes.rows[0]!.mem_last_read_id).toBe(expectedLastId);
+    }
+  });
+
+  it("(g) 105 unread mentions: POST /read recompute at LAST yields 0 and at middle yields min(remaining, 100) (capped at 100)", async () => {
+    const { owner, member, workspaceId, generalId } = await setupWorkspaceWithUsers();
+
+    // Actual behaviour: POST /read executes SELECT COUNT(*) FROM (SELECT message_id ... LIMIT 100) sub,
+    // so unread_mention_count is exact for <= 100 remaining mentions after lastReadMessageId and capped at 100 when > 100 remain.
+    const seed105Mentions = async (
+      channelId: string,
+      batchHexPrefix: string,
+    ): Promise<string[]> => {
+      const messageIds: string[] = [];
+      for (let i = 1; i <= 105; i += 1) {
+        const id = `${batchHexPrefix}-0000-7000-8000-${String(i).padStart(12, "0")}`;
+        messageIds.push(id);
+        await adminClient.query(
+          `INSERT INTO messages (id, workspace_id, channel_id, author_id, client_msg_id, kind, body)
+           VALUES ($1, $2, $3, $4, $5, 'user', $6)`,
+          [id, workspaceId, channelId, owner.userId, crypto.randomUUID(), `Mention #${i}`],
+        );
+        await adminClient.query(
+          `INSERT INTO message_mentions (message_id, workspace_id, channel_id, user_id)
+           VALUES ($1, $2, $3, $4)`,
+          [id, workspaceId, channelId, member.userId],
+        );
+      }
+      await adminClient.query(
+        `UPDATE channels SET last_message_id = $1, last_message_at = now() WHERE id = $2`,
+        [messageIds[104]!, channelId],
+      );
+      await adminClient.query(
+        `UPDATE channel_members SET unread_mention_count = 105 WHERE channel_id = $1 AND user_id = $2`,
+        [channelId, member.userId],
+      );
+      return messageIds;
+    };
+
+    // 1. 105 mentions on #general -> POST /read at LAST message (index 104) => 0 unread mentions
+    const genIds = await seed105Mentions(generalId, "01910000");
+    const readLastRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/read`,
+      headers: authed(member.token, true),
+      payload: { messageId: genIds[104]! },
+    });
+    expect(readLastRes.statusCode).toBe(200);
+    expect(readLastRes.json()).toEqual({ lastReadMessageId: genIds[104], mentionCount: 0 });
+    const dbLast = await adminClient.query<{ unread_mention_count: number }>(
+      `SELECT unread_mention_count FROM channel_members WHERE channel_id = $1 AND user_id = $2`,
+      [generalId, member.userId],
+    );
+    expect(dbLast.rows[0]!.unread_mention_count).toBe(0);
+    expect(dbLast.rows[0]!.unread_mention_count).toBeLessThanOrEqual(100);
+
+    // 2. 105 mentions on a second channel -> POST /read at index 2 (102 remaining -> capped at 100), then middle index 52 (52 remaining -> exact 52)
+    const ch2Res = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels`,
+      headers: authed(owner.token, true),
+      payload: { name: "mentions-cap-test", type: "public" },
+    });
+    const ch2Id = (ch2Res.json() as { channel: { id: string } }).channel.id;
+    await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${ch2Id}/join`,
+      headers: authed(member.token),
+    });
+
+    const ch2Ids = await seed105Mentions(ch2Id, "01920000");
+
+    // 102 mentions remain after index 2 -> LIMIT 100 caps unread_mention_count at 100
+    const readEarlyRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${ch2Id}/read`,
+      headers: authed(member.token, true),
+      payload: { messageId: ch2Ids[2]! },
+    });
+    expect(readEarlyRes.statusCode).toBe(200);
+    expect(readEarlyRes.json()).toEqual({ lastReadMessageId: ch2Ids[2], mentionCount: 100 });
+    const dbEarly = await adminClient.query<{ unread_mention_count: number }>(
+      `SELECT unread_mention_count FROM channel_members WHERE channel_id = $1 AND user_id = $2`,
+      [ch2Id, member.userId],
+    );
+    expect(dbEarly.rows[0]!.unread_mention_count).toBe(100);
+    expect(dbEarly.rows[0]!.unread_mention_count).toBeLessThanOrEqual(100);
+
+    // 52 mentions remain after index 52 (middle) -> exact bounded value 52
+    const readMidRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${ch2Id}/read`,
+      headers: authed(member.token, true),
+      payload: { messageId: ch2Ids[52]! },
+    });
+    expect(readMidRes.statusCode).toBe(200);
+    expect(readMidRes.json()).toEqual({ lastReadMessageId: ch2Ids[52], mentionCount: 52 });
+    const dbMid = await adminClient.query<{ unread_mention_count: number }>(
+      `SELECT unread_mention_count FROM channel_members WHERE channel_id = $1 AND user_id = $2`,
+      [ch2Id, member.userId],
+    );
+    expect(dbMid.rows[0]!.unread_mention_count).toBe(52);
+    expect(dbMid.rows[0]!.unread_mention_count).toBeLessThanOrEqual(100);
+  });
+
+  it("(h) real HTTP POST /messages rollback via temporary message_mentions INSERT trigger leaves DB and unread state unchanged", async () => {
+    const { owner, member, workspaceId, generalId } = await setupWorkspaceWithUsers();
+
+    // Establish non-null baseline message so unchanged pointer & mention count assertions are strict
+    const baselineRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/messages`,
+      headers: authed(owner.token, true),
+      payload: {
+        body: "Baseline before trigger failure",
+        clientMsgId: crypto.randomUUID(),
+        mentions: [member.userId],
+      },
+    });
+    expect(baselineRes.statusCode).toBe(201);
+    const baselineMsgId = (baselineRes.json() as { message: { id: string } }).message.id;
+
+    const failedClientMsgId = crypto.randomUUID();
+    const triggerName = "dc4a_fail_mention_insert_trg";
+    const fnName = "dc4a_fail_mention_insert_fn";
+
+    try {
+      await adminClient.query(`
+        CREATE OR REPLACE FUNCTION ${fnName}() RETURNS trigger AS $$
+        BEGIN
+          RAISE EXCEPTION 'simulated message_mentions insert failure';
+        END;
+        $$ LANGUAGE plpgsql;
+      `);
+      await adminClient.query(`
+        CREATE TRIGGER ${triggerName}
+        BEFORE INSERT ON message_mentions
+        FOR EACH ROW EXECUTE FUNCTION ${fnName}();
+      `);
+
+      const failRes = await app.inject({
+        method: "POST",
+        url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/messages`,
+        headers: authed(owner.token, true),
+        payload: {
+          body: "Should roll back everything",
+          clientMsgId: failedClientMsgId,
+          mentions: [member.userId],
+        },
+      });
+      expect(failRes.statusCode).toBeGreaterThanOrEqual(500);
+      expect(failRes.statusCode).toBeLessThan(600);
+
+      // Zero messages stored for failed clientMsgId
+      const msgCheck = await adminClient.query(`SELECT 1 FROM messages WHERE client_msg_id = $1`, [
+        failedClientMsgId,
+      ]);
+      expect(msgCheck.rows).toHaveLength(0);
+
+      // channels.last_message_id unchanged
+      const chCheck = await adminClient.query<{ last_message_id: string | null }>(
+        `SELECT last_message_id FROM channels WHERE id = $1`,
+        [generalId],
+      );
+      expect(chCheck.rows[0]!.last_message_id).toBe(baselineMsgId);
+
+      // Author last_read_message_id unchanged
+      const ownerMemCheck = await adminClient.query<{ last_read_message_id: string | null }>(
+        `SELECT last_read_message_id FROM channel_members WHERE channel_id = $1 AND user_id = $2`,
+        [generalId, owner.userId],
+      );
+      expect(ownerMemCheck.rows[0]!.last_read_message_id).toBe(baselineMsgId);
+
+      // Mentioned member unread_mention_count unchanged (still 1 from baseline)
+      const memberMemCheck = await adminClient.query<{ unread_mention_count: number }>(
+        `SELECT unread_mention_count FROM channel_members WHERE channel_id = $1 AND user_id = $2`,
+        [generalId, member.userId],
+      );
+      expect(memberMemCheck.rows[0]!.unread_mention_count).toBe(1);
+    } finally {
+      await adminClient.query(`DROP TRIGGER IF EXISTS ${triggerName} ON message_mentions`);
+      await adminClient.query(`DROP FUNCTION IF EXISTS ${fnName}()`);
+
+      const trgCheck = await adminClient.query(`SELECT tgname FROM pg_trigger WHERE tgname = $1`, [
+        triggerName,
+      ]);
+      expect(trgCheck.rows).toHaveLength(0);
     }
   });
 });
