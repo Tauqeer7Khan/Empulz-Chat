@@ -799,6 +799,7 @@ pnpm dev                              # Web + API + Worker
 - ✅ **Planning v3 (27 Nov 2026):** Demo Cut added as first build target; scope moved out of Phases 0–8 into DC-0..DC-7; rules 3 and 12 amended, rule 17 added. Current step: 0.3 (DB foundation done). Next: 0.4 + 0.5.
 - ✅ **API Shell (Step 0.4):** Fastify 5 HTTP shell, health & readiness routes with 2s timeouts, CORS, helmet security headers, state-changing Origin verification, central error handler with unified error shape, request ID propagation, pino log redaction, graceful shutdown (SIGTERM/SIGINT) with 10s force-exit timer. Unit test suite (13 tests) + integration test suite passing. Current step: 0.4 done. Next: 0.5 (Web SPA shell).
 - ✅ **Web SPA Shell (Step 0.5):** React 19 + Vite + TypeScript SPA shell in `apps/web` (`@empulz/web`), Tailwind CSS v4 (`@theme` tokens, WCAG AA compliance, light/dark modes), zero-FOUC external script (`/public/theme-init.js`), Radix/shadcn-style Button with focus rings and motion-reduce support, accessible theme toggle & skip link, static 4-zone layout placeholder, `/status` monitoring view with TanStack Query fetching `/api/health` and `/api/ready`, React error boundary, 404 route, Vite dev proxy for `/api` forwarding to Fastify API (`localhost:4000`). Bundle size: 0.55 kB HTML, 20.36 kB CSS, 427.93 kB JS. All 41 unit tests + 11 integration tests pass. Current step: 0.5 done. Next: DC-1 (Auth Lite).
+- 📘 **Integrations Setup Guide (`docs/INTEGRATIONS_SETUP.md`):** Comprehensive click-by-click developer setup guide for GitHub App (least-privilege read-only permissions, user-to-server tokens, rate limits) and Google Calendar (External Testing mode, 7-day token expiry policy, scope comparison between `calendar.freebusy` vs `calendar.events.readonly`), secrets generation commands (`APP_ENCRYPTION_KEY`, JWT secrets), pre-demo day checklist, and commented placeholder lines in `.env.example`. Open Item 10 updated with recommendations.
 
 ### Open Items (Need Developer Input)
 1. **Ping etiquette hints** — assumed to mean heavy `@channel/@here/@everyone` usage (confirm when Deferred item #5 starts).
@@ -810,7 +811,7 @@ pnpm dev                              # Web + API + Worker
 7. **Google verification** — decide whether Calendar/Drive stays in test-user mode or goes through Google's public-app verification.
 8. **Workspace-level "require 2FA"** — optional P1 candidate; confirm.
 9. **Dev object storage tool** (MinIO no longer pullable). Decide before Phase 6.
-10. **Google Calendar scope choice and test-user list; GitHub App vs OAuth App choice** (decide at DC-5/DC-6 start).
+10. **Google Calendar scope choice and test-user list; GitHub App vs OAuth App choice** (recommended, developer to confirm: GitHub App with read-only Contents/Issues/PRs permissions; Google Calendar narrowest scope `calendar.freebusy` for privacy/least-privilege or `calendar.events.readonly` if event titles are needed; documented in `docs/INTEGRATIONS_SETUP.md`).
 11. **audit_logs.workspace_id is NOT NULL, but DC-1 needs account-level audit events** (login failure happens before any workspace is known). Decide at DC-1 start. Candidate: nullable workspace_id for account-level events with a dedicated RLS policy.
 12. **Dev object storage choice** (already Open Item 9) is required only if the Stretch file upload is picked.
 
