@@ -50,6 +50,13 @@
       "when": 1795777600000,
       "tag": "0006_messages_and_reactions",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795777700000,
+      "tag": "0007_unread_columns",
+      "breakpoints": true
     }
   ]
 }

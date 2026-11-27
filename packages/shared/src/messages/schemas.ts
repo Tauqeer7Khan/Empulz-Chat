@@ -74,6 +74,12 @@ export const editMessageSchema = z
   })
   .strict();
 
+export const markChannelReadSchema = z
+  .object({
+    messageId: z.string().uuid("Invalid messageId"),
+  })
+  .strict();
+
 export const listMessagesQuerySchema = z
   .object({
     before: z.string().uuid("Invalid before cursor").optional(),
@@ -87,4 +93,5 @@ export const listMessagesQuerySchema = z
 
 export type SendMessageInput = z.infer<typeof sendMessageSchema>;
 export type EditMessageInput = z.infer<typeof editMessageSchema>;
+export type MarkChannelReadInput = z.infer<typeof markChannelReadSchema>;
 export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;

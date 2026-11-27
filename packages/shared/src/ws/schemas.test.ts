@@ -20,6 +20,17 @@ describe("WebSocket Protocol Schemas", () => {
       workspaceId: wsId,
     });
     expect(wsClientFrameSchema.parse({ type: "ping" })).toEqual({ type: "ping" });
+    expect(
+      wsClientFrameSchema.parse({
+        type: "typing",
+        workspaceId: wsId,
+        channelId: "01936b8e-7c00-7000-8000-000000000002",
+      }),
+    ).toEqual({
+      type: "typing",
+      workspaceId: wsId,
+      channelId: "01936b8e-7c00-7000-8000-000000000002",
+    });
   });
 
   it("rejects extra fields, unknown types, bad version, empty ticket, and non-UUID workspaceId", () => {
@@ -30,6 +41,21 @@ describe("WebSocket Protocol Schemas", () => {
     expect(wsClientFrameSchema.safeParse({ type: "ping", v: 2 }).success).toBe(false);
     expect(
       wsClientFrameSchema.safeParse({ type: "subscribe", workspaceId: "not-a-uuid" }).success,
+    ).toBe(false);
+    expect(
+      wsClientFrameSchema.safeParse({
+        type: "typing",
+        workspaceId: "01936b8e-7c00-7000-8000-000000000001",
+        channelId: "not-a-uuid",
+      }).success,
+    ).toBe(false);
+    expect(
+      wsClientFrameSchema.safeParse({
+        type: "typing",
+        workspaceId: "01936b8e-7c00-7000-8000-000000000001",
+        channelId: "01936b8e-7c00-7000-8000-000000000002",
+        extra: true,
+      }).success,
     ).toBe(false);
     expect(wsClientFrameSchema.safeParse({ type: "unknown" }).success).toBe(false);
   });

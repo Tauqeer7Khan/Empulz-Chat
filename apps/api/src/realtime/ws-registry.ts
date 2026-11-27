@@ -7,7 +7,7 @@ import {
   type WsEventFrame,
   type WsServerFrame,
 } from "@empulz/shared";
-import type { ControlMembershipEvent, ControlSessionEvent } from "./events.js";
+import type { ControlMembershipEvent, ControlSessionEvent, ControlUserEvent } from "./events.js";
 
 export interface WsLikeSocket {
   readyState: number;
@@ -207,7 +207,39 @@ export class WsRegistry {
   }
 
   /**
-   * Fans out a workspace event to subscribed sockets that are members of `event.channelId`.
+   * Checks the 60s cached positive channel membership for (socket, workspaceId, channelId).
+   * Evicts stale entries if expired.
+   */
+  hasFreshChannelAccess(entry: RegisteredSocket, workspaceId: string, channelId: string): boolean {
+    const channelMap = entry.channelsByWorkspace.get(workspaceId);
+    if (!channelMap) {
+      return false;
+    }
+    const cachedExpiresAt = channelMap.get(channelId);
+    if (cachedExpiresAt === undefined) {
+      return false;
+    }
+    if (cachedExpiresAt > this.now()) {
+      return true;
+    }
+    channelMap.delete(channelId);
+    return false;
+  }
+
+  /**
+   * Caches positive channel membership across all subscribed sockets of `userId` for 60s.
+   */
+  markChannelAccess(workspaceId: string, userId: string, channelId: string): void {
+    const expiresAt = this.now() + this.channelMembershipTtlMs;
+    for (const sibling of this.userSockets.get(userId) ?? []) {
+      sibling.channelsByWorkspace.get(workspaceId)?.set(channelId, expiresAt);
+    }
+  }
+
+  /**
+   * Fans out a workspace event to subscribed sockets.
+   * Channel-less events are delivered ONLY for `presence.changed` (to all workspace subscribers).
+   * `typing.started` is never echoed back to the sender's own `userId`.
    * Performs at most one DB check per un-cached (userId, channelId) pair and caches positives only.
    */
   async dispatchWorkspaceEvent(
@@ -220,26 +252,48 @@ export class WsRegistry {
     }
 
     const snapshot = Array.from(subscribers);
+
+    if (!event.channelId) {
+      if (event.type !== "presence.changed") {
+        return;
+      }
+      for (const entry of snapshot) {
+        if (entry.channelsByWorkspace.has(event.workspaceId)) {
+          this.sendFrame(entry, event);
+        }
+      }
+      return;
+    }
+
+    const channelId = event.channelId;
+    const senderUserId =
+      event.type === "typing.started"
+        ? (event.data as { userId?: string } | undefined)?.userId
+        : undefined;
     const perUserLookup = new Map<string, boolean>();
     const currentNow = this.now();
 
     for (const entry of snapshot) {
+      if (senderUserId && entry.userId === senderUserId) {
+        continue;
+      }
+
       const channelMap = entry.channelsByWorkspace.get(event.workspaceId);
       if (!channelMap) {
         continue;
       }
 
-      const cachedExpiresAt = channelMap.get(event.channelId);
+      const cachedExpiresAt = channelMap.get(channelId);
       const isFreshPositive = cachedExpiresAt !== undefined && cachedExpiresAt > currentNow;
 
       if (!isFreshPositive) {
         if (cachedExpiresAt !== undefined) {
-          channelMap.delete(event.channelId);
+          channelMap.delete(channelId);
         }
 
         let allowed = perUserLookup.get(entry.userId);
         if (allowed === undefined) {
-          allowed = await lookupChannelMembership(event.workspaceId, entry.userId, event.channelId);
+          allowed = await lookupChannelMembership(event.workspaceId, entry.userId, channelId);
           perUserLookup.set(entry.userId, allowed);
         }
 
@@ -248,18 +302,34 @@ export class WsRegistry {
         }
 
         // Cache positive membership across all sockets of this user subscribed to this workspace
-        const expiresAt = this.now() + this.channelMembershipTtlMs;
-        for (const sibling of this.userSockets.get(entry.userId) ?? []) {
-          sibling.channelsByWorkspace.get(event.workspaceId)?.set(event.channelId, expiresAt);
-        }
+        this.markChannelAccess(event.workspaceId, entry.userId, channelId);
       }
 
-      const currentExpiresAt = entry.channelsByWorkspace
-        .get(event.workspaceId)
-        ?.get(event.channelId);
+      const currentExpiresAt = entry.channelsByWorkspace.get(event.workspaceId)?.get(channelId);
       if (currentExpiresAt !== undefined && currentExpiresAt > this.now()) {
         this.sendFrame(entry, event);
       }
+    }
+  }
+
+  handleControlUser(event: ControlUserEvent): void {
+    const sockets = [...(this.userSockets.get(event.userId) ?? [])];
+    if (sockets.length === 0) {
+      return;
+    }
+
+    const frame: WsServerFrame = {
+      v: WS_PROTOCOL_VERSION,
+      type: "read.updated",
+      userId: event.userId,
+      workspaceId: event.workspaceId,
+      channelId: event.channelId,
+      lastReadMessageId: event.lastReadMessageId,
+      mentionCount: event.mentionCount,
+    };
+
+    for (const entry of sockets) {
+      this.sendFrame(entry, frame);
     }
   }
 

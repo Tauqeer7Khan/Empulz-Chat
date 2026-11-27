@@ -11,6 +11,7 @@ import {
   WS_PROTOCOL_VERSION,
   WS_RATE_LIMIT_FRAMES,
   WS_RATE_LIMIT_WINDOW_MS,
+  WS_TYPING_THROTTLE_MS,
   wsClientFrameSchema,
   type WsEventFrame,
 } from "@empulz/shared";
@@ -20,13 +21,25 @@ import { withTenantContext } from "../security/rls-context.js";
 import {
   CTRL_MEMBERSHIP_CHANNEL,
   CTRL_SESSION_CHANNEL,
+  CTRL_USER_CHANNEL,
+  publishWorkspaceEvent,
   type ControlMembershipEvent,
   type ControlSessionEvent,
+  type ControlUserEvent,
 } from "./events.js";
+import { PresenceTracker, type ClearTimerFn, type SetTimerFn } from "./presence.js";
 import { WsRegistry, type RegisteredSocket } from "./ws-registry.js";
+
+export interface WsGatewayOptions {
+  now?: () => number;
+  setTimer?: SetTimerFn;
+  clearTimer?: ClearTimerFn;
+  presenceGraceMs?: number;
+}
 
 export interface WsGatewayController {
   registry: WsRegistry;
+  presence: PresenceTracker;
   closeAllForShutdown: () => void;
   closeSubscriber: () => Promise<void>;
 }
@@ -46,10 +59,18 @@ function parseRawFrame(data: unknown): string {
 export function createWsGatewayController(
   app: FastifyInstance,
   deps: AppDependencies,
+  wsOptions?: WsGatewayOptions,
 ): WsGatewayController {
   const { db, valkey } = deps;
   const pool = db as unknown as Pool;
-  const registry = new WsRegistry(app.log);
+  const registry = new WsRegistry(app.log, { now: wsOptions?.now });
+  const presence = new PresenceTracker(valkey as unknown as Redis, pool, {
+    now: wsOptions?.now,
+    setTimer: wsOptions?.setTimer,
+    clearTimer: wsOptions?.clearTimer,
+    graceMs: wsOptions?.presenceGraceMs,
+    logger: app.log,
+  });
 
   let subscriber: Redis | null = null;
   let subscriberStarted = false;
@@ -71,7 +92,7 @@ export function createWsGatewayController(
   const subscribeAll = async () => {
     if (!subscriber || !subscriberStarted) return;
     await subscriber.psubscribe("evt:workspace:*");
-    await subscriber.subscribe(CTRL_MEMBERSHIP_CHANNEL, CTRL_SESSION_CHANNEL);
+    await subscriber.subscribe(CTRL_MEMBERSHIP_CHANNEL, CTRL_SESSION_CHANNEL, CTRL_USER_CHANNEL);
   };
 
   // Start ONE dedicated Valkey subscriber per process if Redis duplicate() is available
@@ -88,7 +109,12 @@ export function createWsGatewayController(
     subscriber.on("pmessage", (_pattern, _channel, rawMessage) => {
       try {
         const parsed = JSON.parse(rawMessage) as WsEventFrame;
-        if (parsed && parsed.v === 1 && parsed.workspaceId && parsed.channelId) {
+        if (
+          parsed &&
+          parsed.v === 1 &&
+          parsed.workspaceId &&
+          (parsed.channelId || parsed.type === "presence.changed")
+        ) {
           void registry.dispatchWorkspaceEvent(parsed, lookupChannelMembership).catch((err) => {
             app.log.error({ err }, "Failed dispatching workspace WS event");
           });
@@ -102,10 +128,16 @@ export function createWsGatewayController(
       try {
         if (channel === CTRL_MEMBERSHIP_CHANNEL) {
           const parsed = JSON.parse(rawMessage) as ControlMembershipEvent;
+          if (parsed.type === "member.removed") {
+            presence.invalidateUserWorkspaces(parsed.userId);
+          }
           registry.handleControlMembership(parsed);
         } else if (channel === CTRL_SESSION_CHANNEL) {
           const parsed = JSON.parse(rawMessage) as ControlSessionEvent;
           registry.handleControlSession(parsed);
+        } else if (channel === CTRL_USER_CHANNEL) {
+          const parsed = JSON.parse(rawMessage) as ControlUserEvent;
+          registry.handleControlUser(parsed);
         }
       } catch (err) {
         app.log.error({ err, channel }, "Invalid JSON on control Pub/Sub channel");
@@ -126,18 +158,25 @@ export function createWsGatewayController(
 
   return {
     registry,
+    presence,
     closeAllForShutdown: () => {
+      presence.shutdown();
       clearInterval(heartbeatTimer);
       registry.closeAll(WS_CLOSE_CODES.GOING_AWAY, "Server shutting down");
     },
     closeSubscriber: async () => {
+      presence.shutdown();
       clearInterval(heartbeatTimer);
       subscriberStarted = false;
       if (subscriber) {
         try {
           if (subscriber.status === "ready") {
             await subscriber.punsubscribe("evt:workspace:*");
-            await subscriber.unsubscribe(CTRL_MEMBERSHIP_CHANNEL, CTRL_SESSION_CHANNEL);
+            await subscriber.unsubscribe(
+              CTRL_MEMBERSHIP_CHANNEL,
+              CTRL_SESSION_CHANNEL,
+              CTRL_USER_CHANNEL,
+            );
           }
         } catch {
           // Ignore unsubscribe errors during shutdown
@@ -176,10 +215,13 @@ export function createWsGatewayController(
 export const wsRoutes: FastifyPluginAsync<{
   deps: AppDependencies;
   registry: WsRegistry;
+  presence: PresenceTracker;
+  now?: () => number;
 }> = async (fastify, opts) => {
-  const { deps, registry } = opts;
+  const { deps, registry, presence, now: injectedNow } = opts;
   const { db, valkey, config } = deps;
   const pool = db as unknown as Pool;
+  const getNow = injectedNow ?? (() => Date.now());
 
   fastify.get(
     "/ws",
@@ -204,6 +246,7 @@ export const wsRoutes: FastifyPluginAsync<{
       let invalidFrameCount = 0;
       let authCompleted = false;
       const frameTimestamps: number[] = [];
+      const typingLastSentAt = new Map<string, number>();
       let processingChain = Promise.resolve();
 
       const authTimer = setTimeout(() => {
@@ -250,18 +293,32 @@ export const wsRoutes: FastifyPluginAsync<{
         isAlive = true;
         if (authedEntry) {
           authedEntry.isAlive = true;
+          void presence.refreshSocket(authedEntry.userId, authedEntry.id).catch((err) => {
+            fastify.log.error(
+              { err, socketId: authedEntry?.id, userId: authedEntry?.userId },
+              "Failed refreshing presence on pong",
+            );
+          });
         }
       });
 
       socket.on("close", (code) => {
         clearTimeout(authTimer);
         if (authedEntry) {
+          const closedUserId = authedEntry.userId;
+          const closedSocketId = authedEntry.id;
           fastify.log.info(
-            { socketId, userId: authedEntry.userId, code },
+            { socketId, userId: closedUserId, code },
             "WebSocket client disconnected",
           );
           registry.removeSocket(authedEntry);
           authedEntry = null;
+          void presence.onSocketClosed(closedUserId, closedSocketId).catch((err) => {
+            fastify.log.error(
+              { err, socketId: closedSocketId, userId: closedUserId },
+              "Failed presence disconnect handling",
+            );
+          });
         } else {
           fastify.log.info({ socketId, code }, "Unauthenticated WebSocket disconnected");
         }
@@ -269,7 +326,7 @@ export const wsRoutes: FastifyPluginAsync<{
 
       socket.on("message", (raw) => {
         // 1. Per-socket sliding window rate limit (30 frames / 10s)
-        const now = Date.now();
+        const now = getNow();
         while (frameTimestamps.length > 0 && frameTimestamps[0]! <= now - WS_RATE_LIMIT_WINDOW_MS) {
           frameTimestamps.shift();
         }
@@ -358,6 +415,7 @@ export const wsRoutes: FastifyPluginAsync<{
               };
 
               registry.registerAuthenticated(authedEntry);
+              await presence.onSocketAuthed(authedEntry.userId, authedEntry.id);
               fastify.log.info(
                 { socketId, userId: authedEntry.userId, sessionId: authedEntry.sessionId },
                 "WebSocket client authenticated",
@@ -380,6 +438,7 @@ export const wsRoutes: FastifyPluginAsync<{
 
             if (frame.type === "ping") {
               authedEntry.isAlive = true;
+              await presence.refreshSocket(authedEntry.userId, authedEntry.id);
               registry.sendFrame(authedEntry, { v: WS_PROTOCOL_VERSION, type: "pong" });
               return;
             }
@@ -394,9 +453,71 @@ export const wsRoutes: FastifyPluginAsync<{
               return;
             }
 
+            if (frame.type === "typing") {
+              const { workspaceId, channelId } = frame;
+              const userId = authedEntry.userId;
+
+              if (!authedEntry.channelsByWorkspace.has(workspaceId)) {
+                registry.sendFrame(authedEntry, {
+                  v: WS_PROTOCOL_VERSION,
+                  type: "error",
+                  code: "NOT_SUBSCRIBED",
+                  message: "Not subscribed to this workspace",
+                });
+                return;
+              }
+
+              if (!registry.hasFreshChannelAccess(authedEntry, workspaceId, channelId)) {
+                const isChannelMember = await withTenantContext(
+                  pool,
+                  { workspaceId, userId },
+                  async (_tx, client) => {
+                    const chRes = await client.query(
+                      `SELECT 1 FROM channel_members WHERE workspace_id = $1 AND channel_id = $2 AND user_id = $3`,
+                      [workspaceId, channelId, userId],
+                    );
+                    return chRes.rows.length > 0;
+                  },
+                );
+
+                if (!isChannelMember) {
+                  registry.sendFrame(authedEntry, {
+                    v: WS_PROTOCOL_VERSION,
+                    type: "error",
+                    code: "FORBIDDEN",
+                    message: "Not a member of this channel",
+                  });
+                  return;
+                }
+
+                registry.markChannelAccess(workspaceId, userId, channelId);
+              }
+
+              const throttleKey = `${workspaceId}:${channelId}`;
+              const currentNow = getNow();
+              const lastSent = typingLastSentAt.get(throttleKey);
+              if (lastSent !== undefined && currentNow - lastSent < WS_TYPING_THROTTLE_MS) {
+                return;
+              }
+              typingLastSentAt.set(throttleKey, currentNow);
+
+              await publishWorkspaceEvent(
+                valkey as unknown as Redis,
+                {
+                  type: "typing.started",
+                  workspaceId,
+                  channelId,
+                  data: { userId },
+                },
+                fastify.log,
+              );
+              return;
+            }
+
             if (frame.type === "subscribe") {
               const userId = authedEntry.userId;
               const workspaceId = frame.workspaceId;
+              presence.invalidateUserWorkspaces(userId);
 
               if (
                 !authedEntry.channelsByWorkspace.has(workspaceId) &&

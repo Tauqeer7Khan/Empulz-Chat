@@ -3,9 +3,11 @@ import type { Pool, PoolClient } from "pg";
 import {
   sendMessageSchema,
   editMessageSchema,
+  markChannelReadSchema,
   listMessagesQuerySchema,
   reactionEmojiSchema,
   MAX_DISTINCT_REACTIONS_PER_MESSAGE,
+  WS_PROTOCOL_VERSION,
   z,
 } from "@empulz/shared";
 import type { AppDependencies } from "../app.js";
@@ -19,7 +21,11 @@ import {
 } from "../authz/index.js";
 import { withTenantContext } from "../security/rls-context.js";
 import { recordTenantAuditLog } from "../workspaces/audit.js";
-import { publishWorkspaceEvent } from "../realtime/events.js";
+import {
+  CTRL_USER_CHANNEL,
+  publishControlEvent,
+  publishWorkspaceEvent,
+} from "../realtime/events.js";
 import type { MessageDto, PublicMessageDto } from "../realtime/channel-events.js";
 
 interface HydratedMessageRow {
@@ -214,11 +220,11 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           }
 
           // Persist-first with idempotency key (channel_id, author_id, client_msg_id)
-          const insertRes = await client.query<{ id: string }>(
+          const insertRes = await client.query<{ id: string; created_at: Date }>(
             `INSERT INTO messages (workspace_id, channel_id, author_id, client_msg_id, kind, body)
              VALUES ($1, $2, $3, $4, 'user', $5)
              ON CONFLICT (channel_id, author_id, client_msg_id) DO NOTHING
-             RETURNING id`,
+             RETURNING id, created_at`,
             [workspaceId, channelId, principal.userId, body.clientMsgId, body.body],
           );
 
@@ -227,6 +233,26 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
 
           if (isNew) {
             messageId = insertRes.rows[0]!.id;
+            const createdAt = insertRes.rows[0]!.created_at;
+
+            // Update channel latest user message pointer forward-only
+            await client.query(
+              `UPDATE channels
+               SET last_message_id = $1, last_message_at = $2
+               WHERE id = $3
+                 AND (last_message_id IS NULL OR last_message_id < $1)`,
+              [messageId, createdAt, channelId],
+            );
+
+            // Author has immediately read their own newly sent message
+            await client.query(
+              `UPDATE channel_members
+               SET last_read_message_id = $1
+               WHERE channel_id = $2
+                 AND user_id = $3
+                 AND (last_read_message_id IS NULL OR last_read_message_id < $1)`,
+              [messageId, channelId, principal.userId],
+            );
 
             // Resolve mentions if provided (silently drop invalid/ineligible users)
             if (uniqueMentions.length > 0) {
@@ -236,18 +262,21 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               );
               const chType = chRes.rows[0]?.type;
 
+              let insertedMentions: Array<{ user_id: string }>;
               if (chType === "public") {
-                await client.query(
+                const mnRes = await client.query<{ user_id: string }>(
                   `INSERT INTO message_mentions (message_id, workspace_id, channel_id, user_id)
                    SELECT $1, $2, $3, wm.user_id
                    FROM workspace_members wm
                    WHERE wm.workspace_id = $2
                      AND wm.user_id = ANY($4::uuid[])
-                   ON CONFLICT (message_id, user_id) DO NOTHING`,
+                   ON CONFLICT (message_id, user_id) DO NOTHING
+                   RETURNING user_id`,
                   [messageId, workspaceId, channelId, uniqueMentions],
                 );
+                insertedMentions = mnRes.rows;
               } else {
-                await client.query(
+                const mnRes = await client.query<{ user_id: string }>(
                   `INSERT INTO message_mentions (message_id, workspace_id, channel_id, user_id)
                    SELECT $1, $2, $3, cm.user_id
                    FROM channel_members cm
@@ -256,8 +285,23 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                    WHERE cm.workspace_id = $2
                      AND cm.channel_id = $3
                      AND cm.user_id = ANY($4::uuid[])
-                   ON CONFLICT (message_id, user_id) DO NOTHING`,
+                   ON CONFLICT (message_id, user_id) DO NOTHING
+                   RETURNING user_id`,
                   [messageId, workspaceId, channelId, uniqueMentions],
+                );
+                insertedMentions = mnRes.rows;
+              }
+
+              const targetMentionUserIds = insertedMentions
+                .map((r) => r.user_id)
+                .filter((uid) => uid !== principal.userId);
+              if (targetMentionUserIds.length > 0) {
+                await client.query(
+                  `UPDATE channel_members
+                   SET unread_mention_count = unread_mention_count + 1
+                   WHERE channel_id = $1
+                     AND user_id = ANY($2::uuid[])`,
+                  [channelId, targetMentionUserIds],
                 );
               }
             }
@@ -863,6 +907,126 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       }
 
       return reply.status(200).send({ status: "ok" });
+    },
+  );
+
+  // POST /workspaces/:workspaceId/channels/:channelId/read { messageId }
+  // Requires channel membership (archived allowed), moves last_read_message_id forward only,
+  // recomputes unread_mention_count with bounded count (LIMIT 100), publishes read.updated to ctrl:user
+  fastify.post(
+    "/workspaces/:workspaceId/channels/:channelId/read",
+    { preHandler: [requireAuth, requireWorkspaceMember] },
+    async (request, reply) => {
+      const { workspaceId, role: workspaceRole } = request.membership!;
+      const principal = request.principal!;
+      const channelId = parseUuidParam((request.params as { channelId?: string }).channelId);
+      if (!channelId) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Channel not found", requestId: request.id },
+        });
+      }
+
+      const body = markChannelReadSchema.parse(request.body);
+
+      const result = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const access = await canAccessChannel(
+            client,
+            { userId: principal.userId, workspaceRole },
+            channelId,
+            "read",
+          );
+          if (!access.allowed) {
+            return { denial: access.reason ?? "NOT_FOUND" };
+          }
+
+          const memRes = await client.query<{
+            last_read_message_id: string | null;
+          }>(
+            `SELECT last_read_message_id
+             FROM channel_members
+             WHERE channel_id = $1 AND user_id = $2
+             FOR UPDATE`,
+            [channelId, principal.userId],
+          );
+          if (memRes.rows.length === 0) {
+            return { denial: "NOT_CHANNEL_MEMBER" as const };
+          }
+
+          // Message must belong to this channel
+          const msgRes = await client.query<{ id: string }>(
+            `SELECT id FROM messages WHERE id = $1 AND channel_id = $2`,
+            [body.messageId, channelId],
+          );
+          if (msgRes.rows.length === 0) {
+            return { error: "MESSAGE_NOT_FOUND" as const };
+          }
+
+          const existingLastRead = memRes.rows[0]!.last_read_message_id;
+          const nextLastReadId =
+            !existingLastRead || existingLastRead < body.messageId
+              ? body.messageId
+              : existingLastRead;
+
+          // Bounded mention count over (channel_id, user_id, message_id) index
+          const mentionRes = await client.query<{ cnt: number }>(
+            `SELECT COUNT(*)::int AS cnt
+             FROM (
+               SELECT message_id
+               FROM message_mentions
+               WHERE channel_id = $1
+                 AND user_id = $2
+                 AND message_id > $3::uuid
+               ORDER BY message_id ASC
+               LIMIT 100
+             ) sub`,
+            [channelId, principal.userId, nextLastReadId],
+          );
+          const mentionCount = mentionRes.rows[0]?.cnt ?? 0;
+
+          await client.query(
+            `UPDATE channel_members
+             SET last_read_message_id = $1,
+                 unread_mention_count = $2
+             WHERE channel_id = $3 AND user_id = $4`,
+            [nextLastReadId, mentionCount, channelId, principal.userId],
+          );
+
+          return { lastReadMessageId: nextLastReadId, mentionCount };
+        },
+      );
+
+      if ("denial" in result) {
+        const mapped = mapChannelAccessDenial(result.denial);
+        return reply.status(mapped.status).send({
+          error: { code: mapped.code, message: mapped.message, requestId: request.id },
+        });
+      }
+
+      if ("error" in result) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Message not found", requestId: request.id },
+        });
+      }
+
+      await publishControlEvent(
+        valkey,
+        CTRL_USER_CHANNEL,
+        {
+          v: WS_PROTOCOL_VERSION,
+          type: "read.updated",
+          userId: principal.userId,
+          workspaceId,
+          channelId,
+          lastReadMessageId: result.lastReadMessageId,
+          mentionCount: result.mentionCount,
+        },
+        request.log,
+      );
+
+      return reply.status(200).send(result);
     },
   );
 };

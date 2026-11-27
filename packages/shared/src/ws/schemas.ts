@@ -10,6 +10,11 @@ export const WS_RATE_LIMIT_WINDOW_MS = 10_000;
 export const WS_AUTH_TIMEOUT_MS = 5_000;
 export const WS_HEARTBEAT_INTERVAL_MS = 15_000;
 export const WS_MAX_BUFFERED_BYTES = 1024 * 1024; // 1 MB
+export const WS_TYPING_THROTTLE_MS = 3_000;
+export const WS_PRESENCE_TTL_MS = 45_000;
+export const WS_PRESENCE_KEY_EXPIRE_SECONDS = 120;
+export const WS_PRESENCE_GRACE_MS = 5_000;
+export const WS_PRESENCE_SNAPSHOT_LIMIT = 500;
 
 export const WS_CLOSE_CODES = {
   GOING_AWAY: 1001,
@@ -53,11 +58,21 @@ export const wsClientPingFrameSchema = z
   })
   .strict();
 
+export const wsClientTypingFrameSchema = z
+  .object({
+    v: z.literal(WS_PROTOCOL_VERSION).optional(),
+    type: z.literal("typing"),
+    workspaceId: z.string().uuid("Invalid workspaceId"),
+    channelId: z.string().uuid("Invalid channelId"),
+  })
+  .strict();
+
 export const wsClientFrameSchema = z.discriminatedUnion("type", [
   wsClientAuthFrameSchema,
   wsClientSubscribeFrameSchema,
   wsClientUnsubscribeFrameSchema,
   wsClientPingFrameSchema,
+  wsClientTypingFrameSchema,
 ]);
 
 export type WsClientFrame = z.infer<typeof wsClientFrameSchema>;
@@ -93,6 +108,33 @@ export interface WsPongFrame {
   type: "pong";
 }
 
+export interface WsReadUpdatedFrame {
+  v: typeof WS_PROTOCOL_VERSION;
+  type: "read.updated";
+  userId: string;
+  workspaceId: string;
+  channelId: string;
+  lastReadMessageId: string;
+  mentionCount: number;
+}
+
+export interface WsTypingStartedFrame {
+  v: typeof WS_PROTOCOL_VERSION;
+  type: "typing.started";
+  workspaceId: string;
+  channelId: string;
+  ts: string;
+  data: { userId: string };
+}
+
+export interface WsPresenceChangedFrame {
+  v: typeof WS_PROTOCOL_VERSION;
+  type: "presence.changed";
+  workspaceId: string;
+  ts: string;
+  data: { userId: string; online: boolean };
+}
+
 export interface WsEventFrame<T = unknown> {
   v: typeof WS_PROTOCOL_VERSION;
   type:
@@ -100,9 +142,11 @@ export interface WsEventFrame<T = unknown> {
     | "message.updated"
     | "message.deleted"
     | "reaction.added"
-    | "reaction.removed";
+    | "reaction.removed"
+    | "typing.started"
+    | "presence.changed";
   workspaceId: string;
-  channelId: string;
+  channelId?: string;
   ts: string;
   data: T;
 }
@@ -113,4 +157,7 @@ export type WsServerFrame =
   | WsUnsubscribedFrame
   | WsErrorFrame
   | WsPongFrame
+  | WsReadUpdatedFrame
+  | WsTypingStartedFrame
+  | WsPresenceChangedFrame
   | WsEventFrame;

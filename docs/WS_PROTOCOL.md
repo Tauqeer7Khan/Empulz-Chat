@@ -11,23 +11,27 @@
 
 ## Client Frames (`v: 1` strict discriminated union)
 
-| Frame `type`  | Fields                       | Description                                                                                  |
-| ------------- | ---------------------------- | -------------------------------------------------------------------------------------------- |
-| `auth`        | `v?: 1`, `ticket: string`    | Must be the first frame after connect within 5s                                              |
-| `subscribe`   | `v?: 1`, `workspaceId: uuid` | Verifies active DB workspace membership & loads joined channel IDs (max 5 workspaces/socket) |
-| `unsubscribe` | `v?: 1`, `workspaceId: uuid` | Stops workspace event delivery on this socket                                                |
-| `ping`        | `v?: 1`                      | Application-level keepalive (responds with `{ v: 1, type: "pong" }`)                         |
+| Frame `type`  | Fields                                          | Description                                                                                  |
+| ------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `auth`        | `v?: 1`, `ticket: string`                       | Must be the first frame after connect within 5s                                              |
+| `subscribe`   | `v?: 1`, `workspaceId: uuid`                    | Verifies active DB workspace membership & loads joined channel IDs (max 5 workspaces/socket) |
+| `unsubscribe` | `v?: 1`, `workspaceId: uuid`                    | Stops workspace event delivery on this socket                                                |
+| `ping`        | `v?: 1`                                         | Application-level keepalive (responds with `{ v: 1, type: "pong" }` & refreshes presence)    |
+| `typing`      | `v?: 1`, `workspaceId: uuid`, `channelId: uuid` | Ephemeral typing indicator; requires subscribed workspace + channel membership (3s throttle) |
 
 ## Server Frames
 
-| Frame `type`                                                                                          | Fields                                                   | Description                                                                          |
-| ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `authed`                                                                                              | `v: 1`, `userId`, `sessionId`                            | Sent after successful ticket & active session verification                           |
-| `subscribed`                                                                                          | `v: 1`, `workspaceId`                                    | Workspace subscription confirmed                                                     |
-| `unsubscribed`                                                                                        | `v: 1`, `workspaceId`                                    | Workspace unsubscribed                                                               |
-| `pong`                                                                                                | `v: 1`                                                   | Response to client `ping` frame                                                      |
-| `error`                                                                                               | `v: 1`, `code`, `message`                                | Non-fatal error (invalid frame, non-member subscribe, workspace removal `"removed"`) |
-| `message.created` \| `message.updated` \| `message.deleted` \| `reaction.added` \| `reaction.removed` | `v: 1`, `type`, `workspaceId`, `channelId`, `ts`, `data` | Live channel event fanned out to joined channel members                              |
+| Frame `type`                                                                                          | Fields                                                                  | Description                                                                                 |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `authed`                                                                                              | `v: 1`, `userId`, `sessionId`                                           | Sent after successful ticket & active session verification                                  |
+| `subscribed`                                                                                          | `v: 1`, `workspaceId`                                                   | Workspace subscription confirmed                                                            |
+| `unsubscribed`                                                                                        | `v: 1`, `workspaceId`                                                   | Workspace unsubscribed                                                                      |
+| `pong`                                                                                                | `v: 1`                                                                  | Response to client `ping` frame                                                             |
+| `error`                                                                                               | `v: 1`, `code`, `message`                                               | Non-fatal error (invalid frame, non-member subscribe/typing, workspace removal `"removed"`) |
+| `read.updated`                                                                                        | `v: 1`, `workspaceId`, `channelId`, `lastReadMessageId`, `mentionCount` | Private user control event (`ctrl:user`) pushed only to the reading user's sockets          |
+| `message.created` \| `message.updated` \| `message.deleted` \| `reaction.added` \| `reaction.removed` | `v: 1`, `type`, `workspaceId`, `channelId`, `ts`, `data`                | Live channel event fanned out to joined channel members                                     |
+| `typing.started`                                                                                      | `v: 1`, `type`, `workspaceId`, `channelId`, `ts`, `data: { userId }`    | Ephemeral typing broadcast to other channel members (never echoed to sender)                |
+| `presence.changed`                                                                                    | `v: 1`, `type`, `workspaceId`, `ts`, `data: { userId, online }`         | Workspace-wide user online/offline broadcast (channel-less)                                 |
 
 ## Close Codes
 
@@ -50,3 +54,5 @@
 - **Max Subscriptions:** `5` workspaces per socket
 - **Send Backpressure Cap:** `1 MB` outbound buffer per socket
 - **Heartbeat:** Protocol-level WS `ping` every `15 s` (terminates sockets unresponsive by next cycle), plus app-level `ping`/`pong`.
+- **Typing Throttle:** Server drops duplicate `typing` frames faster than once every `3 s` per `(socket, channel)`. Every `typing` frame counts toward the `30` frames / `10 s` socket limit.
+- **Presence ZSET (`presence:u:<userId>`):** Each authenticated socket is scored at `now + 45 s` (refreshed on WS `pong` & app `ping`), `EXPIRE 120 s` on writes, stale entries pruned with `ZREMRANGEBYSCORE`, and `ZREM` on close. Disconnects start a `5 s` grace timer before publishing `presence.changed { online: false }` (preventing reload flapping); `GET /api/v1/workspaces/:workspaceId/presence` snapshots up to `500` members via pipelined `ZCOUNT`.

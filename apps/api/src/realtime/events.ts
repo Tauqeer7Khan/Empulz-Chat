@@ -1,13 +1,20 @@
+import type { WsReadUpdatedFrame } from "@empulz/shared";
 import type { ValkeyDependency } from "../app.js";
 
 export type WorkspaceEventType =
-  "message.created" | "message.updated" | "message.deleted" | "reaction.added" | "reaction.removed";
+  | "message.created"
+  | "message.updated"
+  | "message.deleted"
+  | "reaction.added"
+  | "reaction.removed"
+  | "typing.started"
+  | "presence.changed";
 
 export interface WorkspaceEvent<T = unknown> {
   v: 1;
   type: WorkspaceEventType;
   workspaceId: string;
-  channelId: string;
+  channelId?: string;
   ts: string;
   data: T;
 }
@@ -22,6 +29,7 @@ export function workspaceEventChannel(workspaceId: string): string {
 
 export const CTRL_MEMBERSHIP_CHANNEL = "ctrl:membership";
 export const CTRL_SESSION_CHANNEL = "ctrl:session";
+export const CTRL_USER_CHANNEL = "ctrl:user";
 
 export type ControlMembershipEvent =
   | { type: "channel.member_added"; workspaceId: string; channelId: string; userId: string }
@@ -34,10 +42,12 @@ export interface ControlSessionEvent {
   userId: string;
 }
 
+export type ControlUserEvent = WsReadUpdatedFrame;
+
 export async function publishControlEvent(
   valkey: Pick<ValkeyDependency, "publish">,
-  channel: typeof CTRL_MEMBERSHIP_CHANNEL | typeof CTRL_SESSION_CHANNEL,
-  payload: ControlMembershipEvent | ControlSessionEvent,
+  channel: typeof CTRL_MEMBERSHIP_CHANNEL | typeof CTRL_SESSION_CHANNEL | typeof CTRL_USER_CHANNEL,
+  payload: ControlMembershipEvent | ControlSessionEvent | ControlUserEvent,
   logger?: EventLogger,
 ): Promise<boolean> {
   try {
@@ -64,7 +74,7 @@ export async function publishWorkspaceEvent<T = unknown>(
     v: 1,
     type: event.type,
     workspaceId: event.workspaceId,
-    channelId: event.channelId,
+    ...(event.channelId !== undefined ? { channelId: event.channelId } : {}),
     ts: event.ts ?? new Date().toISOString(),
     data: event.data,
   };

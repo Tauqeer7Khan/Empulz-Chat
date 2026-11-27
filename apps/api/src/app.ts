@@ -9,7 +9,11 @@ import { authRoutes } from "./auth/routes.js";
 import { workspaceRoutes } from "./workspaces/routes.js";
 import { channelRoutes } from "./channels/routes.js";
 import { messageRoutes } from "./messages/routes.js";
-import { createWsGatewayController, wsRoutes } from "./realtime/ws-gateway.js";
+import {
+  createWsGatewayController,
+  wsRoutes,
+  type WsGatewayOptions,
+} from "./realtime/ws-gateway.js";
 
 export interface DatabaseDependency {
   query(
@@ -32,6 +36,7 @@ export interface AppDependencies {
 
 export interface BuildAppOptions {
   logger?: FastifyServerOptions["logger"];
+  wsOptions?: WsGatewayOptions;
 }
 
 interface CustomAppError extends Error {
@@ -251,12 +256,16 @@ export async function buildApp(
 
   // Auth, Workspace, Channel & Message routes mounted under /api/v1
   await app.register(authRoutes, { prefix: "/api/v1", deps });
-  await app.register(workspaceRoutes, { prefix: "/api/v1", deps });
+  await app.register(workspaceRoutes, {
+    prefix: "/api/v1",
+    deps,
+    now: options?.wsOptions?.now,
+  });
   await app.register(channelRoutes, { prefix: "/api/v1", deps });
   await app.register(messageRoutes, { prefix: "/api/v1", deps });
 
   // WebSocket gateway + dedicated per-process Valkey subscriber
-  const wsController = createWsGatewayController(app, deps) as ReturnType<
+  const wsController = createWsGatewayController(app, deps, options?.wsOptions) as ReturnType<
     typeof createWsGatewayController
   > & { startSubscriber?: () => Promise<void> };
 
@@ -268,7 +277,12 @@ export async function buildApp(
     },
   });
 
-  await app.register(wsRoutes, { deps, registry: wsController.registry });
+  await app.register(wsRoutes, {
+    deps,
+    registry: wsController.registry,
+    presence: wsController.presence,
+    now: options?.wsOptions?.now,
+  });
   await wsController.startSubscriber?.();
 
   app.addHook("onClose", async () => {

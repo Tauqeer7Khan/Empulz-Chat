@@ -190,6 +190,10 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                c.dm_hash,
                c.archived_at,
                c.created_at,
+               c.last_message_id,
+               c.last_message_at,
+               my_m.last_read_message_id,
+               my_m.unread_mention_count,
                (my_m.user_id IS NOT NULL) AS is_member,
                dm_other.other_user_id,
                dm_other.other_user_display_name
@@ -243,12 +247,23 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             dm_hash: string | null;
             archived_at: Date | null;
             created_at: Date;
+            last_message_id: string | null;
+            last_message_at: Date | null;
+            last_read_message_id: string | null;
+            unread_mention_count: number | null;
             is_member: boolean;
             other_user_id: string | null;
             other_user_display_name: string | null;
           }
 
           return (res.rows as ChannelListRow[]).map((row) => {
+            const isMember = Boolean(row.is_member);
+            const hasUnread =
+              isMember &&
+              row.last_message_id !== null &&
+              (row.last_read_message_id === null || row.last_message_id > row.last_read_message_id);
+            const mentionCount = isMember ? Number(row.unread_mention_count ?? 0) : 0;
+
             if (row.type === "dm") {
               return {
                 id: row.id,
@@ -256,6 +271,11 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                 type: "dm",
                 dmHash: row.dm_hash,
                 createdAt: row.created_at,
+                lastMessageId: row.last_message_id,
+                lastMessageAt: row.last_message_at,
+                lastReadMessageId: row.last_read_message_id,
+                hasUnread,
+                mentionCount,
                 isMember: true,
                 otherUser: row.other_user_id
                   ? {
@@ -274,7 +294,12 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               createdBy: row.created_by,
               archivedAt: row.archived_at,
               createdAt: row.created_at,
-              isMember: Boolean(row.is_member),
+              lastMessageId: row.last_message_id,
+              lastMessageAt: row.last_message_at,
+              lastReadMessageId: isMember ? row.last_read_message_id : null,
+              hasUnread,
+              mentionCount,
+              isMember,
             };
           });
         },
@@ -397,8 +422,10 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           }
 
           const joinInsert = await client.query(
-            `INSERT INTO channel_members (channel_id, workspace_id, user_id)
-             VALUES ($1, $2, $3)
+            `INSERT INTO channel_members (channel_id, workspace_id, user_id, last_read_message_id)
+             SELECT c.id, $2, $3, c.last_message_id
+             FROM channels c
+             WHERE c.id = $1
              ON CONFLICT (channel_id, user_id) DO NOTHING
              RETURNING user_id`,
             [channelId, workspaceId, principal.userId],
@@ -638,8 +665,10 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           }
 
           const addInsert = await client.query(
-            `INSERT INTO channel_members (channel_id, workspace_id, user_id)
-             VALUES ($1, $2, $3)
+            `INSERT INTO channel_members (channel_id, workspace_id, user_id, last_read_message_id)
+             SELECT c.id, $2, $3, c.last_message_id
+             FROM channels c
+             WHERE c.id = $1
              ON CONFLICT (channel_id, user_id) DO NOTHING
              RETURNING user_id`,
             [channelId, workspaceId, body.userId],
@@ -1205,8 +1234,10 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           const addedUserIds: string[] = [];
           for (const uid of memberUserIds) {
             const insRes = await client.query(
-              `INSERT INTO channel_members (channel_id, workspace_id, user_id)
-               VALUES ($1, $2, $3)
+              `INSERT INTO channel_members (channel_id, workspace_id, user_id, last_read_message_id)
+               SELECT c.id, $2, $3, c.last_message_id
+               FROM channels c
+               WHERE c.id = $1
                ON CONFLICT (channel_id, user_id) DO NOTHING
                RETURNING user_id`,
               [channel.id, workspaceId, uid],

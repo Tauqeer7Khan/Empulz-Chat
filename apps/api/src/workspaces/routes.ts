@@ -6,8 +6,11 @@ import {
   createInviteSchema,
   redeemInviteSchema,
   updateMemberRoleSchema,
+  WS_PRESENCE_SNAPSHOT_LIMIT,
   z,
 } from "@empulz/shared";
+import type { Redis } from "ioredis";
+import { getWorkspaceOnlineUsers } from "../realtime/presence.js";
 import type { AppDependencies } from "../app.js";
 import { createRequireAuth } from "../auth/middleware.js";
 import { createRateLimiter, type ValkeyRateLimitClient } from "../auth/rate-limiter.js";
@@ -37,11 +40,11 @@ function slugify(name: string): string {
   return `${base || "workspace"}-${suffix}`;
 }
 
-export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
-  fastify,
-  opts,
-) => {
-  const { deps } = opts;
+export const workspaceRoutes: FastifyPluginAsync<{
+  deps: AppDependencies;
+  now?: () => number;
+}> = async (fastify, opts) => {
+  const { deps, now } = opts;
   const { db, valkey, config } = deps;
   const pool = db as unknown as Pool;
 
@@ -558,8 +561,10 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
           if (genRes.rows.length > 0) {
             const generalId = genRes.rows[0].id;
             const genMemInsert = await client.query(
-              `INSERT INTO channel_members (channel_id, workspace_id, user_id)
-               VALUES ($1, $2, $3)
+              `INSERT INTO channel_members (channel_id, workspace_id, user_id, last_read_message_id)
+               SELECT c.id, $2, $3, c.last_message_id
+               FROM channels c
+               WHERE c.id = $1
                ON CONFLICT (channel_id, user_id) DO NOTHING
                RETURNING user_id`,
               [generalId, lookup.workspace_id, principal.userId],
@@ -955,6 +960,39 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
       );
 
       return reply.status(200).send({ status: "ok" });
+    },
+  );
+
+  // GET /workspaces/:workspaceId/presence — pipelined ZCOUNT snapshot of online workspace members
+  fastify.get(
+    "/workspaces/:workspaceId/presence",
+    { preHandler: [requireAuth, requireWorkspaceMember] },
+    async (request, reply) => {
+      const { workspaceId } = request.membership!;
+      const principal = request.principal!;
+
+      const memberUserIds = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const res = await client.query<{ user_id: string }>(
+            `SELECT user_id
+             FROM workspace_members
+             WHERE workspace_id = $1
+             ORDER BY user_id ASC
+             LIMIT $2`,
+            [workspaceId, WS_PRESENCE_SNAPSHOT_LIMIT],
+          );
+          return res.rows.map((r) => r.user_id);
+        },
+      );
+
+      const online = await getWorkspaceOnlineUsers(
+        valkey as unknown as Redis,
+        memberUserIds,
+        now ? now() : undefined,
+      );
+      return reply.status(200).send({ online });
     },
   );
 };

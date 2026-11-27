@@ -19,6 +19,8 @@ export const channels = pgTable(
       .references(() => users.id, { onDelete: "cascade" })
       .notNull(),
     dmHash: text("dm_hash"),
+    lastMessageId: uuid("last_message_id"),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true, mode: "date" }),
     archivedAt: timestamp("archived_at", { withTimezone: true, mode: "date" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
