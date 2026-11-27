@@ -738,7 +738,7 @@ pnpm dev                              # Web + API + Worker
 ## 🚧 Current Status & Build Progress
 
 **Overall: 🟡 IN PROGRESS — Demo Cut (Prototype)**  
-**Current Step:** Step 0 Demo Cut in progress: 0.4 done. Next: 0.5 (Web SPA shell)
+**Current Step:** Step 0 Demo Cut in progress: 0.5 done. Next: DC-1 Auth Lite
 
 | Step / Phase | Tier | Scope | Status |
 |---|---|---|---|
@@ -771,12 +771,12 @@ pnpm dev                              # Web + API + Worker
 | — On Hold items | — | See On Hold section; discuss first | ⏸️ |
 
 ### Demo Cut Sub-steps Progress
-- [ ] **DC-0 Foundation:**
+- [x] **DC-0 Foundation:**
   - [x] 0.1 Rename & Repo Skeleton (`45edb28`)
   - [x] 0.2 Infra & Environment Validation (ports 5433/6380)
   - [x] 0.3 Database Foundation + RLS (`03df04c`, follow-up `c06c2d2`)
   - [x] 0.4 API Shell (Fastify 5, pino, health endpoints, graceful shutdown)
-  - [ ] 0.5 Web SPA Shell (Vite, React 19, Tailwind v4, theme tokens, light/dark)
+  - [x] 0.5 Web SPA Shell (Vite, React 19, Tailwind v4, theme tokens, light/dark)
 - [ ] **DC-1 Auth Lite:** signup/login/logout, Argon2id, JWT 15m + refresh cookie, sessions, Valkey rate limit, dev auto-verify, WS ticket, profile, audit log, Zod
 - [ ] **DC-2 Workspace & Channels Lite:** workspace create/switch, invite link, member list, single permission seam, public/private/DM, socket eviction
 - [ ] **DC-3 Real-time Messaging Lite:** persist-first, client_msg_id, UUIDv7, WS fan-out, keyset pagination, edit label, soft delete, reactions, @mentions, reconnect catch-up, chat rate limit
@@ -798,6 +798,7 @@ pnpm dev                              # Web + API + Worker
 - 📋 **Housekeeping (Step 0.3 -> 0.4):** TODO in 0.4: remove `|| ...` fallbacks for DATABASE_MIGRATION_URL in migrate.ts, seed.ts, test-setup.ts, drizzle.config.ts (fail hard if unset) and make the remote guard run unconditionally.
 - ✅ **Planning v3 (27 Nov 2026):** Demo Cut added as first build target; scope moved out of Phases 0–8 into DC-0..DC-7; rules 3 and 12 amended, rule 17 added. Current step: 0.3 (DB foundation done). Next: 0.4 + 0.5.
 - ✅ **API Shell (Step 0.4):** Fastify 5 HTTP shell, health & readiness routes with 2s timeouts, CORS, helmet security headers, state-changing Origin verification, central error handler with unified error shape, request ID propagation, pino log redaction, graceful shutdown (SIGTERM/SIGINT) with 10s force-exit timer. Unit test suite (13 tests) + integration test suite passing. Current step: 0.4 done. Next: 0.5 (Web SPA shell).
+- ✅ **Web SPA Shell (Step 0.5):** React 19 + Vite + TypeScript SPA shell in `apps/web` (`@empulz/web`), Tailwind CSS v4 (`@theme` tokens, WCAG AA compliance, light/dark modes), zero-FOUC external script (`/public/theme-init.js`), Radix/shadcn-style Button with focus rings and motion-reduce support, accessible theme toggle & skip link, static 4-zone layout placeholder, `/status` monitoring view with TanStack Query fetching `/api/health` and `/api/ready`, React error boundary, 404 route, Vite dev proxy for `/api` forwarding to Fastify API (`localhost:4000`). Bundle size: 0.55 kB HTML, 20.36 kB CSS, 427.93 kB JS. All 41 unit tests + 11 integration tests pass. Current step: 0.5 done. Next: DC-1 (Auth Lite).
 
 ### Open Items (Need Developer Input)
 1. **Ping etiquette hints** — assumed to mean heavy `@channel/@here/@everyone` usage (confirm when Deferred item #5 starts).
