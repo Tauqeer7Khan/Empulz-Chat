@@ -8,17 +8,24 @@ import { getConfig } from "../config.js";
 import { signAccessToken } from "../auth/jwt.js";
 import { withTenantContext } from "../security/rls-context.js";
 import { canAccessChannel } from "../authz/channel-access.js";
-import { getTestMigrationUrl, getTestRuntimeUrl, setupTestDatabase } from "../db/test-setup.js";
+import {
+  getTestMigrationUrl,
+  getTestRuntimeUrl,
+  getTestValkeyUrl,
+  setupTestDatabase,
+} from "../db/test-setup.js";
 
 const adminUrl = getTestMigrationUrl();
 const runtimeUrl = getTestRuntimeUrl();
+const testValkeyUrl = getTestValkeyUrl();
 
 describe("Channels & DMs Integration Tests (DC-2b)", () => {
   let adminClient: pg.Client;
   let appPool: pg.Pool;
   let valkey: Redis;
   let app: FastifyInstance;
-  const config = getConfig();
+  const baseConfig = getConfig();
+  const config = { ...baseConfig, VALKEY_URL: testValkeyUrl };
 
   beforeAll(async () => {
     await setupTestDatabase();

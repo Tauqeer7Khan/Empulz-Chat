@@ -33,6 +33,20 @@ export function getTestRuntimeUrl(): string {
   return url.toString();
 }
 
+export function getTestValkeyUrl(): string {
+  loadEnvIfPresent();
+  if (process.env.TEST_VALKEY_URL) {
+    assertLocalhost(process.env.TEST_VALKEY_URL);
+    return process.env.TEST_VALKEY_URL;
+  }
+
+  const baseValkeyUrl = process.env.VALKEY_URL ?? "redis://localhost:6380";
+  assertLocalhost(baseValkeyUrl);
+  const url = new URL(baseValkeyUrl);
+  url.pathname = "/1";
+  return url.toString();
+}
+
 export async function setupTestDatabase() {
   loadEnvIfPresent();
   const baseMigrationUrl = process.env.DATABASE_MIGRATION_URL;

@@ -1,20 +1,31 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import pg from "pg";
 import { Redis } from "ioredis";
 import type { FastifyInstance } from "fastify";
-import { buildApp } from "../app.js";
+import { buildApp, DEFAULT_LOG_REDACT_PATHS } from "../app.js";
 import { getConfig } from "../config.js";
 import { signAccessToken } from "../auth/jwt.js";
 import { withTenantContext } from "../security/rls-context.js";
-import { workspaceEventChannel, type WorkspaceEvent } from "../realtime/events.js";
-import { getTestMigrationUrl, getTestRuntimeUrl, setupTestDatabase } from "../db/test-setup.js";
+import {
+  publishWorkspaceEvent,
+  workspaceEventChannel,
+  type WorkspaceEvent,
+} from "../realtime/events.js";
+import {
+  getTestMigrationUrl,
+  getTestRuntimeUrl,
+  getTestValkeyUrl,
+  setupTestDatabase,
+} from "../db/test-setup.js";
 
 const adminUrl = getTestMigrationUrl();
 const runtimeUrl = getTestRuntimeUrl();
+const testValkeyUrl = getTestValkeyUrl();
 
 interface MessageResponseDto {
   id: string;
@@ -37,7 +48,8 @@ describe("Messages Backend Integration Tests (DC-3a)", () => {
   let valkey: Redis;
   let subClient: Redis;
   let app: FastifyInstance;
-  const config = getConfig();
+  const baseConfig = getConfig();
+  const config = { ...baseConfig, VALKEY_URL: testValkeyUrl };
 
   beforeAll(async () => {
     await setupTestDatabase();
@@ -914,6 +926,81 @@ describe("Messages Backend Integration Tests (DC-3a)", () => {
       expect(downRes.statusCode).toBe(503);
     } finally {
       await appWithDownValkey.close();
+    }
+  });
+
+  it("publish-failure: throwing publisher still returns 201 on POST /messages, publishWorkspaceEvent returns false, and error is logged", async () => {
+    const { owner, workspaceId, generalId } = await setupWorkspaceWithUsers();
+
+    const loggedLines: string[] = [];
+    const logStream = new Writable({
+      write(chunk, _encoding, cb) {
+        loggedLines.push(chunk.toString());
+        cb();
+      },
+    });
+
+    const throwingPublishValkey = {
+      ping: async () => "PONG",
+      eval: async () => [1, 9, 0],
+      publish: async () => {
+        throw new Error("Simulated Valkey publish failure");
+      },
+    };
+
+    const appWithThrowingPublish = await buildApp(
+      { db: appPool, valkey: throwingPublishValkey as never, config },
+      {
+        logger: {
+          level: "error",
+          redact: { paths: DEFAULT_LOG_REDACT_PATHS, censor: "[REDACTED]" },
+          stream: logStream,
+        },
+      },
+    );
+    await appWithThrowingPublish.ready();
+
+    try {
+      const res = await appWithThrowingPublish.inject({
+        method: "POST",
+        url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/messages`,
+        headers: authed(owner.token, true),
+        payload: { clientMsgId: crypto.randomUUID(), body: "Persisted despite publish failure" },
+      });
+      expect(res.statusCode).toBe(201);
+      const createdId = res.json().message.id as string;
+
+      // Confirm persisted in DB
+      const dbRow = await adminClient.query<{ body: string }>(
+        `SELECT body FROM messages WHERE id = $1`,
+        [createdId],
+      );
+      expect(dbRow.rows[0]?.body).toBe("Persisted despite publish failure");
+
+      // Confirm error logged via Pino
+      const capturedLogs = loggedLines.join("\n");
+      expect(capturedLogs).toContain("Failed to publish workspace event");
+      expect(capturedLogs).toContain("Simulated Valkey publish failure");
+
+      // Direct unit check on publishWorkspaceEvent return value & error logging
+      const loggedErrors: Array<{ obj: unknown; msg: string }> = [];
+      const ok = await publishWorkspaceEvent(
+        throwingPublishValkey,
+        {
+          type: "message.created",
+          workspaceId,
+          channelId: generalId,
+          data: { id: createdId },
+        },
+        {
+          error: (obj, msg) => loggedErrors.push({ obj, msg }),
+        },
+      );
+      expect(ok).toBe(false);
+      expect(loggedErrors).toHaveLength(1);
+      expect(loggedErrors[0]!.msg).toBe("Failed to publish workspace event");
+    } finally {
+      await appWithThrowingPublish.close();
     }
   });
 });

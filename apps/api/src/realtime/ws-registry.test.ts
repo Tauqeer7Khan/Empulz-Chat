@@ -155,4 +155,52 @@ describe("WsRegistry Unit Tests", () => {
     expect(ws.terminated).toBe(true);
     expect(registry.socketCount).toBe(0);
   });
+
+  it("expires cached positive channel memberships after 60s TTL using injectable clock and re-checks DB once", async () => {
+    let fakeNow = 1_000_000;
+    const registry = new WsRegistry(undefined, { now: () => fakeNow });
+    const ws = createFakeSocket();
+    const entry = makeEntry("s-ttl", "u-ttl", "sess-ttl", ws);
+    registry.registerAuthenticated(entry);
+    registry.subscribeWorkspace(entry, "ws-1", ["ch-1"]);
+
+    const lookup = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const makeEvt = (id: string) => ({
+      v: 1 as const,
+      type: "message.created" as const,
+      workspaceId: "ws-1",
+      channelId: "ch-1",
+      ts: "2026-01-01T00:00:00Z",
+      data: { id },
+    });
+
+    // t = 0: cached from subscribe -> 0 DB lookups
+    await registry.dispatchWorkspaceEvent(makeEvt("m1"), lookup);
+    expect(lookup).toHaveBeenCalledTimes(0);
+    expect(ws.sent).toHaveLength(1);
+
+    // t = +59_999ms: still within 60s TTL -> 0 DB lookups
+    fakeNow += 59_999;
+    await registry.dispatchWorkspaceEvent(makeEvt("m2"), lookup);
+    expect(lookup).toHaveBeenCalledTimes(0);
+    expect(ws.sent).toHaveLength(2);
+
+    // t = +1ms (exact 60s boundary -> expired): re-checks DB once, returns true, caches another 60s
+    fakeNow += 1;
+    await registry.dispatchWorkspaceEvent(makeEvt("m3"), lookup);
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(ws.sent).toHaveLength(3);
+
+    // Within renewed 60s TTL -> 0 DB lookups
+    fakeNow += 30_000;
+    await registry.dispatchWorkspaceEvent(makeEvt("m4"), lookup);
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(ws.sent).toHaveLength(4);
+
+    // Advance past renewed 60s TTL -> re-checks DB once, returns false -> stops delivering
+    fakeNow += 30_000;
+    await registry.dispatchWorkspaceEvent(makeEvt("m5"), lookup);
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(ws.sent).toHaveLength(4);
+  });
 });

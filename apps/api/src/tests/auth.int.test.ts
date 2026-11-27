@@ -3,11 +3,17 @@ import pg from "pg";
 import { Redis } from "ioredis";
 import { SignJWT } from "jose";
 import { buildApp } from "../app.js";
-import { getTestMigrationUrl, getTestRuntimeUrl, setupTestDatabase } from "../db/test-setup.js";
+import {
+  getTestMigrationUrl,
+  getTestRuntimeUrl,
+  getTestValkeyUrl,
+  setupTestDatabase,
+} from "../db/test-setup.js";
 import { consumeWsTicket } from "../auth/ws-ticket.js";
 
 const adminUrl = getTestMigrationUrl();
 const runtimeUrl = getTestRuntimeUrl();
+const testValkeyUrl = getTestValkeyUrl();
 
 const testConfig = {
   NODE_ENV: "test" as const,
@@ -16,7 +22,7 @@ const testConfig = {
   WEB_ORIGIN: "http://localhost:5173",
   DATABASE_URL: runtimeUrl,
   DATABASE_MIGRATION_URL: adminUrl,
-  VALKEY_URL: "redis://localhost:6380",
+  VALKEY_URL: testValkeyUrl,
   AUTO_VERIFY_EMAIL: true,
   JWT_ACCESS_SECRET: "k8xL9pQ2mZ4vB7cD1eF3aH5jK6nM8oP0qR2sT4uV6wX8",
   JWT_REFRESH_SECRET: "y9zB1cD3eF5gH7jK9mN1oP3qR5sT7uV9wX1yZ3aB5cD7",

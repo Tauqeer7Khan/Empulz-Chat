@@ -3,10 +3,12 @@ import pg from "pg";
 import { Redis } from "ioredis";
 import { getConfig } from "../config.js";
 import { buildApp } from "../app.js";
+import { getTestValkeyUrl } from "../db/test-setup.js";
 
 describe("Fastify API Shell - GET /ready Integration Test", () => {
   let db: pg.Pool;
   let valkey: Redis;
+  const testValkeyUrl = getTestValkeyUrl();
 
   beforeAll(async () => {
     const config = getConfig();
@@ -14,7 +16,7 @@ describe("Fastify API Shell - GET /ready Integration Test", () => {
       connectionString: config.DATABASE_URL,
       max: 5,
     });
-    valkey = new Redis(config.VALKEY_URL, {
+    valkey = new Redis(testValkeyUrl, {
       maxRetriesPerRequest: 3,
     });
   });
@@ -25,7 +27,7 @@ describe("Fastify API Shell - GET /ready Integration Test", () => {
   });
 
   it("returns 200 { status: 'ready', database: 'ok', valkey: 'ok' } with live Postgres and Valkey", async () => {
-    const config = getConfig();
+    const config = { ...getConfig(), VALKEY_URL: testValkeyUrl };
     const app = await buildApp({ db, valkey, config }, { logger: false });
 
     const res = await app.inject({

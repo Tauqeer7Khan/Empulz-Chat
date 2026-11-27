@@ -10,10 +10,16 @@ import { getConfig } from "../config.js";
 import { hashPassword } from "../auth/argon2.js";
 import { generateOpaqueToken, hashRefreshToken } from "../auth/tokens.js";
 import { signAccessToken } from "../auth/jwt.js";
-import { getTestMigrationUrl, getTestRuntimeUrl, setupTestDatabase } from "../db/test-setup.js";
+import {
+  getTestMigrationUrl,
+  getTestRuntimeUrl,
+  getTestValkeyUrl,
+  setupTestDatabase,
+} from "../db/test-setup.js";
 
 const adminUrl = getTestMigrationUrl();
 const runtimeUrl = getTestRuntimeUrl();
+const testValkeyUrl = getTestValkeyUrl();
 
 interface TestUser {
   userId: string;
@@ -113,7 +119,8 @@ describe("WebSocket Gateway Integration Tests (DC-3b)", () => {
   let valkey: Redis;
   let app: FastifyInstance;
   let wsUrl: string;
-  const config = getConfig();
+  const baseConfig = getConfig();
+  const config = { ...baseConfig, VALKEY_URL: testValkeyUrl };
 
   beforeAll(async () => {
     await setupTestDatabase();
@@ -737,5 +744,148 @@ describe("WebSocket Gateway Integration Tests (DC-3b)", () => {
     } finally {
       await valkey2.quit();
     }
+  });
+
+  it("channel member receives message.created (no clientMsgId), message.updated, message.deleted, reaction.added, reaction.removed; private non-member receives none", async () => {
+    const { owner, member, workspaceId, generalId } = await setupWorkspaceUsers();
+
+    // Private channel where only owner is a member
+    const privRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels`,
+      headers: authed(owner.token, true),
+      payload: { name: "priv-events", type: "private" },
+    });
+    const privId = privRes.json().channel.id as string;
+
+    const ownerSock = await connectAndAuth(owner.token);
+    const memberSock = await connectAndAuth(member.token);
+
+    ownerSock.sendJson({ type: "subscribe", workspaceId });
+    memberSock.sendJson({ type: "subscribe", workspaceId });
+    await ownerSock.waitForMessage((m) => m.type === "subscribed");
+    await memberSock.waitForMessage((m) => m.type === "subscribed");
+
+    // 1. Trigger message.created, reaction.added, reaction.removed, message.updated, message.deleted on #general
+    const postGen = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/messages`,
+      headers: authed(owner.token, true),
+      payload: { clientMsgId: crypto.randomUUID(), body: "Initial event body" },
+    });
+    expect(postGen.statusCode).toBe(201);
+    const genMsgId = postGen.json().message.id as string;
+
+    const createdEvt = await memberSock.waitForMessage(
+      (m) => m.type === "message.created" && (m.data as { id?: string }).id === genMsgId,
+    );
+    expect("clientMsgId" in (createdEvt.data as Record<string, unknown>)).toBe(false);
+
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/messages/${genMsgId}/reactions/${encodeURIComponent("🔥")}`,
+          headers: authed(owner.token),
+        })
+      ).statusCode,
+    ).toBe(200);
+    const reactAddedEvt = await memberSock.waitForMessage(
+      (m) =>
+        m.type === "reaction.added" &&
+        (m.data as { messageId?: string; emoji?: string }).messageId === genMsgId &&
+        (m.data as { emoji?: string }).emoji === "🔥",
+    );
+    expect(reactAddedEvt.channelId).toBe(generalId);
+
+    expect(
+      (
+        await app.inject({
+          method: "DELETE",
+          url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/messages/${genMsgId}/reactions/${encodeURIComponent("🔥")}`,
+          headers: authed(owner.token),
+        })
+      ).statusCode,
+    ).toBe(200);
+    const reactRemovedEvt = await memberSock.waitForMessage(
+      (m) =>
+        m.type === "reaction.removed" &&
+        (m.data as { messageId?: string; emoji?: string }).messageId === genMsgId &&
+        (m.data as { emoji?: string }).emoji === "🔥",
+    );
+    expect(reactRemovedEvt.channelId).toBe(generalId);
+
+    expect(
+      (
+        await app.inject({
+          method: "PATCH",
+          url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/messages/${genMsgId}`,
+          headers: authed(owner.token, true),
+          payload: { body: "Edited event body" },
+        })
+      ).statusCode,
+    ).toBe(200);
+    const updatedEvt = await memberSock.waitForMessage(
+      (m) => m.type === "message.updated" && (m.data as { id?: string }).id === genMsgId,
+    );
+    expect((updatedEvt.data as { body?: string }).body).toBe("Edited event body");
+
+    expect(
+      (
+        await app.inject({
+          method: "DELETE",
+          url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/messages/${genMsgId}`,
+          headers: authed(owner.token),
+        })
+      ).statusCode,
+    ).toBe(200);
+    const deletedEvt = await memberSock.waitForMessage(
+      (m) => m.type === "message.deleted" && (m.data as { id?: string }).id === genMsgId,
+    );
+    expect((deletedEvt.data as { body?: string | null }).body).toBeNull();
+    expect((deletedEvt.data as { deletedAt?: string | null }).deletedAt).not.toBeNull();
+
+    // 2. Same lifecycle in private channel -> owner receives all 5, member receives ZERO
+    const privPost = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${privId}/messages`,
+      headers: authed(owner.token, true),
+      payload: { clientMsgId: crypto.randomUUID(), body: "Private secret" },
+    });
+    const privMsgId = privPost.json().message.id as string;
+
+    await app.inject({
+      method: "PUT",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${privId}/messages/${privMsgId}/reactions/${encodeURIComponent("👍")}`,
+      headers: authed(owner.token),
+    });
+    await app.inject({
+      method: "DELETE",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${privId}/messages/${privMsgId}/reactions/${encodeURIComponent("👍")}`,
+      headers: authed(owner.token),
+    });
+    await app.inject({
+      method: "PATCH",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${privId}/messages/${privMsgId}`,
+      headers: authed(owner.token, true),
+      payload: { body: "Private edited" },
+    });
+    await app.inject({
+      method: "DELETE",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${privId}/messages/${privMsgId}`,
+      headers: authed(owner.token),
+    });
+
+    // Confirm owner received all 5 private events
+    await ownerSock.waitForMessage(
+      (m) => m.type === "message.deleted" && (m.data as { id?: string }).id === privMsgId,
+    );
+    await new Promise((r) => setTimeout(r, 100));
+
+    // Confirm non-member received zero events from private channel
+    expect(memberSock.messages.some((m) => m.channelId === privId)).toBe(false);
+
+    ownerSock.close();
+    memberSock.close();
   });
 });

@@ -24,7 +24,14 @@ export interface RegisteredSocket {
   userId: string;
   sessionId: string;
   isAlive: boolean;
-  channelsByWorkspace: Map<string, Set<string>>;
+  channelsByWorkspace: Map<string, Map<string, number>>;
+}
+
+export const WS_CHANNEL_MEMBERSHIP_CACHE_TTL_MS = 60_000;
+
+export interface WsRegistryOptions {
+  now?: () => number;
+  channelMembershipTtlMs?: number;
 }
 
 export interface WsLogger {
@@ -45,7 +52,17 @@ export class WsRegistry {
   private readonly sessionSockets = new Map<string, Set<RegisteredSocket>>();
   private readonly workspaceSockets = new Map<string, Set<RegisteredSocket>>();
 
-  constructor(private readonly logger?: WsLogger) {}
+  private readonly now: () => number;
+  private readonly channelMembershipTtlMs: number;
+
+  constructor(
+    private readonly logger?: WsLogger,
+    options?: WsRegistryOptions,
+  ) {
+    this.now = options?.now ?? (() => Date.now());
+    this.channelMembershipTtlMs =
+      options?.channelMembershipTtlMs ?? WS_CHANNEL_MEMBERSHIP_CACHE_TTL_MS;
+  }
 
   get socketCount(): number {
     return this.allSockets.size;
@@ -127,7 +144,13 @@ export class WsRegistry {
       return false;
     }
 
-    entry.channelsByWorkspace.set(workspaceId, new Set(initialChannelIds));
+    const expiresAt = this.now() + this.channelMembershipTtlMs;
+    const channelMap = new Map<string, number>();
+    for (const channelId of initialChannelIds) {
+      channelMap.set(channelId, expiresAt);
+    }
+
+    entry.channelsByWorkspace.set(workspaceId, channelMap);
     let wsSet = this.workspaceSockets.get(workspaceId);
     if (!wsSet) {
       wsSet = new Set();
@@ -198,14 +221,22 @@ export class WsRegistry {
 
     const snapshot = Array.from(subscribers);
     const perUserLookup = new Map<string, boolean>();
+    const currentNow = this.now();
 
     for (const entry of snapshot) {
-      const channelSet = entry.channelsByWorkspace.get(event.workspaceId);
-      if (!channelSet) {
+      const channelMap = entry.channelsByWorkspace.get(event.workspaceId);
+      if (!channelMap) {
         continue;
       }
 
-      if (!channelSet.has(event.channelId)) {
+      const cachedExpiresAt = channelMap.get(event.channelId);
+      const isFreshPositive = cachedExpiresAt !== undefined && cachedExpiresAt > currentNow;
+
+      if (!isFreshPositive) {
+        if (cachedExpiresAt !== undefined) {
+          channelMap.delete(event.channelId);
+        }
+
         let allowed = perUserLookup.get(entry.userId);
         if (allowed === undefined) {
           allowed = await lookupChannelMembership(event.workspaceId, entry.userId, event.channelId);
@@ -217,12 +248,16 @@ export class WsRegistry {
         }
 
         // Cache positive membership across all sockets of this user subscribed to this workspace
+        const expiresAt = this.now() + this.channelMembershipTtlMs;
         for (const sibling of this.userSockets.get(entry.userId) ?? []) {
-          sibling.channelsByWorkspace.get(event.workspaceId)?.add(event.channelId);
+          sibling.channelsByWorkspace.get(event.workspaceId)?.set(event.channelId, expiresAt);
         }
       }
 
-      if (entry.channelsByWorkspace.get(event.workspaceId)?.has(event.channelId)) {
+      const currentExpiresAt = entry.channelsByWorkspace
+        .get(event.workspaceId)
+        ?.get(event.channelId);
+      if (currentExpiresAt !== undefined && currentExpiresAt > this.now()) {
         this.sendFrame(entry, event);
       }
     }
@@ -235,8 +270,9 @@ export class WsRegistry {
     }
 
     if (event.type === "channel.member_added") {
+      const expiresAt = this.now() + this.channelMembershipTtlMs;
       for (const entry of sockets) {
-        entry.channelsByWorkspace.get(event.workspaceId)?.add(event.channelId);
+        entry.channelsByWorkspace.get(event.workspaceId)?.set(event.channelId, expiresAt);
       }
       return;
     }

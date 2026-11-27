@@ -83,14 +83,17 @@ This file is the **single source of truth** for the project. It contains:
 | No Admin Audit viewer UI, no automated backups (PITR), no OpenTelemetry / error tracking | Phase 0.6 (Worker observability skeleton) and Phase 9 (Admin Audit Viewer, backups drill) |
 | WS ticket payload is `{userId, sessionId}` (workspace checked at subscribe time) | DC-3 (workspace membership checked at WS channel subscribe rather than handshake ticket) |
 | Signup returns 409 on existing email | Phase 1 (enumeration hardening / generic message flow in Phase 1) |
-| sessions has no RLS: lookup by refresh_token_hash happens before identity is known; access limited to auth module + minimal grants | Phase 1 (account-level auth architecture; minimal empulz_app grants SELECT, INSERT, UPDATE) |
+| sessions has no RLS (lookup by refresh_token_hash precedes identity) and users has no RLS (email/id lookup only; app-level filtering, fix in Phase 1) | Phase 1 (account-level auth architecture; minimal empulz_app grants) |
 | Simple token-hash invite links (workspace_invites) without email-targeted invite records or domain auto-join | Phase 2 (full invites table, domain-based auto-join, email-bound invites in Phase 15) |
 | Workspace/invite enumeration notes: nonexistent workspace returns 403 (same as non-member) to prevent workspace existence probing; invalid/expired/revoked invites return generic 404 | Phase 2 (formalized workspace discovery & access control policies) |
 | Private channel member add without token/email invites: existing channel members can directly add workspace members to private channels | Phase 2 (granular private channel invite system & channel invite links) |
 | Soft-deleted messages clear body (`''`), return `body: null` in DTOs, and retain `message_edits` history | Phase 3+ (scheduled purge policy for `message_edits` after soft deletion) |
 | Mention filtering silently drops nonexistent/non-member/non-channel-member userIds; stored only in `message_mentions` | Phase 3 / 5 (`@here`/`@channel` + mention notification fan-out) |
 | Message write rate limit fixed at 10 messages / 10 seconds per user | Phase 3+ (adaptive / workspace-tier burst limits & slow mode) |
-| In-memory per-process WS registry (multi-node via Valkey Pub/Sub; no server replay buffer, clients catch up via REST `GET /messages?after=`) | Phase 3 (`seq` + `channel_events` replay log) |
+| In-memory per-process WS registry (multi-node via fire-and-forget Valkey Pub/Sub; lost events recovered by client catch-up via REST `GET /messages?after=`; positive channel-membership cache bounded by 60s TTL) | Phase 3 (`seq` + `channel_events` replay log) |
+| Edit and delete (`PATCH`/`DELETE` messages) allowed in archived channels (`canAccessChannel('read')` + `canModifyMessage`) | Phase 3 (strict archived-channel immutability policy) |
+| Valkey Pub/Sub event publish errors are best-effort (logged and ignored; DB write still succeeds) | Phase 3 (`seq` + `channel_events` outbox / durable catch-up) |
+| Mention counters (`unread_mention_count`) are not decremented when a mentioning message is deleted | DC-4a / Phase 5 (recompute or adjust unread mention counters on delete) |
 | No backfill of #general for pre-existing dev workspaces | Demo Cut dev data note (all new workspaces auto-create #general) |
 | Generic "Join workspace?" invite prompt without workspace name preview; in-memory pending invite token lost on hard reload before login | Phase 2 (public invite metadata preview endpoint `GET /invites/:id/preview` or server-backed pre-login invite state) |
 
