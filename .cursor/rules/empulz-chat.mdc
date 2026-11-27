@@ -26,3 +26,4 @@ alwaysApply: true
 ## Gotchas / Lessons Learned
 - PostgreSQL empty string GUC: `current_setting('app.current_workspace_id', true)` returns `''` when unset by default in some sessions. Always wrap with `nullif(current_setting(..., true), '')::uuid` in RLS policies, otherwise type-casting to uuid fails.
 - Never string-interpolate tenant context into queries: always use parameterized `set_config('name', $1, true)`.
+- Tenant context (workspace_id / user_id) must NEVER come from client-supplied headers, query params or body. It is derived only from the verified JWT/session plus a membership check in the database, then passed to withTenantContext.

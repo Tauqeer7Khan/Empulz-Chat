@@ -659,18 +659,18 @@ pnpm dev                              # Web + API + Worker
 
 ## 🚧 Current Status & Build Progress
 
-**Overall: 📝 PLANNING COMPLETE (v2). Coding NOT started.**
+**Overall: 🟡 IN PROGRESS — Phase 0 Foundation & Infra (Demo Cut DC-0)**  
+**Current Step:** 0.3 done. Next: 0.4 + 0.5 (combined)
 
 | Phase | Tier | Scope | Status |
 |---|---|---|---|
-| 0. Foundation & Infra | P0 | Monorepo, Compose, schema+RLS, shells, logging/error tracking | ⬜ |
+| 0. Foundation & Infra (DC-0) | P0 | Monorepo, Compose, schema+RLS, shells, logging/error tracking | 🟡 |
 
-### Phase 0 Sub-steps
-- [x] **0.1 Rename & Repo Skeleton:** Codename KOVA -> Empulz Chat, monorepo root setup, packages/shared constants & tests.
-- [x] **0.2 Infra & Environment Validation:** Docker Compose (Postgres 18, Valkey, Mailpit), .env.example, zod serverEnvSchema.
-- [x] **0.3 Database Foundation:** Drizzle schema (workspaces, users, workspace_members, audit_logs), UUIDv7, RLS, tenant-context helper, RLS proof tests.
-- [ ] **0.4 API Shell:** Fastify 5 HTTP + WS server skeleton, health route, tenant context plugin.
-- [ ] **0.5 Web SPA Shell:** Vite + React 19 + Tailwind v4 shell.
+### Demo Cut DC-0: Foundation & Infra
+- [x] **0.1 Rename & Repo Skeleton:** Codename KOVA -> Empulz Chat, monorepo root setup, packages/shared constants & tests (`45edb28`).
+- [x] **0.2 Infra & Environment Validation:** Docker Compose (Postgres 18, Valkey, Mailpit), .env.example, zod serverEnvSchema (ports 5433/6380).
+- [x] **0.3 Database Foundation:** Drizzle schema (workspaces, users, workspace_members, audit_logs), UUIDv7, RLS, tenant-context helper, 10 RLS proof tests (`03df04c`, follow-up `c06c2d2`).
+- [ ] **0.4 + 0.5 API & Web SPA Shells (combined):** Fastify 5 HTTP + WS server skeleton, health route, tenant context plugin; Vite + React 19 + Tailwind v4 shell.
 - [ ] **0.6 Worker Shell & Observability:** BullMQ worker skeleton + structured logging / OpenTelemetry skeleton.
 - [ ] **0.7 Phase 0 Sign-off:** Verification suite passing end-to-end.
 | 1. Auth & Security Core | P0 | Argon2id, JWT, email verify/reset, TOTP+recovery, passkeys, Turnstile/HIBP, WS ticket, rate limiter, audit logger | ⬜ |
@@ -705,6 +705,7 @@ pnpm dev                              # Web + API + Worker
 - ✅ **Rename (Step 0.1):** Codename KOVA replaced by **Empulz Chat**. Package scope `@empulz/*`, repo `empulz-chat`.
 - ⚠️ **Step 0.2:** MinIO image was no longer pullable. Dev object storage removed from Compose for now; choose an S3-compatible dev tool before Phase 6.
 - ✅ **Database Foundation (Step 0.3):** Drizzle schema (workspaces, users, workspace_members, audit_logs), native PostgreSQL 18 UUIDv7 PKs, RLS with NULLIF-safe GUC helper functions, `withTenantContext` helper with Zod UUID pre-validation and transaction-scoped `set_config`, idempotent remote-guarded seeder, and comprehensive 10-proof integration test suite passing 100%. Next step: Step 0.4 (Fastify 5 API shell). Deviations/assumptions: Follow-up audit confirmed `users` table matches the exact 9 columns (`id`, `email`, `email_verified_at`, `password_hash`, `display_name`, `avatar_url`, `totp_enabled`, `deleted_at`, `created_at`) with status/DND columns correctly located on `workspace_members`, verified migration role separation (DATABASE_MIGRATION_URL for DDL/seed/test-setup vs DATABASE_URL for runtime/RLS), and locked minimal table grants via migration 0002.
+- 📋 **Housekeeping (Step 0.3 -> 0.4):** TODO in 0.4: remove `|| ...` fallbacks for DATABASE_MIGRATION_URL in migrate.ts, seed.ts, test-setup.ts, drizzle.config.ts (fail hard if unset) and make the remote guard run unconditionally.
 
 ### Open Items (Need Developer Input)
 1. **Ping etiquette hints** — assumed to mean heavy `@channel/@here/@everyone` usage (confirm when Deferred item #5 starts).
@@ -716,6 +717,9 @@ pnpm dev                              # Web + API + Worker
 7. **Google verification** — decide whether Calendar/Drive stays in test-user mode or goes through Google's public-app verification.
 8. **Workspace-level "require 2FA"** — optional P1 candidate; confirm.
 9. **Dev object storage tool** (MinIO no longer pullable). Decide before Phase 6.
+10. **Tenant context extraction source** — Tenant context (workspace_id / user_id) must NEVER come from client-supplied headers, query params or body. Derived only from verified JWT/session plus a membership check in the database, then passed to withTenantContext.
+11. **audit_logs.workspace_id is NOT NULL, but DC-1 needs account-level audit events** (login failure happens before any workspace is known). Decide at DC-1 start. Candidate: nullable workspace_id for account-level events with a dedicated RLS policy.
+12. **Dev object storage choice** (already Open Item 9) is required only if the Stretch file upload is picked.
 
 ---
 
@@ -766,6 +770,9 @@ pnpm dev                              # Web + API + Worker
 14. **Update this file at the end of EVERY coding session:** tick the Build Progress table, add a Session Log entry (what was built, deviations, next step), update Open Items, and move items between Approved / Deferred / On Hold / Rejected only on the developer's instruction. Always note the **current phase** and **next phase** at the top of the log entry.
 15. **Respond to the developer in simple English (or Hinglish).** Explain unfamiliar concepts plainly, and give resource cost + a recommendation when asking for decisions.
 16. **Never push or publish the repo.** No git remote, no git push, no GitHub repo creation. The project is private and local-only until the developer says otherwise.
+
+### 🛑 Do Not Paint Into a Corner
+- Tenant context (`workspace_id` / `user_id`) must NEVER come from client-supplied headers, query params or body. It is derived only from the verified JWT/session plus a membership check in the database, then passed to `withTenantContext`.
 
 ---
 
