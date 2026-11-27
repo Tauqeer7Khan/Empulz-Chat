@@ -371,4 +371,65 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
     expect(connectSpy).not.toHaveBeenCalled();
     connectSpy.mockRestore();
   });
+
+  // Proof 10: Role privileges: empulz_app has exactly minimal privileges on all 4 tables
+  it("Proof 10: empulz_app table privileges match exact minimal matrix", async () => {
+    const query = `
+      SELECT
+        t.tab,
+        p.priv,
+        has_table_privilege('empulz_app', t.tab, p.priv) AS allowed
+      FROM (VALUES ('workspaces'), ('workspace_members'), ('audit_logs'), ('users')) AS t(tab)
+      CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv)
+      ORDER BY t.tab, p.priv;
+    `;
+
+    const res = await adminClient.query<{ tab: string; priv: string; allowed: boolean }>(query);
+    const privilegesByTable: Record<string, Record<string, boolean>> = {};
+    for (const row of res.rows) {
+      const tablePrivs = privilegesByTable[row.tab] ?? {};
+      tablePrivs[row.priv] = row.allowed;
+      privilegesByTable[row.tab] = tablePrivs;
+    }
+
+    expect(privilegesByTable["workspaces"]).toEqual({
+      SELECT: true,
+      INSERT: true,
+      UPDATE: true,
+      DELETE: true,
+      TRUNCATE: false,
+      REFERENCES: false,
+      TRIGGER: false,
+    });
+
+    expect(privilegesByTable["workspace_members"]).toEqual({
+      SELECT: true,
+      INSERT: true,
+      UPDATE: true,
+      DELETE: true,
+      TRUNCATE: false,
+      REFERENCES: false,
+      TRIGGER: false,
+    });
+
+    expect(privilegesByTable["audit_logs"]).toEqual({
+      SELECT: true,
+      INSERT: true,
+      UPDATE: false,
+      DELETE: false,
+      TRUNCATE: false,
+      REFERENCES: false,
+      TRIGGER: false,
+    });
+
+    expect(privilegesByTable["users"]).toEqual({
+      SELECT: true,
+      INSERT: true,
+      UPDATE: true,
+      DELETE: false,
+      TRUNCATE: false,
+      REFERENCES: false,
+      TRIGGER: false,
+    });
+  });
 });

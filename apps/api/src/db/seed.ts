@@ -18,14 +18,10 @@ export async function seed(targetUrl?: string) {
   if (process.env.DATABASE_MIGRATION_URL) {
     assertLocalhost(process.env.DATABASE_MIGRATION_URL);
   }
-  if (process.env.DATABASE_URL) {
-    assertLocalhost(process.env.DATABASE_URL);
-  }
 
   const connectionString =
     targetUrl ||
     process.env.DATABASE_MIGRATION_URL ||
-    process.env.DATABASE_URL ||
     "postgresql://empulz:empulz_dev_password@localhost:5433/empulz_chat";
 
   assertLocalhost(connectionString);

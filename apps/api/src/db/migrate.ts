@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { assertLocalhost } from "./seed.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -11,6 +12,8 @@ export async function runMigrations(migrationUrl?: string) {
     migrationUrl ||
     process.env.DATABASE_MIGRATION_URL ||
     "postgresql://empulz:empulz_dev_password@localhost:5433/empulz_chat";
+
+  assertLocalhost(connectionString);
 
   const client = new pg.Client({ connectionString });
   await client.connect();
