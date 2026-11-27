@@ -33,7 +33,7 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
   beforeEach(async () => {
     // Clean up test tables between test runs
     await adminClient.query(
-      "TRUNCATE workspaces, users, workspace_members, audit_logs, workspace_invites CASCADE",
+      "TRUNCATE workspaces, users, workspace_members, audit_logs, workspace_invites, channels, channel_members CASCADE",
     );
   });
 
@@ -648,6 +648,152 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
     await withTenantContext(appPool, {}, async (tx) => {
       const rows = await tx.select().from(schema.workspaceMembers);
       expect(rows).toEqual([]);
+    });
+  });
+
+  // Proof 14: RLS proofs for channels + channel_members
+  it("Proof 14: RLS proofs for channels + channel_members - isolation, no-context-denied, cross-tenant insert denied", async () => {
+    // 1. Verify FORCE ROW LEVEL SECURITY on channels and channel_members
+    const rlsRes = await adminClient.query(`
+      SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class
+      WHERE relname IN ('channels', 'channel_members')
+    `);
+    expect(rlsRes.rows.length).toBe(2);
+    for (const row of rlsRes.rows) {
+      expect(row.relrowsecurity).toBe(true);
+      expect(row.relforcerowsecurity).toBe(true);
+    }
+
+    // 2. Minimal grants: channels table has NO DELETE permission for empulz_app
+    await withTenantContext(appPool, {}, async (_tx, client) => {
+      let deleteError: { code?: string } | undefined;
+      try {
+        await client.query(
+          "DELETE FROM channels WHERE id = '00000000-0000-0000-0000-000000000000'",
+        );
+      } catch (err: unknown) {
+        deleteError = err as { code?: string };
+      }
+      expect(deleteError).toBeDefined();
+      expect(deleteError?.code).toBe("42501");
+    });
+
+    const adminDb = drizzle(adminClient, { schema });
+
+    const [wsA] = await adminDb
+      .insert(schema.workspaces)
+      .values({ slug: "ws-a-chan", name: "Workspace A" })
+      .returning();
+
+    const [wsB] = await adminDb
+      .insert(schema.workspaces)
+      .values({ slug: "ws-b-chan", name: "Workspace B" })
+      .returning();
+
+    const [userA] = await adminDb
+      .insert(schema.users)
+      .values({ email: "user-a-chan@example.com", displayName: "User A" })
+      .returning();
+
+    const [userB] = await adminDb
+      .insert(schema.users)
+      .values({ email: "user-b-chan@example.com", displayName: "User B" })
+      .returning();
+
+    // Insert channel in Workspace A and channel in Workspace B directly via admin
+    const [chA] = await adminDb
+      .insert(schema.channels)
+      .values({
+        workspaceId: wsA!.id,
+        type: "public",
+        name: "general-a",
+        createdBy: userA!.id,
+      })
+      .returning();
+
+    const [chB] = await adminDb
+      .insert(schema.channels)
+      .values({
+        workspaceId: wsB!.id,
+        type: "public",
+        name: "general-b",
+        createdBy: userB!.id,
+      })
+      .returning();
+
+    await adminDb.insert(schema.channelMembers).values([
+      { channelId: chA!.id, workspaceId: wsA!.id, userId: userA!.id },
+      { channelId: chB!.id, workspaceId: wsB!.id, userId: userB!.id },
+    ]);
+
+    // 3. Tenant Isolation: under Tenant A context, only Channel A is visible
+    await withTenantContext(appPool, { workspaceId: wsA!.id, userId: userA!.id }, async (tx) => {
+      const chRows = await tx.select().from(schema.channels);
+      expect(chRows.length).toBe(1);
+      expect(chRows[0]!.id).toBe(chA!.id);
+
+      const memRows = await tx.select().from(schema.channelMembers);
+      expect(memRows.length).toBe(1);
+      expect(memRows[0]!.channelId).toBe(chA!.id);
+    });
+
+    // Under Tenant B context, only Channel B is visible
+    await withTenantContext(appPool, { workspaceId: wsB!.id, userId: userB!.id }, async (tx) => {
+      const chRows = await tx.select().from(schema.channels);
+      expect(chRows.length).toBe(1);
+      expect(chRows[0]!.id).toBe(chB!.id);
+
+      const memRows = await tx.select().from(schema.channelMembers);
+      expect(memRows.length).toBe(1);
+      expect(memRows[0]!.channelId).toBe(chB!.id);
+    });
+
+    // 4. No-Context Denied: without tenant context, 0 rows returned
+    await withTenantContext(appPool, {}, async (tx) => {
+      const chRows = await tx.select().from(schema.channels);
+      expect(chRows).toEqual([]);
+
+      const memRows = await tx.select().from(schema.channelMembers);
+      expect(memRows).toEqual([]);
+    });
+
+    // 5. Cross-Tenant Insert Denied: inserting channel for wsB while in wsA context fails RLS WITH CHECK
+    await withTenantContext(appPool, { workspaceId: wsA!.id, userId: userA!.id }, async (tx) => {
+      let insertError: Error | undefined;
+      try {
+        await tx.insert(schema.channels).values({
+          workspaceId: wsB!.id,
+          type: "public",
+          name: "cross-tenant-channel",
+          createdBy: userA!.id,
+        });
+      } catch (err: unknown) {
+        insertError = err as Error;
+      }
+      expect(insertError).toBeDefined();
+      const pgErr = (insertError?.cause ?? insertError) as
+        { code?: string; message?: string } | undefined;
+      expect(pgErr?.code).toBe("42501");
+      expect(pgErr?.message).toMatch(/violates row-level security policy/);
+    });
+
+    // Cross-tenant channel_members insert denied
+    await withTenantContext(appPool, { workspaceId: wsA!.id, userId: userA!.id }, async (tx) => {
+      let insertError: Error | undefined;
+      try {
+        await tx.insert(schema.channelMembers).values({
+          channelId: chB!.id,
+          workspaceId: wsB!.id,
+          userId: userA!.id,
+        });
+      } catch (err: unknown) {
+        insertError = err as Error;
+      }
+      expect(insertError).toBeDefined();
+      const pgErr = (insertError?.cause ?? insertError) as
+        { code?: string; message?: string } | undefined;
+      expect(pgErr?.code).toBe("42501");
+      expect(pgErr?.message).toMatch(/violates row-level security policy/);
     });
   });
 });

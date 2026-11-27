@@ -13,6 +13,7 @@ declare module "fastify" {
   }
 }
 
+export * from "./channel-access.js";
 export { type WorkspaceRole } from "@empulz/shared";
 
 export const roleRank: Record<WorkspaceRole, number> = {

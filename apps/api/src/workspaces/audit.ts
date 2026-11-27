@@ -9,7 +9,14 @@ export interface TenantAuditParams {
     | "invite.redeemed"
     | "member.removed"
     | "member.left"
-    | "member.role_changed";
+    | "member.role_changed"
+    | "channel.created"
+    | "channel.archived"
+    | "channel.unarchived"
+    | "channel.joined"
+    | "channel.left"
+    | "channel.member_added"
+    | "channel.updated";
   actorId?: string | null;
   actorType?: "user" | "system";
   metadata?: Record<string, unknown>;

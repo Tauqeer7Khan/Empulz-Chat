@@ -19,6 +19,7 @@ import {
 } from "../authz/index.js";
 import { withTenantContext, withInviteLookup } from "../security/rls-context.js";
 import { recordTenantAuditLog } from "./audit.js";
+import { channelEvents } from "../realtime/channel-events.js";
 
 function slugify(name: string): string {
   const base = name
@@ -80,6 +81,37 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
            VALUES ($1, $2, 'owner', now())`,
           [workspaceId, principal.userId],
         );
+
+        // Auto-create public #general channel and add creator
+        const genRes = await client.query(
+          `INSERT INTO channels (id, workspace_id, type, name, topic, created_by)
+           VALUES (uuidv7(), $1, 'public', 'general', 'General discussion', $2)
+           RETURNING id`,
+          [workspaceId, principal.userId],
+        );
+        const generalChannelId = genRes.rows[0].id;
+
+        await client.query(
+          `INSERT INTO channel_members (channel_id, workspace_id, user_id)
+           VALUES ($1, $2, $3)`,
+          [generalChannelId, workspaceId, principal.userId],
+        );
+
+        await channelEvents.onMemberJoined(client, {
+          workspaceId,
+          channelId: generalChannelId,
+          userId: principal.userId,
+        });
+
+        await recordTenantAuditLog(client, {
+          workspaceId,
+          actorId: principal.userId,
+          actorType: "user",
+          action: "channel.created",
+          metadata: { channelId: generalChannelId, name: "general", type: "public" },
+          ipAddress: request.ip,
+          userAgent: request.headers["user-agent"],
+        });
 
         await recordTenantAuditLog(client, {
           workspaceId,
@@ -479,6 +511,35 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
             [lookup.workspace_id, principal.userId],
           );
 
+          // Auto-join public #general if it exists
+          const genRes = await client.query(
+            `SELECT id FROM channels WHERE workspace_id = $1 AND name = 'general' AND type = 'public'`,
+            [lookup.workspace_id],
+          );
+          if (genRes.rows.length > 0) {
+            const generalId = genRes.rows[0].id;
+            await client.query(
+              `INSERT INTO channel_members (channel_id, workspace_id, user_id)
+               VALUES ($1, $2, $3)
+               ON CONFLICT (channel_id, user_id) DO NOTHING`,
+              [generalId, lookup.workspace_id, principal.userId],
+            );
+            await channelEvents.onMemberJoined(client, {
+              workspaceId: lookup.workspace_id,
+              channelId: generalId,
+              userId: principal.userId,
+            });
+            await recordTenantAuditLog(client, {
+              workspaceId: lookup.workspace_id,
+              actorId: principal.userId,
+              actorType: "user",
+              action: "channel.joined",
+              metadata: { channelId: generalId },
+              ipAddress: request.ip,
+              userAgent: request.headers["user-agent"],
+            });
+          }
+
           // Increment use_count
           await client.query(
             `UPDATE workspace_invites
@@ -639,6 +700,27 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
               }
             }
 
+            // Find private channels user belongs to
+            const privRes = await client.query(
+              `SELECT cm.channel_id
+               FROM channel_members cm
+               JOIN channels c ON c.id = cm.channel_id
+               WHERE cm.workspace_id = $1 AND cm.user_id = $2 AND c.type = 'private'`,
+              [workspaceId, principal.userId],
+            );
+            const privateChannelIds = privRes.rows.map((r: { channel_id: string }) => r.channel_id);
+
+            // Delete non-DM channel_members rows
+            await client.query(
+              `DELETE FROM channel_members cm
+               USING channels c
+               WHERE cm.channel_id = c.id
+                 AND cm.workspace_id = $1
+                 AND cm.user_id = $2
+                 AND c.type <> 'dm'`,
+              [workspaceId, principal.userId],
+            );
+
             await client.query(
               `DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`,
               [workspaceId, principal.userId],
@@ -654,7 +736,7 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
               userAgent: request.headers["user-agent"],
             });
 
-            return { status: "ok" as const };
+            return { status: "ok" as const, privateChannelIds };
           },
         );
 
@@ -666,6 +748,21 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
               requestId: request.id,
             },
           });
+        }
+
+        // Publish to Valkey Pub/Sub channel "ctrl:membership" for each private channel
+        if ("privateChannelIds" in res && Array.isArray(res.privateChannelIds)) {
+          for (const cid of res.privateChannelIds) {
+            await valkey.publish?.(
+              "ctrl:membership",
+              JSON.stringify({
+                type: "channel.member_removed",
+                workspaceId,
+                channelId: cid,
+                userId: principal.userId,
+              }),
+            );
+          }
         }
 
         // Publish to Valkey Pub/Sub channel "ctrl:membership"
@@ -705,6 +802,27 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
             }
           }
 
+          // Find private channels user belongs to
+          const privRes = await client.query(
+            `SELECT cm.channel_id
+             FROM channel_members cm
+             JOIN channels c ON c.id = cm.channel_id
+             WHERE cm.workspace_id = $1 AND cm.user_id = $2 AND c.type = 'private'`,
+            [workspaceId, targetUserId],
+          );
+          const privateChannelIds = privRes.rows.map((r: { channel_id: string }) => r.channel_id);
+
+          // Delete non-DM channel_members rows
+          await client.query(
+            `DELETE FROM channel_members cm
+             USING channels c
+             WHERE cm.channel_id = c.id
+               AND cm.workspace_id = $1
+               AND cm.user_id = $2
+               AND c.type <> 'dm'`,
+            [workspaceId, targetUserId],
+          );
+
           await client.query(
             `DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`,
             [workspaceId, targetUserId],
@@ -720,7 +838,7 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
             userAgent: request.headers["user-agent"],
           });
 
-          return { status: "ok" as const };
+          return { status: "ok" as const, privateChannelIds };
         },
       );
 
@@ -738,6 +856,21 @@ export const workspaceRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
               requestId: request.id,
             },
           });
+        }
+      }
+
+      // Publish to Valkey Pub/Sub channel "ctrl:membership" for each private channel
+      if ("privateChannelIds" in res && Array.isArray(res.privateChannelIds)) {
+        for (const cid of res.privateChannelIds) {
+          await valkey.publish?.(
+            "ctrl:membership",
+            JSON.stringify({
+              type: "channel.member_removed",
+              workspaceId,
+              channelId: cid,
+              userId: targetUserId,
+            }),
+          );
         }
       }
 

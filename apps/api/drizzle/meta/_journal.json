@@ -36,6 +36,13 @@
       "when": 1795777400000,
       "tag": "0004_workspace_invites_and_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795777500000,
+      "tag": "0005_channels_and_members",
+      "breakpoints": true
     }
   ]
 }
