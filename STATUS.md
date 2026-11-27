@@ -1,6 +1,6 @@
 # ⚡ Empulz Chat — Real-Time Team Communication & Collaboration Platform
 
-[![Status: Planning Complete v2](https://img.shields.io/badge/Status-Planning_Complete_v2-orange?style=for-the-badge)](#-current-status--build-progress)
+[![Status: Planning Complete v3 - Demo Cut first](https://img.shields.io/badge/Status-Planning_Complete_v3_--_Demo_Cut_first-orange?style=for-the-badge)](#-current-status--build-progress)
 [![Name: Empulz Chat](https://img.shields.io/badge/Name-Empulz_Chat-7C3AED?style=for-the-badge)](#-project-purpose--vision)
 [![Architecture: Multi-Tenant Real-Time](https://img.shields.io/badge/Architecture-Multi--Tenant_Real--Time-0EA5E9?style=for-the-badge)](#-system-architecture)
 
@@ -8,7 +8,7 @@
 
 > Name finalized as **Empulz Chat** (replaced codename KOVA). Keep all brand strings centralized in `packages/shared/src/constants/brand.ts` so any future rename is a single-file change.
 
-> 🗓️ **Plan version:** v2 (authored 24 Nov 2026). v1 (23 Nov 2026) was the architecture + security blueprint. v2 adds the competitor gap analysis (Slack, Pumble, Discord), the developer's feature decisions, Discord-style roles/permissions, and a 4-tier roadmap (P0–P3).
+> 🗓️ **Plan version:** v3 (authored 27 Nov 2026). v1 (23 Nov 2026) was the architecture + security blueprint. v2 (24 Nov 2026) added the competitor gap analysis (Slack, Pumble, Discord), the developer's feature decisions, Discord-style roles/permissions, and a 4-tier roadmap (P0–P3). v3 adds the Demo Cut (Prototype) as the immediate first build target, prioritizing a fast-track working prototype (core chat essentials + Google Calendar & GitHub integrations) ahead of full-phase hardening.
 
 ---
 
@@ -22,7 +22,8 @@ This file is the **single source of truth** for the project. It contains:
 4. Rules for AI agents, and a live progress table + session log
 
 **Vocabulary used throughout**
-- **Tier** = feature priority bucket: **P0** (core launch), **P1** (after core is hardened), **P2** (later), **P3** (much later / scale).
+- **Tier** = feature priority bucket: **Tier D** (Demo Cut prototype, built first), **P0** (core launch), **P1** (after core is hardened), **P2** (later), **P3** (much later / scale).
+- **Tier D** = Demo Cut (Prototype), built before everything else so the developer can demo a fully working slice to leadership.
 - **Phase** = numbered build step inside the roadmap. Phases 0–9 make up P0. Later phases belong to P1/P2/P3.
 - **Deferred** = approved idea, but parked. Needs the developer's explicit permission before any work starts.
 - **On Hold** = developer has not decided yet (needs explanation/discussion). Do not build.
@@ -37,23 +38,92 @@ This file is the **single source of truth** for the project. It contains:
 
 ---
 
+## 🚀 DEMO CUT (Prototype)
+
+**Goal:** Provide an executive-ready, working prototype containing all essential team chat features in lightweight form, plus GitHub and Google Calendar integrations from day one. Built before Phase 0 remainder and Phase 1–9. After Demo Cut sign-off, we return to the standard phase roadmap to upgrade the lite parts to the full specification.
+
+### Demo Cut Sub-steps
+
+- **DC-0 Foundation:** 0.1 rename (done, `45edb28`), 0.2 infra (done, ports 5433/6380), 0.3 DB foundation + RLS (done, `03df04c`, follow-up `c06c2d2`), 0.4 API shell (Fastify 5, pino, health endpoints, graceful shutdown), 0.5 Web SPA shell (Vite, React 19, Tailwind v4, theme tokens, light/dark).
+- **DC-1 Auth Lite:** signup/login/logout; Argon2id; JWT 15m + rotating `HttpOnly` refresh cookie (`SameSite` set, Origin/CSRF check on refresh); `sessions` table; basic Valkey rate limit on auth endpoints; email auto-verified in DEV ONLY via a flag that is refused when `NODE_ENV=production`; WS single-use 30s ticket (`GETDEL`); profile (display name, initials avatar); audit log entries for login success/failure and integration connect/disconnect; Zod strict validation on every route.
+- **DC-2 Workspace & Channels Lite:** create workspace, simple invite link, workspace switcher, member list; hardcoded roles Owner/Admin/Member enforced ONLY through one seam function (`canAccessChannel` / `requireRole`) so the Phase 2 bitfield engine can replace it without touching callers; channels: public, private (membership-based), 1-on-1 DM (deterministic `dm_hash`); create/join/leave/archive, topic; admin can remove a member and the member's live sockets are evicted; basic system message "X joined".
+- **DC-3 Real-time Messaging Lite:** persist-first `POST /messages`, `client_msg_id` idempotency, UUIDv7, WS gateway (ws + Valkey Pub/Sub) fan-out filtered by channel membership, optimistic UI (sending/sent/failed + retry), keyset pagination (no `OFFSET`), edit with "(edited)" label (no history table yet), soft delete, Unicode emoji reactions, direct `@user` mentions (`mentions` table), client jittered exponential backoff + 15s ping/pong, reconnect catch-up via `after=last_id` PLUS refetch of the latest page (so edits/deletes are not missed, since seq/channel_events come later), chat write rate limit.
+- **DC-4 Chat UX essentials:** sidebar (channels + DMs), unread bold + mention pill (`last_read_message_id` + counters, no `COUNT(*)`), mark read on view, throttled typing indicator, multi-device presence dots (Valkey ZSET, no SQL writes), safe markdown-lite rendering from a validated AST (bold, italic, inline code, code block, http/https/mailto links; never `dangerouslySetInnerHTML`), emoji picker, plain textarea composer (Enter sends, Shift+Enter newline), date dividers + same-author grouping, load older on scroll up (no virtualization yet), dark/light mode, focus rings + prefers-reduced-motion, empty/loading/error states.
+- **DC-5 GitHub integration:** connect account via OAuth/GitHub App per "Integration Notes" (if App-vs-OAuth choice changes scope, STOP and ask the developer), read-only minimal scopes, `oauth_connections` table with AES-256-GCM encrypted tokens (`APP_ENCRYPTION_KEY`), disconnect revokes + audit-logged; unfurl cards for GitHub issue/PR/commit/repo links via a HOST-ALLOWLISTED fetcher (`api.github.com` only; no generic URL fetching in the demo), `link_unfurls` table; uses the connected user's token for private repos, unauthenticated for public. Needs a minimal `apps/worker` (BullMQ) for async unfurl jobs. Repo activity feed via webhook is STRETCH (needs a public tunnel).
+- **DC-6 Google Calendar integration:** Google OAuth with the minimal read-only Calendar scope (verify the exact scope before building), app stays in Google "Testing" mode with test users only (public verification is out of scope), encrypted tokens, BullMQ repeatable job reads current events and sets/clears status ("In a meeting" + emoji) on `workspace_members`; auto status must never override a manual status; user can disconnect; connect/disconnect audit-logged.
+- **DC-7 Demo readiness:** realistic seed data (3 users, several channels, DMs, messages, reactions, one GitHub link), `docs/DEMO.md` with a click-by-click 2-browser demo script, rehearsal run, reduced verification proofs (below), and a short "known limitations" list to tell the boss honestly.
+- **STRETCH (only after DC-7 is signed off, each needs developer OK):** basic Postgres FTS search (membership-filtered), file/image upload (needs dev storage decision, Open Item 9), `Cmd+K` quick switcher, GitHub repo activity feed.
+
+### Demo Cut Sign-off Checklist (Reduced Proofs)
+- [ ] Cross-tenant RLS isolation test passes; no context = 0 rows
+- [ ] Protected endpoints return 401 unauthenticated; non-member gets 403 on private channel/DM
+- [ ] Auth endpoints return 429 when rate limited; WS ticket replay rejected
+- [ ] Duplicate `POST /messages` with same `client_msg_id` inserts 1 row
+- [ ] Two browsers, two users: live message, reaction, edit, delete, typing, presence all work
+- [ ] Removed member loses live socket within seconds
+- [ ] OAuth tokens are encrypted at rest (verify in DB); disconnect revokes
+- [ ] GitHub link in chat renders a card; fetcher refuses any non-allowlisted host
+- [ ] Calendar event sets "In a meeting" status and clears it after; manual status is not overridden
+- [ ] `pnpm check` and `pnpm test:integration` pass
+
+### 💳 Demo Debt (Shortcuts Taken in Demo Cut, Paid Back in Full Phases)
+
+| Shortcut | Paid Back in |
+|---|---|
+| Email auto-verify in dev mode | Phase 1 (full email verification flow + token expiration) |
+| No 2FA / passkeys / password reset / Turnstile / HIBP | Phase 1 (WebAuthn passkeys, TOTP 2FA + recovery codes, reset flow, Turnstile, HIBP) |
+| Hardcoded roles (Owner/Admin/Member) using a temporary `role` column on `workspace_members` | Phase 2 (migrated to `roles` + `member_roles` tables) |
+| No permission overwrites or granular bitfield engine | Phase 2 (Discord-style permission bitfield + channel/category overwrites) |
+| Reconnect catch-up by `after=last_id` + refetch (no `seq` / `channel_events`) | Phase 3 (per-channel monotonic `seq` + `channel_events` catch-up log) |
+| No message edit history table, no 5s undo send | Phase 3 (`message_versions` table, undo send buffer) |
+| No virtualization, plain textarea composer, no delta-sync cache | Phase 4 (`@tanstack/react-virtual`, TipTap rich editor, client delta-sync cache) |
+| No DND schedules, per-channel notification preferences, or 45s smart push suppression | Phase 5 (granular notification prefs, DND schedules, BullMQ push suppression) |
+| GitHub fetcher is allowlist-only (`api.github.com`); no generic URL unfurler or file pipeline | Phase 6 (SSRF-hardened generic unfurler, R2 quarantine + AV + thumbnail pipeline) |
+| Google Calendar in test-user mode; no public app verification | Phase 8 / Open Item 7 (Google public app verification / Drive picker) |
+| No Admin Audit viewer UI, no automated backups (PITR), no OpenTelemetry / error tracking | Phase 0.6 (Worker observability skeleton) and Phase 9 (Admin Audit Viewer, backups drill) |
+
+### 🛑 Do Not Paint Into a Corner
+- Keep **UUIDv7** primary keys on all tables.
+- Keep PostgreSQL **Row Level Security (RLS)** with `FORCE ROW LEVEL SECURITY`.
+- Keep **`client_msg_id` idempotency** on message creation.
+- Keep **dormant thread columns** in the schema (`parent_message_id`, `reply_count`, `latest_reply_at`).
+- Keep **parameterized tenant context** (`set_config('app.current_workspace_id', $1, true)`).
+- Enforce roles and channel access strictly through the **single permission seam** function (`canAccessChannel` / `requireRole`) so Phase 2 replaces only the implementation, not callers.
+- Tenant context (workspace_id / user_id) must NEVER come from client-supplied headers, query params or body. It is derived only from the verified JWT/session plus a membership check in the database, then passed to withTenantContext.
+
+### 📦 Moved to Demo Cut (Mapping Table)
+
+| Feature | Was in Phase | Now in DC-step |
+|---|---|---|
+| Monorepo skeleton, Docker Compose, DB foundation + RLS | Phase 0 | DC-0 Foundation |
+| Fastify 5 API shell & React 19 SPA shell | Phase 0 | DC-0 Foundation |
+| Argon2id signup/login/logout, JWT + refresh cookie, sessions, basic rate limit, WS ticket | Phase 1 | DC-1 Auth Lite |
+| Workspaces, invite link, member list, basic channels, 1-on-1 DMs, socket eviction | Phase 2 | DC-2 Workspace & Channels Lite |
+| Persist-first messaging, UUIDv7, client_msg_id, WS fan-out, keyset pagination, edit/delete, reactions, @mentions | Phase 3 | DC-3 Real-time Messaging Lite |
+| Sidebar, unread indicators, typing, presence dots, markdown-lite, textarea composer, date dividers, load older | Phase 4 & 5 | DC-4 Chat UX Essentials |
+| GitHub account link, encrypted tokens, issue/PR unfurl cards (api.github.com allowlist) | Phase 8 | DC-5 GitHub Integration |
+| Google Calendar sync, encrypted tokens, automated "In a meeting" status worker job | Phase 8 | DC-6 Google Calendar Integration |
+
+---
+
 ## 🧭 Roadmap (Execution Order)
 
 **Goal:** Build a production-grade, secure, multi-tenant team messaging platform in clean vertical slices — demo-able, verifiable and hardened after every phase.
 
-### Tier P0 — Core Launch (Phases 0–9)
+### Tier D & Tier P0 — Demo Cut First, Then Core Launch (Phases 0–9)
 
 | Step | Phase | Focus | Status |
 |---|---|---|---|
-| 1 | **Phase 0: Foundation & Infra** | pnpm monorepo, Docker Compose (Postgres 18, Valkey, MinIO, Mailpit), Drizzle schema + UUIDv7 + RLS, API + Web SPA shells, `packages/shared`, structured logging + error tracking + OpenTelemetry skeleton | ⬜ |
-| 2 | **Phase 1: Auth & Security Core** | Argon2id, JWT + rotating refresh cookie, **email verification, password reset, TOTP 2FA + recovery codes, passkeys (WebAuthn)**, Turnstile + HIBP at signup, WS single-use 30s ticket, multi-layer Valkey rate limiter, immutable audit logger, session management | ⬜ |
-| 3 | **Phase 2: Workspace Shell, Channels & Roles/Permissions** | 4-zone UI shell, Workspaces, invites (`invites` table), unified `channels` (public/private/DM/group DM), **Discord-style custom roles + granular permission bitfield + channel/category overwrites**, pins (`pins` table), member list, socket-eviction on permission change | ⬜ |
-| 4 | **Phase 3: Core Real-Time Messaging** | HTTP persist-first `POST /messages` + `client_msg_id` idempotency, WS fan-out, **per-channel event sequence numbers**, optimistic UI, cursor pagination, **undo send (5s)**, **edit history + "(edited)" label**, soft delete, **system messages**, **Unicode emoji reactions**, **`@here` / `@channel` / `@everyone` + role mentions** | ⬜ |
-| 5 | **Phase 4: Frontend Polish** | `@tanstack/react-virtual` feed + upward scroll anchoring, TipTap rich composer (`@mentions`, `#channels`, `/slash`, code blocks), local cache delta-sync, **mark as unread / jump to first unread / jump to date / Unreads view**, **keyboard shortcuts + quick switcher (`Cmd+K` jumps to channels & people)**, **dark mode + accessibility basics** | ⬜ |
-| 6 | **Phase 5: Presence, Typing & Notifications** | Multi-device ZSET presence (viewport-scoped), throttled typing, zero-`COUNT(*)` unread badges, mention counters, DND/per-channel prefs, BullMQ 45s smart push suppression | ⬜ |
-| 7 | **Phase 6: Secure File Pipeline & Link Unfurling** | Direct-to-R2 presigned uploads, quarantine → magic-byte/AV → EXIF strip → thumbnail → promote, signed downloads, SSRF-safe unfurler | ⬜ |
-| 8 | **Phase 7: Multi-Tenant Search** | `Cmd+K` search with operators (`in:`, `from:`, `has:`, `before:`/`after:`), Postgres FTS + `pg_trgm`, strict pre-filter channel ACL (now permission-aware) | ⬜ |
-| 9 | **Phase 8: Integrations (late P0)** | **GitHub linkage** (link/PR/issue unfurl cards), **Google Calendar sync** (status/availability), **Google Drive** (link cards + Google Picker, limited-scope) | ⬜ |
+| 0 | **Demo Cut (Prototype)** | Fast-track working prototype: core chat essentials (lite) + GitHub and Google Calendar integrations | ⬜ |
+| 1 | **Phase 0: Foundation & Infra (Remainder)** | Worker observability skeleton (0.6: Sentry/GlitchTip, OpenTelemetry) + Phase 0 sign-off (0.7). *(0.1–0.5 moved into DC-0)* | ⬜ |
+| 2 | **Phase 1: Auth & Security Hardening** | Email verification flow, password reset, **TOTP 2FA + recovery codes, passkeys (WebAuthn)**, Turnstile + HIBP + disposable-email block, full multi-layer rate limiter, immutable audit logger hardening, session management UI | ⬜ |
+| 3 | **Phase 2: Roles, Permissions & Full Workspace Shell** | **Discord-style custom roles + granular permission bitfield + channel/category overwrites**, full 4-zone shell incl. Zone 4 drawer, pins (`pins` table), group DMs (`mpim`), full invites table, member eviction on permission change | ⬜ |
+| 4 | **Phase 3: Real-Time Messaging Upgrades** | **Per-channel monotonic event sequence numbers (`seq` + `channel_events` catch-up)**, **undo send (5s)**, **edit history (`message_versions` table)**, full system messages, **`@here` / `@channel` / `@everyone` + role mentions** | ⬜ |
+| 5 | **Phase 4: Frontend Polish & Rich UX** | `@tanstack/react-virtual` feed + upward scroll anchoring, TipTap rich composer (`@mentions`, `#channels`, `/slash`, code blocks), local cache delta-sync, **mark as unread / jump to first unread / jump to date / Unreads view**, **keyboard shortcuts + quick switcher (`Cmd+K` jumps to channels & people)**, full a11y pass | ⬜ |
+| 6 | **Phase 5: Presence & Notification Engine** | Granular notification preferences, DND schedules (work hours), BullMQ 45s smart push suppression, notification fan-out upgrades | ⬜ |
+| 7 | **Phase 6: Secure File Pipeline & Generic Link Unfurling** | Generic SSRF-hardened unfurler (beyond GitHub allowlist) + direct-to-R2 presigned uploads, quarantine → magic-byte/AV → EXIF strip → thumbnail → promote, signed downloads | ⬜ |
+| 8 | **Phase 7: Multi-Tenant Search** | `Cmd+K` search with operators (`in:`, `from:`, `has:`, `before:`/`after:`), Postgres FTS + `pg_trgm`, strict pre-filter channel ACL *(upgrades stretch FTS if built in Demo Cut)* | ⬜ |
+| 9 | **Phase 8: Integrations Expansion** | **Google Drive** (link cards + Google Picker, limited-scope), GitHub repo activity feed (if not built in DC-5 stretch), Calendar upgrades (public verification decision, OOO hook) | ⬜ |
 | 10 | **Phase 9: Hardening, Account Lifecycle, Ops & Verification** | Admin Audit Viewer, **account deletion + data export**, backups (PITR) + restore drill, automated security sweep (unauth, cross-tenant RLS, SSRF, rate-limit, permission-bypass, WS replay), Playwright multi-user E2E proofs | ⬜ |
 
 ### Tier P1 — After P0 Sign-Off (Phases 10–16, in this order)
@@ -85,7 +155,7 @@ This file is the **single source of truth** for the project. It contains:
 | 23 | Phase 22 | AI thread summaries + hybrid semantic search (`pgvector`) | ⬜ |
 | 24 | Phase 23 | File content search (PDF/DOCX/TXT text extraction; OCR optional). **Ask "do we really need this?" before starting** | ⬜ |
 
-**Rules:** Finish and verify each step before starting the next. Never start P1 before Phase 9 (P0 + hardening) is signed off. Never start Deferred / On Hold items without explicit permission (see sections below).
+**Rules:** The Demo Cut (Prototype) is built FIRST. After Demo Cut sign-off, continue with Phase 0 remainder (0.6, 0.7), then Phase 1 onward in order. Finish and verify each step before starting the next. Never start P1 before Phase 9 (P0 + hardening) is signed off. Never start Deferred / On Hold items without explicit permission (see sections below).
 
 ---
 
@@ -315,38 +385,46 @@ Legend: ✅ has, ◐ partial/paid/limited, ❌ no. "Empulz Chat" column shows th
 ## 🧱 Module Scope (Detailed)
 
 ### Module 1: Identity, Workspaces & Security Foundation
-- **P0:** email/password (Argon2id), email verification, password reset, short-lived JWT (15m) + rotating `HttpOnly` refresh cookie, **TOTP 2FA + hashed recovery codes + passkeys**, Turnstile/HIBP/disposable-email blocking, workspace creation, invite links, roles/permissions (see spec), RLS, immutable audit logs + admin viewer, multi-layer rate limiting, active session list + revoke device, account deletion, data export.
+- **Tier D (DC-1 Auth Lite & DC-2 Workspace Lite):** email/password (Argon2id), JWT 15m + rotating `HttpOnly` refresh cookie, `sessions` table, basic Valkey rate limit on auth endpoints, email auto-verified in dev only, WS single-use 30s ticket (`GETDEL`), profile (display name, initials avatar), workspace creation, simple invite link, member list, hardcoded roles (Owner/Admin/Member via single seam), audit log entries for auth and integration events, Zod validation.
+- **P0 (Phase 1 & 2 Remaining):** email verification flow, password reset, **TOTP 2FA + hashed recovery codes + passkeys**, Turnstile/HIBP/disposable-email blocking, Discord-grade custom roles & granular permission bitfield (replaces temporary roles), full multi-layer rate limiting, active session list + revoke device, immutable audit logger hardening, account deletion + data export (Phase 9).
 - **P1:** email-domain auto-join, invite allowlist, guest expiry dates, personal access log.
 - **P3 / On Hold:** OAuth social login (Google/GitHub sign-in, not yet decided), SSO/SCIM.
 
 ### Module 2: Channels & Direct Messaging
-- **P0:** unified `channels` (`public`, `private`, `dm`, `mpim`), deterministic `dm_hash`, create/archive, topic, join/leave, pins, permission overwrites.
+- **Tier D (DC-2 Channels Lite):** basic `channels` (`public`, `private`, 1-on-1 `dm` via deterministic `dm_hash`), create/archive, topic, join/leave, member removal + live socket eviction, basic system messages ("X joined").
+- **P0 (Phase 2 Remaining):** Discord-style custom roles + granular permission bitfield + channel/category overwrites, group DMs (`mpim`), pins (`pins` table), full invites table features, eviction on permission change.
 - **P1:** categories, default/auto-join channels, announcement channels, slow mode, channel brief.
 
 ### Module 3: Real-Time Messaging & Reactions
-- **P0:** persist-first HTTP create, UUIDv7, `client_msg_id` idempotency, optimistic UI (sending/sent/failed + retry), edit (with history) / soft-delete, undo send (5s), system messages, Unicode reactions, event sequence numbers, offline catch-up, mark-unread navigation.
+- **Tier D (DC-3 Real-Time Messaging Lite):** persist-first HTTP create, UUIDv7, `client_msg_id` idempotency, WS fan-out by channel membership, optimistic UI (sending/sent/failed + retry), edit (with `(edited)` label), soft delete, Unicode reactions, direct `@user` mentions (`mentions` table), client jittered exponential backoff + 15s ping/pong, reconnect catch-up via `after=last_id` + refetch, chat write rate limit.
+- **P0 (Phase 3 Remaining):** per-channel monotonic event sequence numbers (`seq` + `channel_events` catch-up log), undo send (5s), edit history (`message_versions` table), broadcast mentions (`@here` / `@channel` / `@everyone`) + role mentions, full system messages.
 - **P1:** forwarding + shared-message cards, ephemeral/one-time messages, scheduled send, saved items, reminders, polls.
 - **Deferred:** threads, custom emoji, GIF picker.
 
 ### Module 4: Rich Composer & Virtualized Feed
-- **P0:** TipTap JSON (`body_blocks JSONB` + `plain_text`), `@`/`#`/`/` autocomplete, code blocks, virtualized feed with scroll anchoring, instant channel switching via cache, shortcuts/quick switcher.
+- **Tier D (DC-4 Chat UX Essentials):** sidebar (channels + DMs), unread bold + mention pill (`last_read_message_id` + counters, no `COUNT(*)`), mark read on view, safe markdown-lite rendering from validated AST, emoji picker, plain textarea composer, date dividers + same-author grouping, load older on scroll up (no virtualization), light/dark mode, focus rings, a11y basics.
+- **P0 (Phase 4 Remaining):** TipTap rich composer (`body_blocks JSONB` + `plain_text`), `@`/`#`/`/` autocomplete, code blocks, virtualized feed with scroll anchoring (`@tanstack/react-virtual`), instant channel switching via local delta-sync cache, shortcuts/quick switcher (`Cmd+K`), full a11y pass.
 
 ### Module 5: Presence, Typing & Notifications
-- **P0:** Valkey ZSET multi-device presence, viewport subscriptions, typing throttle (1 emit / 3s), zero-`COUNT(*)` unread state, mention counters, DND + per-channel prefs, 45s smart push suppression.
-- **P1:** keyword highlight alerts, notification schedules (work hours), out-of-office.
+- **Tier D (DC-4):** Valkey ZSET multi-device presence dots, throttled typing indicator (1 emit / 3s).
+- **P0 (Phase 5 Remaining):** DND + per-channel notification preferences, 45s smart push suppression, notification fan-out upgrades.
+- **P1:** keyword highlight alerts, notification schedules (work hours), out-of-office auto-reply.
 - **P3:** Web Push (VAPID), FCM, APNs.
 - *No notification emails.* Only transactional auth emails (verification, reset, security alerts like "new login").
 
 ### Module 6: Secure File Pipeline & Link Unfurling
-- **P0:** direct-to-R2 presigned PUT (`quarantine/`), quotas, async pipeline (magic-byte → AV → EXIF strip + WebP thumb → `ready/`), signed downloads, SSRF-hardened unfurler (also powers GitHub/Drive link cards).
+- **Tier D (DC-5):** Host-allowlisted GitHub cards (`api.github.com` only); no file pipeline or generic unfurler in demo.
+- **P0 (Phase 6 Remaining):** Generic SSRF-hardened unfurler + direct-to-R2 presigned PUT (`quarantine/`), quotas, async pipeline (magic-byte → AV → EXIF strip + WebP thumb → `ready/`), signed downloads.
 
 ### Module 7: Search
-- **P0:** `Cmd+K` global search, operators, FTS + `pg_trgm`, permission-aware pre-filter ACL.
+- **Tier D (Stretch):** Basic Postgres FTS search (membership-filtered, stretch).
+- **P0 (Phase 7 Remaining):** `Cmd+K` global search, operators (`in:`, `from:`, `has:`, `before:`/`after:`), Postgres FTS + `pg_trgm`, permission-aware pre-filter ACL.
 - **P3:** Meilisearch/Typesense, file-content search, semantic/AI search.
 - **Ephemeral / one-time messages are excluded from search indexes.**
 
 ### Module 8: Integrations (P0, Phase 8)
-See "Integration Notes".
+- **Tier D (DC-5 & DC-6):** GitHub account linkage (OAuth/App, encrypted tokens, issue/PR unfurl cards via host allowlist) + Google Calendar sync (read-only calendar scope in test-user mode, encrypted tokens, BullMQ repeatable job for "In a meeting" status).
+- **P0 (Phase 8 Remaining):** Google Drive (link cards + Google Picker), GitHub repo activity webhook feed (if not built in DC-5 stretch), Calendar upgrades (public verification, OOO hook). See "Integration Notes".
 
 ### Module 9: Community Governance (P1)
 Moderation kit, polls, onboarding flows, events, role requests, categories.
@@ -659,45 +737,57 @@ pnpm dev                              # Web + API + Worker
 
 ## 🚧 Current Status & Build Progress
 
-**Overall: 🟡 IN PROGRESS — Phase 0 Foundation & Infra (Demo Cut DC-0)**  
-**Current Step:** 0.3 done. Next: 0.4 + 0.5 (combined)
+**Overall: 🟡 IN PROGRESS — Demo Cut (Prototype)**  
+**Current Step:** Step 0 Demo Cut in progress: 0.3 done. Next: 0.4 + 0.5 (combined)
 
-| Phase | Tier | Scope | Status |
+| Step / Phase | Tier | Scope | Status |
 |---|---|---|---|
-| 0. Foundation & Infra (DC-0) | P0 | Monorepo, Compose, schema+RLS, shells, logging/error tracking | 🟡 |
-
-### Demo Cut DC-0: Foundation & Infra
-- [x] **0.1 Rename & Repo Skeleton:** Codename KOVA -> Empulz Chat, monorepo root setup, packages/shared constants & tests (`45edb28`).
-- [x] **0.2 Infra & Environment Validation:** Docker Compose (Postgres 18, Valkey, Mailpit), .env.example, zod serverEnvSchema (ports 5433/6380).
-- [x] **0.3 Database Foundation:** Drizzle schema (workspaces, users, workspace_members, audit_logs), UUIDv7, RLS, tenant-context helper, 10 RLS proof tests (`03df04c`, follow-up `c06c2d2`).
-- [ ] **0.4 + 0.5 API & Web SPA Shells (combined):** Fastify 5 HTTP + WS server skeleton, health route, tenant context plugin; Vite + React 19 + Tailwind v4 shell.
-- [ ] **0.6 Worker Shell & Observability:** BullMQ worker skeleton + structured logging / OpenTelemetry skeleton.
-- [ ] **0.7 Phase 0 Sign-off:** Verification suite passing end-to-end.
-| 1. Auth & Security Core | P0 | Argon2id, JWT, email verify/reset, TOTP+recovery, passkeys, Turnstile/HIBP, WS ticket, rate limiter, audit logger | ⬜ |
-| 2. Workspace Shell, Channels & Roles | P0 | 4-zone shell, workspaces, invites, unified channels, roles/permissions/overwrites, pins, socket eviction | ⬜ |
-| 3. Core Real-Time Messaging | P0 | persist-first, idempotency, event seq, undo send, edit history, system msgs, Unicode reactions, broadcast mentions | ⬜ |
-| 4. Frontend Polish | P0 | virtualized feed, rich composer, unread navigation, shortcuts/quick switcher, dark mode, a11y | ⬜ |
-| 5. Presence, Typing & Notifications | P0 | ZSET presence, typing, unread/mention badges, smart push suppression | ⬜ |
-| 6. Files & Link Unfurling | P0 | R2 presigned, quarantine pipeline, signed downloads, SSRF-safe unfurler | ⬜ |
-| 7. Search | P0 | `Cmd+K`, operators, FTS+trgm, permission-aware ACL | ⬜ |
-| 8. Integrations | P0 | GitHub, Google Calendar, Google Drive | ⬜ |
-| 9. Hardening, Lifecycle & Verification | P0 | Audit viewer, account deletion/export, backups+restore drill, security sweep, E2E proofs | ⬜ |
-| 10. Channel Org & Teams | P1 | Categories, auto-join, announcement, slow mode, user groups, role requests | ⬜ |
-| 11. Moderation Kit | P1 | Reports, mute/timeout/ban/kick, word filters, spam rules | ⬜ |
-| 12. Polls, Saved, Reminders, Scheduled Send | P1 | | ⬜ |
-| 13. Notification Extras & Out-of-Office | P1 | Keyword alerts, schedules, OOO auto-reply | ⬜ |
-| 14. Privacy & Sharing | P1 | Ephemeral/one-time, access log, forwarding, channel brief | ⬜ |
-| 15. Onboarding & Access Rules | P1 | Onboarding flows, events, domain auto-join, allowlist, guest expiry | ⬜ |
-| 16. Simple Admin Analytics | P1 | Nightly rollup dashboard | ⬜ |
-| 17. Visual Workflow Builder | P2 | | ⬜ |
-| 18. Bots/Webhooks/Block Kit/MCP (confirm) | P2 | | ⬜ |
-| 19. Desktop + Mobile + Push | P3 | | ⬜ |
-| 20. Slack & Pumble Import | P3 | | ⬜ |
-| 21. Scale Path + EKM | P3 | | ⬜ |
-| 22. AI Summaries + Semantic Search | P3 | | ⬜ |
-| 23. File Content Search | P3 | "Do I really need this?" check | ⬜ |
+| **Demo Cut (Prototype)** | Tier D | Fast-track prototype: core chat essentials (lite) + GitHub and Google Calendar integrations | 🟡 |
+| **Phase 0: Foundation & Infra (Remainder)** | P0 | Worker observability skeleton (0.6: Sentry/GlitchTip, OpenTelemetry) + Phase 0 sign-off (0.7). *(0.1–0.5 in DC-0)* | ⬜ |
+| **Phase 1: Auth & Security Hardening** | P0 | Email verification flow, password reset, **TOTP 2FA + recovery codes, passkeys (WebAuthn)**, Turnstile + HIBP + disposable-email block, full multi-layer rate limiter, immutable audit logger hardening, session management UI | ⬜ |
+| **Phase 2: Roles, Permissions & Full Workspace Shell** | P0 | **Discord-style custom roles + granular permission bitfield + channel/category overwrites**, full 4-zone shell incl. Zone 4 drawer, pins (`pins` table), group DMs (`mpim`), full invites table, member eviction on permission change | ⬜ |
+| **Phase 3: Real-Time Messaging Upgrades** | P0 | **Per-channel monotonic event sequence numbers (`seq` + `channel_events` catch-up)**, **undo send (5s)**, **edit history (`message_versions` table)**, full system messages, **`@here` / `@channel` / `@everyone` + role mentions** | ⬜ |
+| **Phase 4: Frontend Polish & Rich UX** | P0 | `@tanstack/react-virtual` feed + upward scroll anchoring, TipTap rich composer (`@mentions`, `#channels`, `/slash`, code blocks), local cache delta-sync, **mark as unread / jump to first unread / jump to date / Unreads view**, **keyboard shortcuts + quick switcher (`Cmd+K` jumps to channels & people)**, full a11y pass | ⬜ |
+| **Phase 5: Presence & Notification Engine** | P0 | Granular notification preferences, DND schedules (work hours), BullMQ 45s smart push suppression, notification fan-out upgrades | ⬜ |
+| **Phase 6: Secure File Pipeline & Generic Link Unfurling** | P0 | Generic SSRF-hardened unfurler (beyond GitHub allowlist) + direct-to-R2 presigned uploads, quarantine → magic-byte/AV → EXIF strip → thumbnail → promote, signed downloads | ⬜ |
+| **Phase 7: Multi-Tenant Search** | P0 | `Cmd+K` search with operators (`in:`, `from:`, `has:`, `before:`/`after:`), Postgres FTS + `pg_trgm`, strict pre-filter channel ACL *(upgrades stretch FTS if built in Demo Cut)* | ⬜ |
+| **Phase 8: Integrations Expansion** | P0 | **Google Drive** (link cards + Google Picker, limited-scope), GitHub repo activity feed (if not built in DC-5 stretch), Calendar upgrades (public verification decision, OOO hook) | ⬜ |
+| **Phase 9: Hardening, Lifecycle & Verification** | P0 | Admin Audit Viewer, **account deletion + data export**, backups (PITR) + restore drill, automated security sweep (unauth, cross-tenant RLS, SSRF, rate-limit, permission-bypass, WS replay), Playwright multi-user E2E proofs | ⬜ |
+| **Phase 10: Channel Org & Teams** | P1 | Categories, auto-join, announcement, slow mode, user groups, role requests | ⬜ |
+| **Phase 11: Moderation Kit** | P1 | Reports, mute/timeout/ban/kick, word filters, spam rules | ⬜ |
+| **Phase 12: Polls, Saved, Reminders, Scheduled Send** | P1 | Native polls, saved items, reminders, scheduled send | ⬜ |
+| **Phase 13: Notification Extras & Out-of-Office** | P1 | Keyword alerts, schedules, OOO auto-reply | ⬜ |
+| **Phase 14: Privacy & Sharing** | P1 | Ephemeral/one-time, access log, forwarding, channel brief | ⬜ |
+| **Phase 15: Onboarding & Access Rules** | P1 | Onboarding flows, events, domain auto-join, allowlist, guest expiry | ⬜ |
+| **Phase 16: Simple Admin Analytics** | P1 | Nightly rollup dashboard | ⬜ |
+| **Phase 17: Visual Workflow Builder** | P2 | Visual workflow builder (join → welcome DM → assign role) | ⬜ |
+| **Phase 18: Bots/Webhooks/Block Kit/MCP (confirm)** | P2 | Confirm scope before building | ⬜ |
+| **Phase 19: Desktop + Mobile + Push** | P3 | Tauri v2 + Flutter + Web Push / FCM / APNs | ⬜ |
+| **Phase 20: Slack & Pumble Import** | P3 | Import from Slack and Pumble only | ⬜ |
+| **Phase 21: Scale Path + EKM** | P3 | Meilisearch/Typesense, Centrifugo, partitioning, EKM | ⬜ |
+| **Phase 22: AI Summaries + Semantic Search** | P3 | AI thread summaries + `pgvector` semantic search | ⬜ |
+| **Phase 23: File Content Search** | P3 | PDF/DOCX/TXT text extraction ("do we really need this?" check) | ⬜ |
 | — Deferred items | — | See Deferred section; permission required | 🅿️ |
 | — On Hold items | — | See On Hold section; discuss first | ⏸️ |
+
+### Demo Cut Sub-steps Progress
+- [ ] **DC-0 Foundation:**
+  - [x] 0.1 Rename & Repo Skeleton (`45edb28`)
+  - [x] 0.2 Infra & Environment Validation (ports 5433/6380)
+  - [x] 0.3 Database Foundation + RLS (`03df04c`, follow-up `c06c2d2`)
+  - [ ] 0.4 API Shell (Fastify 5, pino, health endpoints, graceful shutdown)
+  - [ ] 0.5 Web SPA Shell (Vite, React 19, Tailwind v4, theme tokens, light/dark)
+- [ ] **DC-1 Auth Lite:** signup/login/logout, Argon2id, JWT 15m + refresh cookie, sessions, Valkey rate limit, dev auto-verify, WS ticket, profile, audit log, Zod
+- [ ] **DC-2 Workspace & Channels Lite:** workspace create/switch, invite link, member list, single permission seam, public/private/DM, socket eviction
+- [ ] **DC-3 Real-time Messaging Lite:** persist-first, client_msg_id, UUIDv7, WS fan-out, keyset pagination, edit label, soft delete, reactions, @mentions, reconnect catch-up, chat rate limit
+- [ ] **DC-4 Chat UX Essentials:** sidebar, unread bold + mention pill, mark read, typing, presence dots (ZSET), markdown-lite AST, emoji picker, textarea composer, date dividers, load older
+- [ ] **DC-5 GitHub Integration:** account connect via OAuth/App, encrypted tokens, issue/PR unfurl cards (api.github.com allowlist), BullMQ unfurl worker
+- [ ] **DC-6 Google Calendar Integration:** Google OAuth (read-only calendar, test-user mode), encrypted tokens, BullMQ repeatable job for "In a meeting" status
+- [ ] **DC-7 Demo Readiness:** seed data, docs/DEMO.md script, rehearsal run, reduced verification proofs, known limitations list
+
+### Phase 0 Remainder (Post-Demo Cut)
+- [ ] **0.6 Worker Shell & Observability:** BullMQ worker skeleton + structured logging / OpenTelemetry skeleton
+- [ ] **0.7 Phase 0 Sign-off:** Verification suite passing end-to-end
 
 ### Session Log (Update After Every Session)
 - ✅ **Planning v1 (23 Nov 2026):** Slack & Pumble architectural teardown, locked 2026 stack, unified schema, failure-mode playbook, security spec, 11-phase roadmap.
@@ -706,6 +796,7 @@ pnpm dev                              # Web + API + Worker
 - ⚠️ **Step 0.2:** MinIO image was no longer pullable. Dev object storage removed from Compose for now; choose an S3-compatible dev tool before Phase 6.
 - ✅ **Database Foundation (Step 0.3):** Drizzle schema (workspaces, users, workspace_members, audit_logs), native PostgreSQL 18 UUIDv7 PKs, RLS with NULLIF-safe GUC helper functions, `withTenantContext` helper with Zod UUID pre-validation and transaction-scoped `set_config`, idempotent remote-guarded seeder, and comprehensive 10-proof integration test suite passing 100%. Next step: Step 0.4 (Fastify 5 API shell). Deviations/assumptions: Follow-up audit confirmed `users` table matches the exact 9 columns (`id`, `email`, `email_verified_at`, `password_hash`, `display_name`, `avatar_url`, `totp_enabled`, `deleted_at`, `created_at`) with status/DND columns correctly located on `workspace_members`, verified migration role separation (DATABASE_MIGRATION_URL for DDL/seed/test-setup vs DATABASE_URL for runtime/RLS), and locked minimal table grants via migration 0002.
 - 📋 **Housekeeping (Step 0.3 -> 0.4):** TODO in 0.4: remove `|| ...` fallbacks for DATABASE_MIGRATION_URL in migrate.ts, seed.ts, test-setup.ts, drizzle.config.ts (fail hard if unset) and make the remote guard run unconditionally.
+- ✅ **Planning v3 (27 Nov 2026):** Demo Cut added as first build target; scope moved out of Phases 0–8 into DC-0..DC-7; rules 3 and 12 amended, rule 17 added. Current step: 0.3 (DB foundation done). Next: 0.4 + 0.5.
 
 ### Open Items (Need Developer Input)
 1. **Ping etiquette hints** — assumed to mean heavy `@channel/@here/@everyone` usage (confirm when Deferred item #5 starts).
@@ -717,7 +808,7 @@ pnpm dev                              # Web + API + Worker
 7. **Google verification** — decide whether Calendar/Drive stays in test-user mode or goes through Google's public-app verification.
 8. **Workspace-level "require 2FA"** — optional P1 candidate; confirm.
 9. **Dev object storage tool** (MinIO no longer pullable). Decide before Phase 6.
-10. **Tenant context extraction source** — Tenant context (workspace_id / user_id) must NEVER come from client-supplied headers, query params or body. Derived only from verified JWT/session plus a membership check in the database, then passed to withTenantContext.
+10. **Google Calendar scope choice and test-user list; GitHub App vs OAuth App choice** (decide at DC-5/DC-6 start).
 11. **audit_logs.workspace_id is NOT NULL, but DC-1 needs account-level audit events** (login failure happens before any workspace is known). Decide at DC-1 start. Candidate: nullable workspace_id for account-level events with a dedicated RLS policy.
 12. **Dev object storage choice** (already Open Item 9) is required only if the Stretch file upload is picked.
 
@@ -756,7 +847,7 @@ pnpm dev                              # Web + API + Worker
 
 1. **Read this entire `STATUS.md` before writing any code.** Do not change locked architectural/security decisions without explicit developer approval.
 2. **Obey the Tech Stack & Banned Patterns.** Never introduce `OFFSET` pagination on messages, `UUIDv4` message PKs, JWTs in WS URLs, raw HTML rendering, or API-proxied uploads.
-3. **Build strictly in vertical slices, in phase order (0 → 23).** Each phase must be runnable and verified before the next. **Never start P1 before Phase 9 is signed off; never start P2/P3 before P1 is done** unless the developer says so.
+3. **Build strictly in vertical slices, in phase order (0 → 23).** Each phase must be runnable and verified before the next. **Never start P1 before Phase 9 is signed off; never start P2/P3 before P1 is done** unless the developer says so. *Exception approved by the developer: the Demo Cut is built FIRST, before Phase 0's remaining steps. After Demo Cut sign-off, continue Phase 0 remainder, then Phase 1 onward in order.*
 4. **Never build Deferred, On Hold or Rejected items.** Do not scaffold, stub or "prepare" them. If you think one is needed, **stop and ask the developer**, explaining why. Only the explicitly listed dormant thread columns exist in the schema.
 5. **Enforce the Security Pipeline on EVERY route:** `Origin → Rate Limit → Auth → Tenant RLS Context → Permission Check → Zod → Parameterized Query → Audit Log (where applicable)`.
 6. **Never weaken security to fix a bug.** Do not disable RLS, bypass permission checks, skip SSRF checks, make buckets public, or skip idempotency.
@@ -765,14 +856,12 @@ pnpm dev                              # Web + API + Worker
 9. **English only.** All UI strings in English; do not add i18n/RTL machinery (i18n is On Hold).
 10. **Database resets need a remote guard:** seed/reset scripts refuse non-localhost `DATABASE_URL` unless `ALLOW_REMOTE_RESET=1`.
 11. **One-time/ephemeral messages** must never enter search indexes, notification previews, forwards, unfurls or client caches. Do not promise screenshot protection in the UI.
-12. **Write verification proofs for every phase:** RBAC/permission denial (403), cross-tenant RLS isolation, rate-limit enforcement (429), real-time multi-client delivery, and (from Phase 3) event-seq catch-up with zero duplicates/gaps.
+12. **Write verification proofs for every phase:** RBAC/permission denial (403), cross-tenant RLS isolation, rate-limit enforcement (429), real-time multi-client delivery, and (from Phase 3) event-seq catch-up with zero duplicates/gaps. *For the Demo Cut, the reduced proof list in the Demo Cut section applies. The full proof list applies from the phase that upgrades each area.*
 13. **Ask before assuming.** If a requirement is ambiguous or touches an Open Item, ask the developer.
 14. **Update this file at the end of EVERY coding session:** tick the Build Progress table, add a Session Log entry (what was built, deviations, next step), update Open Items, and move items between Approved / Deferred / On Hold / Rejected only on the developer's instruction. Always note the **current phase** and **next phase** at the top of the log entry.
 15. **Respond to the developer in simple English (or Hinglish).** Explain unfamiliar concepts plainly, and give resource cost + a recommendation when asking for decisions.
 16. **Never push or publish the repo.** No git remote, no git push, no GitHub repo creation. The project is private and local-only until the developer says otherwise.
-
-### 🛑 Do Not Paint Into a Corner
-- Tenant context (`workspace_id` / `user_id`) must NEVER come from client-supplied headers, query params or body. It is derived only from the verified JWT/session plus a membership check in the database, then passed to `withTenantContext`.
+17. **Demo Cut shortcuts must be recorded in the Demo Debt table.** Security non-negotiables still apply in the Demo Cut: RLS, Argon2id, Zod, Origin check, WS ticket, encrypted OAuth tokens, no raw HTML rendering, no OFFSET on messages.
 
 ---
 
