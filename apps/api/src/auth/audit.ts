@@ -10,7 +10,9 @@ export interface AccountAuditParams {
     | "auth.verify_email_requested"
     | "auth.email_verified"
     | "auth.password_reset_requested"
-    | "auth.password_reset_completed";
+    | "auth.password_reset_completed"
+    | "auth.session_revoked"
+    | "auth.sessions_other_revoked";
   actorId?: string | null;
   actorType?: "user" | "system";
   metadata?: Record<string, unknown>;

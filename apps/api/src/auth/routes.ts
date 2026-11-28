@@ -11,10 +11,14 @@ import {
 } from "@empulz/shared";
 import type { AppDependencies } from "../app.js";
 import {
+  activeSessionsResponseSchema,
+  apiErrorSchema,
   authSessionResponseSchema,
   genericOkSchema,
   okMessageResponseSchema,
   openApiDoc,
+  revokeOtherSessionsResponseSchema,
+  sessionIdParamSchema,
   userSummarySchema,
 } from "../openapi.js";
 import { hashPassword, verifyPassword, dummyVerifyPassword } from "./argon2.js";
@@ -1015,6 +1019,178 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
       return reply.status(200).send({
         ok: true,
         message: "Password reset successfully. Please log in with your new password.",
+      });
+    },
+  );
+
+  // GET /api/v1/auth/sessions
+  fastify.get(
+    "/auth/sessions",
+    {
+      ...openApiDoc({
+        tags: ["Auth"],
+        summary: "List active sessions for the current authenticated user",
+        bearerAuth: true,
+        response: { 200: activeSessionsResponseSchema },
+      }),
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const principal = request.principal!;
+      const res = await db.query(
+        `SELECT id, user_agent, ip_address, created_at, last_seen_at
+         FROM sessions
+         WHERE user_id = $1
+           AND revoked_at IS NULL
+           AND expires_at > now()
+         ORDER BY last_seen_at DESC, created_at DESC`,
+        [principal.userId],
+      );
+
+      const rows = (res.rows ?? []) as Array<{
+        id: string;
+        user_agent: string | null;
+        ip_address: string | null;
+        created_at: Date | string;
+        last_seen_at: Date | string;
+      }>;
+
+      return reply.status(200).send({
+        sessions: rows.map((row) => ({
+          id: row.id,
+          userAgent: row.user_agent ?? null,
+          ipAddress: row.ip_address ?? null,
+          createdAt:
+            row.created_at instanceof Date
+              ? row.created_at.toISOString()
+              : new Date(row.created_at).toISOString(),
+          lastActiveAt:
+            row.last_seen_at instanceof Date
+              ? row.last_seen_at.toISOString()
+              : new Date(row.last_seen_at).toISOString(),
+          isCurrent: row.id === principal.sessionId,
+        })),
+      });
+    },
+  );
+
+  // DELETE /api/v1/auth/sessions/other
+  fastify.delete(
+    "/auth/sessions/other",
+    {
+      ...openApiDoc({
+        tags: ["Auth"],
+        summary: "Revoke all active sessions except the caller's current session",
+        bearerAuth: true,
+        response: { 200: revokeOtherSessionsResponseSchema },
+      }),
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const principal = request.principal!;
+      const revokedRes = await db.query(
+        `UPDATE sessions
+         SET revoked_at = now()
+         WHERE user_id = $1
+           AND id <> $2
+           AND revoked_at IS NULL
+         RETURNING id`,
+        [principal.userId, principal.sessionId],
+      );
+
+      const revokedRows = (revokedRes.rows ?? []) as Array<{ id: string }>;
+      for (const sessionRow of revokedRows) {
+        await publishControlEvent(
+          valkey,
+          CTRL_SESSION_CHANNEL,
+          { type: "session.revoked", sessionId: sessionRow.id, userId: principal.userId },
+          request.log,
+        );
+      }
+
+      await recordAccountAuditLog(db, {
+        action: "auth.sessions_other_revoked",
+        actorId: principal.userId,
+        metadata: { revokedCount: revokedRows.length },
+        ipAddress: request.ip,
+        userAgent: request.headers["user-agent"],
+      });
+
+      return reply.status(200).send({
+        ok: true,
+        revokedCount: revokedRows.length,
+        message: "All other sessions revoked",
+      });
+    },
+  );
+
+  // DELETE /api/v1/auth/sessions/:sessionId
+  fastify.delete(
+    "/auth/sessions/:sessionId",
+    {
+      ...openApiDoc({
+        tags: ["Auth"],
+        summary: "Revoke a specific active session belonging to the current user",
+        bearerAuth: true,
+        params: sessionIdParamSchema,
+        response: { 200: okMessageResponseSchema, 404: apiErrorSchema },
+      }),
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const principal = request.principal!;
+      const { sessionId } = sessionIdParamSchema.parse(request.params);
+
+      if (sessionId === principal.sessionId) {
+        return reply.status(400).send({
+          error: {
+            code: "CANNOT_REVOKE_CURRENT_SESSION",
+            message: "Cannot revoke your current session. Use logout instead.",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const revokedRes = await db.query(
+        `UPDATE sessions
+         SET revoked_at = now()
+         WHERE id = $1
+           AND user_id = $2
+           AND revoked_at IS NULL
+           AND expires_at > now()
+         RETURNING id`,
+        [sessionId, principal.userId],
+      );
+
+      const revokedRow = (revokedRes.rows ?? [])[0] as { id: string } | undefined;
+      if (!revokedRow) {
+        return reply.status(404).send({
+          error: {
+            code: "SESSION_NOT_FOUND",
+            message: "Session not found",
+            requestId: request.id,
+          },
+        });
+      }
+
+      await publishControlEvent(
+        valkey,
+        CTRL_SESSION_CHANNEL,
+        { type: "session.revoked", sessionId: revokedRow.id, userId: principal.userId },
+        request.log,
+      );
+
+      await recordAccountAuditLog(db, {
+        action: "auth.session_revoked",
+        actorId: principal.userId,
+        metadata: { sessionId: revokedRow.id },
+        ipAddress: request.ip,
+        userAgent: request.headers["user-agent"],
+      });
+
+      return reply.status(200).send({
+        ok: true,
+        message: "Session revoked successfully",
       });
     },
   );

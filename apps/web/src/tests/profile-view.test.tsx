@@ -2,8 +2,22 @@ import React from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ProfileView } from "../views/profile-view";
 import { useAuthStore } from "../stores/auth";
+
+function renderProfile() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <ProfileView />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
 
 describe("ProfileView Component", () => {
   beforeEach(() => {
@@ -21,11 +35,14 @@ describe("ProfileView Component", () => {
   });
 
   it("renders email as read-only and displays current display name", () => {
-    render(
-      <MemoryRouter>
-        <ProfileView />
-      </MemoryRouter>,
-    );
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      json: async () => ({ sessions: [] }),
+    });
+
+    renderProfile();
 
     const emailInput = screen.getByLabelText(/email address/i);
     expect(emailInput).toBeDisabled();
@@ -38,6 +55,14 @@ describe("ProfileView Component", () => {
   it("validates displayName and submits PATCH /me to update profile", async () => {
     let patchPayload: { displayName?: string } | undefined;
     global.fetch = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/auth/sessions")) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => ({ sessions: [] }),
+        };
+      }
       if (url.includes("/api/v1/me") && init?.method === "PATCH") {
         patchPayload = JSON.parse(init.body as string) as { displayName?: string };
         return {
@@ -57,11 +82,7 @@ describe("ProfileView Component", () => {
       return { ok: false, status: 404 };
     });
 
-    render(
-      <MemoryRouter>
-        <ProfileView />
-      </MemoryRouter>,
-    );
+    renderProfile();
 
     const displayNameInput = screen.getByLabelText(/display name/i);
     const saveButton = screen.getByRole("button", { name: /save changes/i });
@@ -71,7 +92,7 @@ describe("ProfileView Component", () => {
     fireEvent.click(saveButton);
 
     expect(await screen.findByText(/cannot contain control characters/i)).toBeInTheDocument();
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(patchPayload).toBeUndefined();
 
     // 2. Valid display name
     fireEvent.change(displayNameInput, { target: { value: "Updated Name" } });

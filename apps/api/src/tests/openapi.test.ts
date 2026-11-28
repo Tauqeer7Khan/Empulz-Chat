@@ -112,6 +112,9 @@ describe("Phase 0.7 OpenAPI 3.1 & Swagger UI", () => {
       expect(spec.paths["/api/v1/auth/signup"]?.post?.tags).toContain("Auth");
       expect(spec.paths["/api/v1/auth/signup"]?.post?.requestBody).toBeDefined();
       expect(spec.paths["/api/v1/auth/login"]?.post?.responses).toBeDefined();
+      expect(spec.paths["/api/v1/auth/sessions"]?.get?.tags).toContain("Auth");
+      expect(spec.paths["/api/v1/auth/sessions/other"]?.delete?.tags).toContain("Auth");
+      expect(spec.paths["/api/v1/auth/sessions/{sessionId}"]?.delete?.tags).toContain("Auth");
       expect(spec.paths["/api/v1/workspaces"]?.post?.tags).toContain("Workspaces");
       expect(spec.paths["/api/v1/workspaces/{workspaceId}/channels"]?.get?.tags).toContain(
         "Channels",

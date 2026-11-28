@@ -73,6 +73,29 @@ export const authSessionResponseSchema = z.object({
   user: userSummarySchema,
 });
 
+export const sessionSummarySchema = z.object({
+  id: z.string().uuid(),
+  userAgent: z.string().nullable(),
+  ipAddress: z.string().nullable(),
+  createdAt: z.string(),
+  lastActiveAt: z.string(),
+  isCurrent: z.boolean(),
+});
+
+export const activeSessionsResponseSchema = z.object({
+  sessions: z.array(sessionSummarySchema),
+});
+
+export const sessionIdParamSchema = z.object({
+  sessionId: z.string().uuid(),
+});
+
+export const revokeOtherSessionsResponseSchema = z.object({
+  ok: z.boolean(),
+  revokedCount: z.number().int(),
+  message: z.string(),
+});
+
 export const workspaceIdParamSchema = z.object({
   workspaceId: z.string().uuid(),
 });

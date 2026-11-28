@@ -5,6 +5,7 @@ import { displayNameSchema } from "@empulz/shared";
 import { useAuthStore, type AuthUser } from "../stores/auth";
 import { apiClient } from "../lib/api-client";
 import { formatAuthErrorMessage, type FormattedAuthError } from "../lib/error-formatter";
+import { ActiveSessionsCard } from "../components/auth/active-sessions-card";
 
 interface UpdateUserResponse {
   user: AuthUser;
@@ -187,6 +188,9 @@ export function ProfileView() {
             </div>
           </form>
         </div>
+
+        {/* Security & Active Sessions */}
+        <ActiveSessionsCard />
       </div>
     </div>
   );
