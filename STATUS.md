@@ -130,7 +130,8 @@ This file is the **single source of truth** for the project. It contains:
 
 | Step | Phase | Focus | Status |
 |---|---|---|---|
-| 0 | **Demo Cut (Prototype)** | Fast-track working prototype: core chat essentials (lite) + GitHub and Google Calendar integrations | ⬜ |
+| 0 | **Demo Cut (Prototype)** | Fast-track working prototype: core chat essentials (lite) + GitHub and Google Calendar integrations | ✅ |
+| 0.5 | **Option B — Demo Cut Stretch Track (Active Now)** | `DC-S1` (`Cmd+K` Quick Switcher ✅), `DC-S2a` & `DC-S2b` (Postgres FTS search backend & UI), `DC-S3` (GitHub repo activity feed), `DC-S4` (Presigned S3/R2 file & image uploads) | 🟡 |
 | 1 | **Phase 0: Foundation & Infra (Remainder)** | Worker observability skeleton (0.6: Sentry/GlitchTip, OpenTelemetry) + Phase 0 sign-off (0.7). *(0.1–0.5 moved into DC-0)* | ⬜ |
 | 2 | **Phase 1: Auth & Security Hardening** | Email verification flow, password reset, **TOTP 2FA + recovery codes, passkeys (WebAuthn)**, Turnstile + HIBP + disposable-email block, full multi-layer rate limiter, immutable audit logger hardening, session management UI | ⬜ |
 | 3 | **Phase 2: Roles, Permissions & Full Workspace Shell** | **Discord-style custom roles + granular permission bitfield + channel/category overwrites**, full 4-zone shell incl. Zone 4 drawer, pins (`pins` table), group DMs (`mpim`), full invites table, member eviction on permission change | ⬜ |
@@ -171,7 +172,7 @@ This file is the **single source of truth** for the project. It contains:
 | 23 | Phase 22 | AI thread summaries + hybrid semantic search (`pgvector`) | ⬜ |
 | 24 | Phase 23 | File content search (PDF/DOCX/TXT text extraction; OCR optional). **Ask "do we really need this?" before starting** | ⬜ |
 
-**Rules:** The Demo Cut (Prototype) is built FIRST. After Demo Cut sign-off, continue with Phase 0 remainder (0.6, 0.7), then Phase 1 onward in order. Finish and verify each step before starting the next. Never start P1 before Phase 9 (P0 + hardening) is signed off. Never start Deferred / On Hold items without explicit permission (see sections below).
+**Rules:** The Demo Cut (Prototype, DC-0..DC-7) is complete. We are now executing **Option B — Demo Cut Stretch Track (`DC-S1` → `DC-S2a` → `DC-S2b` → `DC-S3` → `DC-S4`)**. **Option A (Normal Production Roadmap: Phase 0.6 Worker Observability & CI, Phase 0.7 Sign-off & OpenAPI `/docs`, Phase 1 Production Auth, Phase 2–4+)** executes immediately after the Option B Stretch Track completes. Never start Deferred / On Hold items without explicit permission (see sections below).
 
 ---
 
@@ -815,6 +816,14 @@ pnpm dev                              # Web + API + Worker
   - [x] DC-6b Web UI: Member custom status selector, live status rendering, and Google Calendar Workspace Settings section
 - [x] **DC-7 Demo Readiness:** seed data, docs/DEMO.md script, rehearsal run, reduced verification proofs, known limitations list
 
+### Demo Cut Stretch Track (Option B — Active Now)
+*Executes ahead of Option A (Phase 0.6 CI, Phase 0.7 OpenAPI `/docs`, Phase 1 Production Auth, Phase 2–4):*
+- [x] **DC-S1:** `Cmd+K` / `Ctrl+K` Quick Switcher (Channels, DMs, Members)
+- [ ] **DC-S2a:** Full-Text Message Search Backend (`tsvector` GIN index, tenant & channel-member scoped API)
+- [ ] **DC-S2b:** Full-Text Message Search Web UI (Search modal, channel/author filters, safe React `<mark>` highlighting)
+- [ ] **DC-S3:** GitHub Repo Activity Feed (Repo events sync to channel + rich unfurl cards)
+- [ ] **DC-S4:** File & Image Uploads (Presigned S3/R2 upload architecture + inline attachment previews)
+
 ### Phase 0 Remainder (Post-Demo Cut)
 - [ ] **0.6 Worker Shell & Observability:** BullMQ worker skeleton + structured logging / OpenTelemetry skeleton
 - [ ] **0.7 Phase 0 Sign-off:** Verification suite passing end-to-end
@@ -846,6 +855,7 @@ pnpm dev                              # Web + API + Worker
 - ✅ **Google Calendar Backend & Sync Worker (Step DC-6a):** Migration `0009_google_calendar_status.sql` adding `custom_status_text`, `custom_status_emoji`, `custom_status_source`, `custom_status_expires_at`, and `calendar_sync_enabled` on `workspace_members` while extending `oauth_connections` provider check constraint with `google_calendar`; SSRF-allowlisted `fetchGoogleJson` & `checkGoogleFreeBusy` (`www.googleapis.com`, `oauth2.googleapis.com` only, no redirects, 5s timeout, 256 KiB cap); `PATCH /workspaces/:workspaceId/members/me/status` manual override + channel-less WS `member.status_updated` broadcast; Google Calendar OAuth routes (`status`, `connect` with `calendar.freebusy` offline consent, `callback` `GETDEL` + encrypted storage + audit log, `disconnect` revoke + calendar status clear); and BullMQ `"google-calendar-sync"` repeatable scheduler & worker preserving manual statuses. Current step: DC-6a complete. Next: DC-6b (Google Calendar & custom status web UI).
 - ✅ **Google Calendar & Status Web UI (Step DC-6b):** Added Google Calendar API helpers & `updateCustomStatus`, Workspace Settings Google Calendar card (disconnected/connected/unconfigured states, OAuth redirect, disconnect refresh, `?google=connected` banner + `history.replaceState` cleanup, and calendar auto-status helper notice), `StatusModal` with presets + `EmojiPicker` + Clear Status in the sidebar user footer, status badges/tooltips in footer, Channel Members drawer, and message author headers, plus live WS `member.status_updated` member-cache updates with Vitest/RTL coverage. Current step: DC-6 complete. Next: DC-7 (Demo readiness, seed data & walkthrough).
 - ✅ **Demo Readiness & Walkthrough Docs (Step DC-7):** Created idempotent localhost-guarded `apps/api/src/db/demo-seed.ts` (`pnpm db:seed:demo`) populating **Acme Labs** (`alice@acme.test`, `bob@acme.test`, `charlie@acme.test` with Argon2id `Password123!`, `#general`, `#engineering`, `#random`, private `#leadership`, DM, rich markdown/code messages, mentions, reactions, edited/deleted examples, custom/calendar statuses, and pre-populated `link_unfurls`), `apps/api/src/db/demo-verify.ts` (`pnpm demo:verify`), and step-by-step stakeholder demo script `docs/DEMO.md`. Demo Cut (DC-0..DC-7) is complete. Next: Phase 0.6 Worker Observability & Phase 1 Auth Hardening.
+- ✅ **Cmd+K Quick Switcher & Roadmap Update (Step DC-S1):** Updated `STATUS.md` execution order (Option B Stretch Track active now, followed by Option A Phase 0.6–4+). Added accessible `@radix-ui/react-dialog` `QuickSwitcherModal` (`apps/web/src/components/workspace/quick-switcher-modal.tsx`) with auto-focused filter across joined channels, unjoined public channels (join-on-select), DMs, and workspace members (existing DM reuse or `createOrGetDm`), wrapping `ArrowUp`/`ArrowDown`/`Enter`/`Escape` keyboard navigation, global `Cmd+K`/`Ctrl+K` shortcut, and sidebar `"Jump to... (⌘K)"` trigger with Vitest/RTL coverage. Next: DC-S2a (Full-Text Message Search Backend).
 
 ### Open Items (Need Developer Input)
 1. **Ping etiquette hints** — assumed to mean heavy `@channel/@here/@everyone` usage (confirm when Deferred item #5 starts).

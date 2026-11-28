@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -8,6 +8,7 @@ import {
   Lock,
   MessageSquarePlus,
   Plus,
+  Search,
   Settings,
   SidebarClose,
   SidebarOpen,
@@ -31,6 +32,7 @@ import { useUiStore } from "../../stores/ui";
 import { useAuthStore } from "../../stores/auth";
 import { useRealtimeStore } from "../../stores/realtime";
 import { PresenceDot } from "./presence-dot";
+import { QuickSwitcherModal } from "./quick-switcher-modal";
 import { StatusModal } from "./status-modal";
 
 interface ChannelSidebarProps {
@@ -59,6 +61,18 @@ export function ChannelSidebar({
   const [browseOpen, setBrowseOpen] = useState(false);
   const [dmOpen, setDmOpen] = useState(false);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
+  const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
+
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setQuickSwitcherOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", handleGlobalKeyDown);
+    return () => window.removeEventListener("keydown", handleGlobalKeyDown);
+  }, []);
 
   // Create channel form state
   const [chanName, setChanName] = useState("");
@@ -163,18 +177,36 @@ export function ChannelSidebar({
     }
   };
 
+  const quickSwitcherModalNode = (
+    <QuickSwitcherModal
+      open={quickSwitcherOpen}
+      onOpenChange={setQuickSwitcherOpen}
+      workspaceId={workspace.id}
+      currentUserId={currentUser?.id ?? ""}
+      joinedChannels={[...joinedChannels, ...dmChannels]}
+      browseableChannels={unjoinedPublicChannels}
+      members={membersQuery.data ?? []}
+      onSelectChannel={(targetChannelId) => {
+        navigate(`/w/${workspace.id}/c/${targetChannelId}`);
+      }}
+    />
+  );
+
   if (!sidebarOpen) {
     return (
-      <div className="border-r border-border bg-surface/20 p-2 flex flex-col shrink-0">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Expand sidebar"
-          onClick={() => setSidebarOpen(true)}
-        >
-          <SidebarOpen className="h-4 w-4" />
-        </Button>
-      </div>
+      <>
+        <div className="border-r border-border bg-surface/20 p-2 flex flex-col shrink-0">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Expand sidebar"
+            onClick={() => setSidebarOpen(true)}
+          >
+            <SidebarOpen className="h-4 w-4" />
+          </Button>
+        </div>
+        {quickSwitcherModalNode}
+      </>
     );
   }
 
@@ -210,6 +242,18 @@ export function ChannelSidebar({
 
       {/* Scrollable Sections */}
       <div className="flex-1 overflow-y-auto p-3 space-y-5">
+        <button
+          type="button"
+          data-testid="quick-switcher-trigger"
+          onClick={() => setQuickSwitcherOpen(true)}
+          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-border bg-background hover:bg-surface text-xs text-muted hover:text-text transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
+        >
+          <span className="flex items-center gap-1.5 truncate">
+            <Search className="h-3.5 w-3.5 shrink-0" />
+            <span>Jump to... (⌘K)</span>
+          </span>
+        </button>
+
         {isLoading ? (
           <div role="status" aria-label="Loading channels" className="space-y-2 animate-pulse">
             <div className="h-4 bg-surface rounded w-1/2" />
@@ -579,6 +623,7 @@ export function ChannelSidebar({
           />
         </div>
       )}
+      {quickSwitcherModalNode}
     </aside>
   );
 }
