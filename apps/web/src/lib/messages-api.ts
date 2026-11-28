@@ -92,6 +92,25 @@ export async function removeReaction(
   );
 }
 
+export interface MarkChannelReadResponse {
+  lastReadMessageId: string;
+  mentionCount: number;
+}
+
+export async function markChannelRead(
+  workspaceId: string,
+  channelId: string,
+  messageId: string,
+): Promise<MarkChannelReadResponse> {
+  return apiClient<MarkChannelReadResponse>(
+    `/workspaces/${workspaceId}/channels/${channelId}/read`,
+    {
+      method: "POST",
+      body: JSON.stringify({ messageId }),
+    },
+  );
+}
+
 export const MAX_CATCHUP_PAGES = 5;
 
 /**

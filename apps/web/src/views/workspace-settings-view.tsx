@@ -15,11 +15,13 @@ import {
 import { WORKSPACE_ROLES, hasRole, type WorkspaceRole } from "@empulz/shared";
 import { Button } from "../components/ui/button";
 import { WorkspaceRail } from "../components/workspace/workspace-rail";
+import { PresenceDot } from "../components/workspace/presence-dot";
 import { ApiError } from "../lib/api-client";
 import {
   buildInviteUrl,
   clearWorkspaceCache,
   createWorkspaceInvite,
+  getWorkspacePresence,
   listWorkspaceInvites,
   listWorkspaceMembers,
   listWorkspaces,
@@ -29,6 +31,7 @@ import {
   workspaceKeys,
 } from "../lib/workspace-api";
 import { useAuthStore } from "../stores/auth";
+import { setWorkspacePresenceSnapshot, useRealtimeStore } from "../stores/realtime";
 import { useUiStore } from "../stores/ui";
 
 export function WorkspaceSettingsView() {
@@ -38,6 +41,9 @@ export function WorkspaceSettingsView() {
 
   const currentUserId = useAuthStore((s) => s.user?.id ?? "");
   const showToast = useUiStore((s) => s.showToast);
+  const presenceMap = useRealtimeStore((s) =>
+    workspaceId ? s.presenceByWorkspace[workspaceId] : undefined,
+  );
 
   const [activeTab, setActiveTab] = useState<"members" | "invites">("members");
   const [actionError, setActionError] = useState<string | null>(null);
@@ -66,6 +72,20 @@ export function WorkspaceSettingsView() {
     enabled: Boolean(workspaceId),
     retry: false,
   });
+
+  const presenceQuery = useQuery({
+    queryKey: workspaceKeys.presence(workspaceId ?? ""),
+    queryFn: () => getWorkspacePresence(workspaceId!),
+    enabled: Boolean(workspaceId),
+    refetchInterval: 60_000,
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (workspaceId && presenceQuery.data) {
+      setWorkspacePresenceSnapshot(workspaceId, presenceQuery.data);
+    }
+  }, [workspaceId, presenceQuery.data]);
 
   const invitesQuery = useQuery({
     queryKey: workspaceKeys.invites(workspaceId ?? ""),
@@ -302,6 +322,7 @@ export function WorkspaceSettingsView() {
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
+                            <PresenceDot online={Boolean(presenceMap?.[member.id])} />
                             <span className="font-medium text-sm text-text">
                               {member.displayName}
                             </span>

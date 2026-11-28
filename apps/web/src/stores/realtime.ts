@@ -6,29 +6,248 @@ import {
   clearWorkspaceMessageCaches,
   messageKeys,
   type ChannelMessageCache,
+  type MessageDto,
 } from "../lib/message-cache";
+import { markChannelRead } from "../lib/messages-api";
 import { queryClient } from "../lib/query-client";
 import { RealtimeClient, type RealtimeIncomingFrame, type RealtimeStatus } from "../lib/realtime";
-import { clearWorkspaceCache, workspaceKeys } from "../lib/workspace-api";
+import { clearWorkspaceCache, workspaceKeys, type ChannelDto } from "../lib/workspace-api";
 import { useAuthStore } from "./auth";
 import { useUiStore } from "./ui";
+
+export const TYPING_EXPIRE_MS = 4_500;
+const READ_DEBOUNCE_MS = 250;
 
 export interface RealtimeStoreState {
   status: RealtimeStatus;
   reconnectSeq: number;
+  typingByChannel: Record<string, string[]>;
+  presenceByWorkspace: Record<string, Record<string, boolean>>;
 }
 
 export const useRealtimeStore = create<RealtimeStoreState>(() => ({
   status: "idle",
   reconnectSeq: 0,
+  typingByChannel: {},
+  presenceByWorkspace: {},
 }));
 
 type NavigatorFn = (to: string, options?: { replace?: boolean }) => void;
 
 let appNavigator: NavigatorFn | null = null;
+let activeChannelContext: { workspaceId: string; channelId: string } | null = null;
+let activeChannelPinnedAtBottom = true;
+
+const typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const pendingReadState = new Map<
+  string,
+  {
+    workspaceId: string;
+    channelId: string;
+    messageId: string;
+    timer: ReturnType<typeof setTimeout>;
+  }
+>();
+
+export function channelTypingKey(workspaceId: string, channelId: string): string {
+  return `${workspaceId}:${channelId}`;
+}
 
 export function setRealtimeNavigator(fn: NavigatorFn | null): void {
   appNavigator = fn;
+}
+
+export function setActiveChannelContext(workspaceId: string, channelId: string): void {
+  activeChannelContext = { workspaceId, channelId };
+}
+
+export function clearActiveChannelContext(channelId: string): void {
+  if (activeChannelContext?.channelId === channelId) {
+    activeChannelContext = null;
+  }
+}
+
+export function setActiveChannelPinnedAtBottom(pinned: boolean): void {
+  activeChannelPinnedAtBottom = pinned;
+}
+
+export function setWorkspacePresenceSnapshot(workspaceId: string, onlineUserIds: string[]): void {
+  const nextMap: Record<string, boolean> = {};
+  for (const uid of onlineUserIds) {
+    nextMap[uid] = true;
+  }
+  useRealtimeStore.setState((s) => ({
+    presenceByWorkspace: {
+      ...s.presenceByWorkspace,
+      [workspaceId]: nextMap,
+    },
+  }));
+}
+
+export function clearTypingUser(workspaceId: string, channelId: string, userId: string): void {
+  const key = channelTypingKey(workspaceId, channelId);
+  const timerKey = `${key}:${userId}`;
+  const existingTimer = typingTimers.get(timerKey);
+  if (existingTimer !== undefined) {
+    clearTimeout(existingTimer);
+    typingTimers.delete(timerKey);
+  }
+
+  useRealtimeStore.setState((s) => {
+    const current = s.typingByChannel[key];
+    if (!current || !current.includes(userId)) return s;
+    const filtered = current.filter((id) => id !== userId);
+    const nextMap = { ...s.typingByChannel };
+    if (filtered.length === 0) {
+      delete nextMap[key];
+    } else {
+      nextMap[key] = filtered;
+    }
+    return { typingByChannel: nextMap };
+  });
+}
+
+function recordTypingStarted(workspaceId: string, channelId: string, userId: string): void {
+  const currentUserId = useAuthStore.getState().user?.id ?? "";
+  if (!userId || userId === currentUserId) return;
+
+  const key = channelTypingKey(workspaceId, channelId);
+  const timerKey = `${key}:${userId}`;
+  const existingTimer = typingTimers.get(timerKey);
+  if (existingTimer !== undefined) {
+    clearTimeout(existingTimer);
+  }
+
+  typingTimers.set(
+    timerKey,
+    setTimeout(() => {
+      typingTimers.delete(timerKey);
+      clearTypingUser(workspaceId, channelId, userId);
+    }, TYPING_EXPIRE_MS),
+  );
+
+  useRealtimeStore.setState((s) => {
+    const current = s.typingByChannel[key] ?? [];
+    if (current.includes(userId)) return s;
+    return {
+      typingByChannel: {
+        ...s.typingByChannel,
+        [key]: [...current, userId],
+      },
+    };
+  });
+}
+
+export function applyChannelUnreadUpdate(
+  workspaceId: string,
+  channelId: string,
+  msg: MessageDto,
+  currentUserId: string,
+): void {
+  const hasMention = Array.isArray(msg.mentions) && msg.mentions.includes(currentUserId);
+  queryClient.setQueryData<ChannelDto[]>(workspaceKeys.channels(workspaceId), (prev) => {
+    if (!prev) return prev;
+    return prev.map((ch) => {
+      if (ch.id !== channelId) return ch;
+      const nextLastMessageId =
+        !ch.lastMessageId || msg.id > ch.lastMessageId ? msg.id : ch.lastMessageId;
+      const nextMentionCount = hasMention
+        ? Math.min(100, (ch.mentionCount ?? 0) + 1)
+        : (ch.mentionCount ?? 0);
+      return {
+        ...ch,
+        lastMessageId: nextLastMessageId,
+        lastMessageAt: msg.createdAt,
+        hasUnread: true,
+        mentionCount: nextMentionCount,
+      };
+    });
+  });
+}
+
+export function applyChannelReadState(
+  workspaceId: string,
+  channelId: string,
+  patch: { lastReadMessageId?: string; hasUnread?: boolean; mentionCount?: number },
+): void {
+  queryClient.setQueryData<ChannelDto[]>(workspaceKeys.channels(workspaceId), (prev) => {
+    if (!prev) return prev;
+    return prev.map((ch) => {
+      if (ch.id !== channelId) return ch;
+      const nextLastReadId =
+        patch.lastReadMessageId &&
+        (!ch.lastReadMessageId || patch.lastReadMessageId > ch.lastReadMessageId)
+          ? patch.lastReadMessageId
+          : ch.lastReadMessageId;
+      const nextHasUnread =
+        typeof patch.hasUnread === "boolean"
+          ? patch.hasUnread
+          : Boolean(ch.lastMessageId && (!nextLastReadId || ch.lastMessageId > nextLastReadId));
+      const nextMentionCount =
+        typeof patch.mentionCount === "number" ? patch.mentionCount : (ch.mentionCount ?? 0);
+      return {
+        ...ch,
+        lastReadMessageId: nextLastReadId,
+        hasUnread: nextHasUnread,
+        mentionCount: nextMentionCount,
+      };
+    });
+  });
+}
+
+/**
+ * Coalesces rapid read-pointer advancements into a single forward-only POST /read
+ * and clears unread badges optimistically in the channels cache.
+ */
+export function scheduleMarkChannelRead(
+  workspaceId: string,
+  channelId: string,
+  messageId: string,
+  immediate = false,
+): void {
+  const key = `${workspaceId}:${channelId}`;
+  const existing = pendingReadState.get(key);
+  const nextMessageId = existing && existing.messageId > messageId ? existing.messageId : messageId;
+
+  applyChannelReadState(workspaceId, channelId, {
+    lastReadMessageId: nextMessageId,
+    hasUnread: false,
+    mentionCount: 0,
+  });
+
+  if (existing) {
+    clearTimeout(existing.timer);
+    pendingReadState.delete(key);
+  }
+
+  const flush = async (targetMsgId: string) => {
+    pendingReadState.delete(key);
+    try {
+      const res = await markChannelRead(workspaceId, channelId, targetMsgId);
+      applyChannelReadState(workspaceId, channelId, {
+        lastReadMessageId: res.lastReadMessageId,
+        mentionCount: res.mentionCount,
+      });
+    } catch {
+      // Ignore transient mark-read failures; next channel view/message retries cleanly
+    }
+  };
+
+  if (immediate) {
+    void flush(nextMessageId);
+    return;
+  }
+
+  const timer = setTimeout(() => {
+    void flush(nextMessageId);
+  }, READ_DEBOUNCE_MS);
+
+  pendingReadState.set(key, {
+    workspaceId,
+    channelId,
+    messageId: nextMessageId,
+    timer,
+  });
 }
 
 const MESSAGE_EVENT_TYPES = new Set([
@@ -39,7 +258,7 @@ const MESSAGE_EVENT_TYPES = new Set([
   "reaction.removed",
 ]);
 
-function handleIncomingFrame(frame: RealtimeIncomingFrame): void {
+export function handleRealtimeFrame(frame: RealtimeIncomingFrame): void {
   if (frame.type === "error" && frame.code === "removed") {
     if (frame.workspaceId) {
       clearWorkspaceCache(frame.workspaceId);
@@ -51,6 +270,44 @@ function handleIncomingFrame(frame: RealtimeIncomingFrame): void {
     return;
   }
 
+  if (frame.type === "read.updated" && frame.workspaceId && frame.channelId) {
+    const f = frame as RealtimeIncomingFrame & {
+      lastReadMessageId?: string;
+      hasUnread?: boolean;
+      mentionCount?: number;
+    };
+    applyChannelReadState(frame.workspaceId, frame.channelId, {
+      lastReadMessageId: f.lastReadMessageId,
+      hasUnread: f.hasUnread,
+      mentionCount: typeof f.mentionCount === "number" ? f.mentionCount : 0,
+    });
+    return;
+  }
+
+  if (frame.type === "typing.started" && frame.workspaceId && frame.channelId) {
+    const payload = frame.data as { userId?: string } | undefined;
+    if (payload?.userId) {
+      recordTypingStarted(frame.workspaceId, frame.channelId, payload.userId);
+    }
+    return;
+  }
+
+  if (frame.type === "presence.changed" && frame.workspaceId) {
+    const payload = frame.data as { userId?: string; online?: boolean } | undefined;
+    if (payload?.userId && typeof payload.online === "boolean") {
+      useRealtimeStore.setState((s) => ({
+        presenceByWorkspace: {
+          ...s.presenceByWorkspace,
+          [frame.workspaceId!]: {
+            ...(s.presenceByWorkspace[frame.workspaceId!] ?? {}),
+            [payload.userId!]: payload.online!,
+          },
+        },
+      }));
+    }
+    return;
+  }
+
   if (MESSAGE_EVENT_TYPES.has(frame.type) && frame.workspaceId && frame.channelId) {
     const key = messageKeys.channel(frame.workspaceId, frame.channelId);
     const currentUserId = useAuthStore.getState().user?.id ?? "";
@@ -58,6 +315,29 @@ function handleIncomingFrame(frame: RealtimeIncomingFrame): void {
       if (!prev) return prev;
       return applyServerEvent(prev, frame, currentUserId);
     });
+
+    if (frame.type === "message.created") {
+      const msg = frame.data as MessageDto | undefined;
+      if (msg?.authorId) {
+        clearTypingUser(frame.workspaceId, frame.channelId, msg.authorId);
+      }
+
+      if (msg && msg.kind === "user" && msg.authorId !== currentUserId) {
+        const isTabVisible =
+          typeof document === "undefined" || document.visibilityState === "visible";
+        const isViewingLiveBottom =
+          activeChannelContext?.workspaceId === frame.workspaceId &&
+          activeChannelContext?.channelId === frame.channelId &&
+          isTabVisible &&
+          activeChannelPinnedAtBottom;
+
+        if (isViewingLiveBottom) {
+          scheduleMarkChannelRead(frame.workspaceId, frame.channelId, msg.id);
+        } else {
+          applyChannelUnreadUpdate(frame.workspaceId, frame.channelId, msg, currentUserId);
+        }
+      }
+    }
   }
 }
 
@@ -76,7 +356,7 @@ export const realtimeClient = new RealtimeClient({
       useRealtimeStore.setState((s) => ({ reconnectSeq: s.reconnectSeq + 1 }));
     }
   },
-  onFrame: handleIncomingFrame,
+  onFrame: handleRealtimeFrame,
   onWorkspaceRevoked: () => {
     clearAllMessageCaches(queryClient);
     void queryClient.invalidateQueries({ queryKey: workspaceKeys.all });
@@ -84,7 +364,7 @@ export const realtimeClient = new RealtimeClient({
     appNavigator?.("/", { replace: true });
   },
   onLogout: () => {
-    realtimeClient.disconnect();
+    disconnectRealtime();
     clearAllMessageCaches(queryClient);
     queryClient.clear();
     handleRefreshFailure();
@@ -97,7 +377,21 @@ export function connectRealtime(): void {
 
 export function disconnectRealtime(): void {
   realtimeClient.disconnect();
-  useRealtimeStore.setState({ status: "idle", reconnectSeq: 0 });
+  for (const timer of typingTimers.values()) {
+    clearTimeout(timer);
+  }
+  typingTimers.clear();
+  for (const pending of pendingReadState.values()) {
+    clearTimeout(pending.timer);
+  }
+  pendingReadState.clear();
+  activeChannelContext = null;
+  useRealtimeStore.setState({
+    status: "idle",
+    reconnectSeq: 0,
+    typingByChannel: {},
+    presenceByWorkspace: {},
+  });
 }
 
 export function subscribeRealtimeWorkspace(workspaceId: string): void {
@@ -109,6 +403,10 @@ export function unsubscribeRealtimeWorkspace(workspaceId: string): void {
   if (realtimeClient.getDesiredWorkspaces().size === 0 && realtimeClient.getStatus() !== "open") {
     realtimeClient.disconnect();
   }
+}
+
+export function sendRealtimeTyping(workspaceId: string, channelId: string): boolean {
+  return realtimeClient.sendTyping(workspaceId, channelId);
 }
 
 export function manualReconnectRealtime(): void {

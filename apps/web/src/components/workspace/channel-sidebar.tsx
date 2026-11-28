@@ -28,6 +28,8 @@ import {
   type WorkspaceDto,
 } from "../../lib/workspace-api";
 import { useUiStore } from "../../stores/ui";
+import { useRealtimeStore } from "../../stores/realtime";
+import { PresenceDot } from "./presence-dot";
 
 interface ChannelSidebarProps {
   workspace: WorkspaceDto;
@@ -48,6 +50,7 @@ export function ChannelSidebar({
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen);
   const showToast = useUiStore((s) => s.showToast);
+  const presenceMap = useRealtimeStore((s) => s.presenceByWorkspace[workspace.id]);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [browseOpen, setBrowseOpen] = useState(false);
@@ -229,23 +232,37 @@ export function ChannelSidebar({
                 ) : (
                   joinedChannels.map((ch) => {
                     const isActive = ch.id === activeChannelId;
+                    const isUnread = ch.hasUnread === true;
+                    const mentionCount = ch.mentionCount ?? 0;
                     return (
                       <Link
                         key={ch.id}
                         to={`/w/${workspace.id}/c/${ch.id}`}
                         aria-current={isActive ? "page" : undefined}
-                        className={`flex items-center gap-2 px-2 py-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+                        className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                           isActive
                             ? "bg-surface text-text font-medium shadow-xs"
-                            : "text-muted hover:text-text hover:bg-surface/80"
+                            : isUnread
+                              ? "text-foreground font-semibold hover:bg-surface/80"
+                              : "text-muted hover:text-text hover:bg-surface/80"
                         }`}
                       >
-                        {ch.type === "private" ? (
-                          <Lock className="h-3.5 w-3.5 shrink-0" aria-label="Private channel" />
-                        ) : (
-                          <Hash className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="flex items-center gap-2 min-w-0">
+                          {ch.type === "private" ? (
+                            <Lock className="h-3.5 w-3.5 shrink-0" aria-label="Private channel" />
+                          ) : (
+                            <Hash className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          )}
+                          <span className="truncate">{ch.name}</span>
+                        </span>
+                        {mentionCount > 0 && (
+                          <span
+                            aria-label={`${mentionCount} unread mentions`}
+                            className="px-1.5 py-0.2 rounded-full bg-danger text-white text-[10px] font-bold leading-4 shrink-0"
+                          >
+                            {mentionCount >= 100 ? "99+" : mentionCount}
+                          </span>
                         )}
-                        <span className="truncate">{ch.name}</span>
                       </Link>
                     );
                   })
@@ -286,19 +303,34 @@ export function ChannelSidebar({
                   dmChannels.map((dm) => {
                     const isActive = dm.id === activeChannelId;
                     const label = dm.otherUser?.displayName ?? "Direct Message";
+                    const isUnread = dm.hasUnread === true;
+                    const mentionCount = dm.mentionCount ?? 0;
+                    const isOnline = Boolean(dm.otherUser?.id && presenceMap?.[dm.otherUser.id]);
                     return (
                       <Link
                         key={dm.id}
                         to={`/w/${workspace.id}/c/${dm.id}`}
                         aria-current={isActive ? "page" : undefined}
-                        className={`flex items-center gap-2 px-2 py-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+                        className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                           isActive
                             ? "bg-surface text-text font-medium shadow-xs"
-                            : "text-muted hover:text-text hover:bg-surface/80"
+                            : isUnread
+                              ? "text-foreground font-semibold hover:bg-surface/80"
+                              : "text-muted hover:text-text hover:bg-surface/80"
                         }`}
                       >
-                        <span className="h-2 w-2 rounded-full bg-primary/70 shrink-0" />
-                        <span className="truncate">{label}</span>
+                        <span className="flex items-center gap-2 min-w-0">
+                          <PresenceDot online={isOnline} />
+                          <span className="truncate">{label}</span>
+                        </span>
+                        {mentionCount > 0 && (
+                          <span
+                            aria-label={`${mentionCount} unread mentions`}
+                            className="px-1.5 py-0.2 rounded-full bg-danger text-white text-[10px] font-bold leading-4 shrink-0"
+                          >
+                            {mentionCount >= 100 ? "99+" : mentionCount}
+                          </span>
+                        )}
                       </Link>
                     );
                   })

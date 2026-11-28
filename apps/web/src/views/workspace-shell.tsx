@@ -11,6 +11,7 @@ import { ApiError } from "../lib/api-client";
 import {
   clearWorkspaceCache,
   getChannel,
+  getWorkspacePresence,
   listChannels,
   listWorkspaces,
   setLastWorkspaceId,
@@ -21,6 +22,7 @@ import { useUiStore } from "../stores/ui";
 import {
   connectRealtime,
   setRealtimeNavigator,
+  setWorkspacePresenceSnapshot,
   subscribeRealtimeWorkspace,
   unsubscribeRealtimeWorkspace,
 } from "../stores/realtime";
@@ -85,6 +87,20 @@ export function WorkspaceShell() {
     enabled: Boolean(workspaceId && channelId && channelsQuery.isSuccess && !channelFromList),
     retry: false,
   });
+
+  const presenceQuery = useQuery({
+    queryKey: workspaceKeys.presence(workspaceId ?? ""),
+    queryFn: () => getWorkspacePresence(workspaceId!),
+    enabled: Boolean(workspaceId),
+    refetchInterval: 60_000,
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (workspaceId && presenceQuery.data) {
+      setWorkspacePresenceSnapshot(workspaceId, presenceQuery.data);
+    }
+  }, [workspaceId, presenceQuery.data]);
 
   const activeChannel = channelFromList ?? singleChannelQuery.data;
 

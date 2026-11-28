@@ -217,7 +217,9 @@ describe("DC-3c Web Messaging UI Tests", () => {
 
     // Enter sends optimistic POST
     fireEvent.keyDown(input, { key: "Enter", shiftKey: false });
-    expect(await screen.findByText("Hello @Bob")).toBeInTheDocument();
+    expect(
+      await screen.findByText((_, el) => el?.tagName === "P" && el.textContent === "Hello @Bob"),
+    ).toBeInTheDocument();
 
     // First attempt returns 429 -> shows "Slow down" + Retry button
     expect(await screen.findByText(/slow down — retry in 4s/i)).toBeInTheDocument();

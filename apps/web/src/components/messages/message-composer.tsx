@@ -1,8 +1,9 @@
 import React, { useMemo, useRef, useState } from "react";
 import { MAX_MESSAGE_BODY_LENGTH, MAX_MESSAGE_MENTIONS } from "@empulz/shared";
-import { Loader2, Send } from "lucide-react";
+import { Loader2, Send, Smile } from "lucide-react";
 import { Button } from "../ui/button";
 import type { WorkspaceMemberDto } from "../../lib/workspace-api";
+import { EmojiPicker } from "./emoji-picker";
 
 interface MessageComposerProps {
   channelName: string;
@@ -10,11 +11,14 @@ interface MessageComposerProps {
   isMember: boolean;
   isJoining: boolean;
   members: WorkspaceMemberDto[];
+  typingNames: string[];
+  onTypingActivity?: () => void;
   onJoinChannel: () => Promise<void>;
   onSendMessage: (body: string, mentions: string[]) => void;
 }
 
 const NEAR_LIMIT_THRESHOLD = 3500;
+const MAX_COMPOSER_HEIGHT_PX = 144;
 
 interface ActiveMentionQuery {
   query: string;
@@ -36,12 +40,21 @@ function findActiveMentionQuery(value: string, cursor: number): ActiveMentionQue
   };
 }
 
+function formatTypingSummary(names: string[]): string {
+  if (names.length === 0) return "";
+  if (names.length === 1) return `${names[0]} is typing...`;
+  if (names.length === 2) return `${names[0]} and ${names[1]} are typing...`;
+  return "Several people are typing...";
+}
+
 export function MessageComposer({
   channelName,
   isArchived,
   isMember,
   isJoining,
   members,
+  typingNames,
+  onTypingActivity,
   onJoinChannel,
   onSendMessage,
 }: MessageComposerProps) {
@@ -50,6 +63,7 @@ export function MessageComposer({
   const [cursorPos, setCursorPos] = useState(0);
   const [mentionLookupDismissed, setMentionLookupDismissed] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [pickedMentions, setPickedMentions] = useState<
     Array<{ userId: string; displayName: string }>
   >([]);
@@ -66,6 +80,13 @@ export function MessageComposer({
   }, [members, mentionQuery]);
 
   const showMentionsPopup = Boolean(mentionQuery && filteredMembers.length > 0);
+
+  const autoResizeTextarea = () => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, MAX_COMPOSER_HEIGHT_PX)}px`;
+  };
 
   if (!isMember) {
     return (
@@ -94,6 +115,24 @@ export function MessageComposer({
   const trimmedLength = body.trim().length;
   const overLimit = trimmedLength > MAX_MESSAGE_BODY_LENGTH;
   const canSend = trimmedLength > 0 && !overLimit;
+  const typingSummary = formatTypingSummary(typingNames);
+
+  const insertEmojiAtCursor = (emoji: string) => {
+    const start = textareaRef.current?.selectionStart ?? cursorPos;
+    const nextBody = `${body.slice(0, start)}${emoji}${body.slice(start)}`;
+    const nextCursor = start + emoji.length;
+    setBody(nextBody);
+    setCursorPos(nextCursor);
+    setEmojiPickerOpen(false);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(nextCursor, nextCursor);
+        autoResizeTextarea();
+      }
+    });
+  };
 
   const insertMention = (member: WorkspaceMemberDto) => {
     if (!mentionQuery) return;
@@ -117,6 +156,7 @@ export function MessageComposer({
       if (el) {
         el.focus();
         el.setSelectionRange(nextCursor, nextCursor);
+        autoResizeTextarea();
       }
     });
   };
@@ -141,13 +181,22 @@ export function MessageComposer({
     setCursorPos(0);
     setPickedMentions([]);
     setMentionLookupDismissed(false);
+    setEmojiPickerOpen(false);
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+    }
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setBody(e.target.value);
-    setCursorPos(e.target.selectionStart ?? e.target.value.length);
+    const nextVal = e.target.value;
+    setBody(nextVal);
+    setCursorPos(e.target.selectionStart ?? nextVal.length);
     setMentionLookupDismissed(false);
     setSelectedIndex(0);
+    autoResizeTextarea();
+    if (nextVal.trim().length > 0) {
+      onTypingActivity?.();
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -184,7 +233,7 @@ export function MessageComposer({
   };
 
   return (
-    <div className="relative border-t border-border px-4 py-3 bg-background shrink-0">
+    <div className="relative border-t border-border px-4 pt-3 pb-2 bg-background shrink-0">
       {showMentionsPopup && (
         <div
           role="listbox"
@@ -210,6 +259,12 @@ export function MessageComposer({
         </div>
       )}
 
+      {emojiPickerOpen && (
+        <div className="absolute bottom-full right-4 mb-2 z-30">
+          <EmojiPicker onSelect={insertEmojiAtCursor} onClose={() => setEmojiPickerOpen(false)} />
+        </div>
+      )}
+
       <div className="flex items-end gap-2">
         <div className="flex-1">
           <textarea
@@ -220,8 +275,8 @@ export function MessageComposer({
             onChange={handleChange}
             onClick={(e) => setCursorPos(e.currentTarget.selectionStart ?? body.length)}
             onKeyDown={handleKeyDown}
-            rows={2}
-            className="w-full resize-none rounded-md border border-border bg-surface/20 px-3 py-2 text-sm text-text placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            rows={1}
+            className="w-full max-h-36 overflow-y-auto resize-none rounded-md border border-border bg-surface/20 px-3 py-2 text-sm text-text placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
           />
           {body.length >= NEAR_LIMIT_THRESHOLD && (
             <div
@@ -236,6 +291,18 @@ export function MessageComposer({
 
         <Button
           type="button"
+          size="icon"
+          variant="outline"
+          aria-label="Insert emoji"
+          title="Insert emoji"
+          onClick={() => setEmojiPickerOpen((o) => !o)}
+          className="h-9 w-9 shrink-0"
+        >
+          <Smile className="h-4 w-4" />
+        </Button>
+
+        <Button
+          type="button"
           size="sm"
           aria-label="Send message"
           disabled={!canSend}
@@ -245,6 +312,10 @@ export function MessageComposer({
           <Send className="h-3.5 w-3.5" />
           Send
         </Button>
+      </div>
+
+      <div aria-live="polite" className="min-h-4 mt-1 text-[11px] text-muted truncate">
+        {typingSummary}
       </div>
     </div>
   );

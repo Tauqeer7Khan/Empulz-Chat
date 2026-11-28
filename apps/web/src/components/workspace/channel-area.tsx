@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -51,7 +51,16 @@ import {
   type ChannelDto,
 } from "../../lib/workspace-api";
 import { useAuthStore } from "../../stores/auth";
-import { manualReconnectRealtime, useRealtimeStore } from "../../stores/realtime";
+import {
+  channelTypingKey,
+  clearActiveChannelContext,
+  manualReconnectRealtime,
+  scheduleMarkChannelRead,
+  sendRealtimeTyping,
+  setActiveChannelContext,
+  setActiveChannelPinnedAtBottom,
+  useRealtimeStore,
+} from "../../stores/realtime";
 import { useUiStore } from "../../stores/ui";
 import { MessageList } from "../messages/message-list";
 import { MessageComposer } from "../messages/message-composer";
@@ -70,6 +79,8 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   const currentUserDisplayName = useAuthStore((s) => s.user?.displayName ?? "You");
   const realtimeStatus = useRealtimeStore((s) => s.status);
   const reconnectSeq = useRealtimeStore((s) => s.reconnectSeq);
+  const typingKey = channelTypingKey(workspaceId, channel.id);
+  const typingUserIds = useRealtimeStore((s) => s.typingByChannel[typingKey]);
 
   const drawerOpen = useUiStore((s) => s.drawerOpen);
   const toggleDrawer = useUiStore((s) => s.toggleDrawer);
@@ -85,7 +96,9 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   const [isJoining, setIsJoining] = useState(false);
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
 
+  const [isPinnedAtBottom, setIsPinnedAtBottom] = useState(true);
   const lastHandledReconnectRef = useRef(reconnectSeq);
+  const markedEntryChannelRef = useRef<string | null>(null);
 
   const isDm = channel.type === "dm";
   const isGeneral = !isDm && channel.name === "general";
@@ -111,6 +124,49 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
     enabled: Boolean(workspaceId) && channel.isMember,
     retry: false,
   });
+
+  useEffect(() => {
+    setActiveChannelContext(workspaceId, channel.id);
+    setActiveChannelPinnedAtBottom(true);
+    return () => {
+      clearActiveChannelContext(channel.id);
+    };
+  }, [workspaceId, channel.id]);
+
+  // Mark channel read automatically when entering with unread messages and viewing bottom
+  useEffect(() => {
+    if (!channel.isMember || !messagesQuery.isSuccess) return;
+    const msgs = (messagesQuery.data?.messages ?? []).filter((m) => !m.optimisticStatus);
+    if (msgs.length === 0) return;
+    const newestId = msgs[msgs.length - 1]!.id;
+    const hasUnread = Boolean(channel.hasUnread || (channel.mentionCount ?? 0) > 0);
+    const isVisible = typeof document === "undefined" || document.visibilityState === "visible";
+
+    if (
+      hasUnread &&
+      isPinnedAtBottom &&
+      isVisible &&
+      markedEntryChannelRef.current !== `${channel.id}:${newestId}`
+    ) {
+      markedEntryChannelRef.current = `${channel.id}:${newestId}`;
+      scheduleMarkChannelRead(workspaceId, channel.id, newestId, true);
+    }
+  }, [
+    channel.id,
+    channel.isMember,
+    channel.hasUnread,
+    channel.mentionCount,
+    isPinnedAtBottom,
+    messagesQuery.isSuccess,
+    messagesQuery.data,
+    workspaceId,
+  ]);
+
+  const typingNames = useMemo(() => {
+    if (!typingUserIds || typingUserIds.length === 0) return [];
+    const memberMap = new Map((membersQuery.data ?? []).map((m) => [m.id, m.displayName]));
+    return typingUserIds.map((uid) => memberMap.get(uid) ?? "Someone");
+  }, [typingUserIds, membersQuery.data]);
 
   const runCatchUp = useCallback(async () => {
     try {
@@ -539,6 +595,18 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         currentUserId={currentUserId}
         myRole={myRole}
         isArchived={isArchived}
+        members={membersQuery.data ?? []}
+        initialLastReadId={channel.lastReadMessageId ?? null}
+        hasInitialUnread={Boolean(channel.hasUnread || (channel.mentionCount ?? 0) > 0)}
+        onPinnedChange={(pinned) => {
+          setIsPinnedAtBottom(pinned);
+          setActiveChannelPinnedAtBottom(pinned);
+        }}
+        onReachedBottom={(latestId) => {
+          if (channel.hasUnread || (channel.mentionCount ?? 0) > 0) {
+            scheduleMarkChannelRead(workspaceId, channel.id, latestId);
+          }
+        }}
         onRetryLoad={() => void messagesQuery.refetch()}
         onLoadOlder={handleLoadOlder}
         onRetrySend={handleRetrySend}
@@ -558,6 +626,10 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         isMember={channel.isMember}
         isJoining={isJoining}
         members={membersQuery.data ?? []}
+        typingNames={typingNames}
+        onTypingActivity={() => {
+          sendRealtimeTyping(workspaceId, channel.id);
+        }}
         onJoinChannel={handleJoinChannel}
         onSendMessage={handleSendMessage}
       />

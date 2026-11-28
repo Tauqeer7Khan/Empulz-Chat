@@ -48,6 +48,11 @@ export interface PublicOrPrivateChannelDto {
   archivedAt: string | null;
   createdAt: string;
   isMember: boolean;
+  lastMessageId?: string | null;
+  lastMessageAt?: string | null;
+  lastReadMessageId?: string | null;
+  hasUnread?: boolean;
+  mentionCount?: number;
 }
 
 export interface DmChannelDto {
@@ -64,6 +69,11 @@ export interface DmChannelDto {
   archivedAt?: null;
   name?: null;
   topic?: null;
+  lastMessageId?: string | null;
+  lastMessageAt?: string | null;
+  lastReadMessageId?: string | null;
+  hasUnread?: boolean;
+  mentionCount?: number;
 }
 
 export type ChannelDto = PublicOrPrivateChannelDto | DmChannelDto;
@@ -163,6 +173,7 @@ export const workspaceKeys = {
   detail: (workspaceId: string) => ["workspace", workspaceId] as const,
   channels: (workspaceId: string) => ["workspace", workspaceId, "channels"] as const,
   members: (workspaceId: string) => ["workspace", workspaceId, "members"] as const,
+  presence: (workspaceId: string) => ["workspace", workspaceId, "presence"] as const,
   invites: (workspaceId: string) => ["workspace", workspaceId, "invites"] as const,
   channelDetail: (workspaceId: string, channelId: string) =>
     ["workspace", workspaceId, "channel", channelId] as const,
@@ -336,4 +347,9 @@ export async function createOrGetDm(workspaceId: string, userId: string): Promis
     body: JSON.stringify({ userId }),
   });
   return data.channel;
+}
+
+export async function getWorkspacePresence(workspaceId: string): Promise<string[]> {
+  const data = await apiClient<{ online: string[] }>(`/workspaces/${workspaceId}/presence`);
+  return data.online;
 }

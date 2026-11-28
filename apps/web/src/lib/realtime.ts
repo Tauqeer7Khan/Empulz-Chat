@@ -1,4 +1,9 @@
-import { WS_CLOSE_CODES, WS_HEARTBEAT_INTERVAL_MS, WS_PROTOCOL_VERSION } from "@empulz/shared";
+import {
+  WS_CLOSE_CODES,
+  WS_HEARTBEAT_INTERVAL_MS,
+  WS_PROTOCOL_VERSION,
+  WS_TYPING_THROTTLE_MS,
+} from "@empulz/shared";
 
 export type RealtimeStatus = "idle" | "connecting" | "open" | "reconnecting" | "closed_elsewhere";
 
@@ -60,6 +65,7 @@ export class RealtimeClient {
   private status: RealtimeStatus = "idle";
   private socket: WsSocketLike | null = null;
   private readonly desiredWorkspaces = new Set<string>();
+  private readonly typingLastSentAt = new Map<string, number>();
 
   private reconnectAttempt = 0;
   private hasConnectedOnce = false;
@@ -74,6 +80,7 @@ export class RealtimeClient {
 
   private readonly setTimer: (fn: () => void, ms: number) => TimerHandle;
   private readonly clearTimer: (handle: TimerHandle) => void;
+  private readonly now: () => number;
   private readonly random: () => number;
   private readonly getWsUrl: () => string;
   private readonly isDev: boolean;
@@ -83,6 +90,7 @@ export class RealtimeClient {
     this.clearTimer =
       deps.clearTimeout ??
       ((handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>));
+    this.now = deps.now ?? (() => Date.now());
     this.random = deps.random ?? (() => Math.random());
     this.isDev = deps.isDev ?? false;
     this.getWsUrl =
@@ -249,6 +257,30 @@ export class RealtimeClient {
         workspaceId,
       });
     }
+  }
+
+  /**
+   * Sends a throttled `{ type: "typing" }` frame (at most once per 3000ms per channel)
+   * while the socket is open and subscribed to `workspaceId`.
+   */
+  sendTyping(workspaceId: string, channelId: string): boolean {
+    if (this.status !== "open" || !this.socket || !this.desiredWorkspaces.has(workspaceId)) {
+      return false;
+    }
+    const key = `${workspaceId}:${channelId}`;
+    const currentNow = this.now();
+    const prev = this.typingLastSentAt.get(key);
+    if (prev !== undefined && currentNow - prev < WS_TYPING_THROTTLE_MS) {
+      return false;
+    }
+    this.typingLastSentAt.set(key, currentNow);
+    this.sendJson(this.socket, {
+      v: WS_PROTOCOL_VERSION,
+      type: "typing",
+      workspaceId,
+      channelId,
+    });
+    return true;
   }
 
   disconnect(): void {
