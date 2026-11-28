@@ -1,6 +1,16 @@
-import type { SearchMessagesResponseDto } from "@empulz/shared";
+import type {
+  AttachmentDto,
+  PresignAttachmentInput,
+  SearchMessagesResponseDto,
+} from "@empulz/shared";
 import { apiClient } from "./api-client";
 import { mergePage, type ChannelMessageCache, type MessageDto } from "./message-cache";
+
+export interface PresignAttachmentResult {
+  uploadUrl: string;
+  attachmentId: string;
+  storageKey: string;
+}
 
 export interface MessagesPageResponse {
   messages: MessageDto[];
@@ -25,12 +35,23 @@ export async function listMessages(
 export async function postMessage(
   workspaceId: string,
   channelId: string,
-  input: { clientMsgId: string; body: string; mentions?: string[] },
+  input: { clientMsgId: string; body: string; mentions?: string[]; attachmentIds?: string[] },
 ): Promise<MessageDto> {
-  const payload =
-    input.mentions && input.mentions.length > 0
-      ? { clientMsgId: input.clientMsgId, body: input.body, mentions: input.mentions }
-      : { clientMsgId: input.clientMsgId, body: input.body };
+  const payload: {
+    clientMsgId: string;
+    body: string;
+    mentions?: string[];
+    attachmentIds?: string[];
+  } = {
+    clientMsgId: input.clientMsgId,
+    body: input.body,
+  };
+  if (input.mentions && input.mentions.length > 0) {
+    payload.mentions = input.mentions;
+  }
+  if (input.attachmentIds && input.attachmentIds.length > 0) {
+    payload.attachmentIds = input.attachmentIds;
+  }
 
   const res = await apiClient<{ message: MessageDto }>(
     `/workspaces/${workspaceId}/channels/${channelId}/messages`,
@@ -186,4 +207,60 @@ export async function searchMessages(
     `/workspaces/${workspaceId}/messages/search?${sp.toString()}`,
   );
   return res.data;
+}
+
+export async function presignAttachment(
+  workspaceId: string,
+  input: PresignAttachmentInput,
+): Promise<PresignAttachmentResult> {
+  const res = await apiClient<{ data: PresignAttachmentResult }>(
+    `/workspaces/${workspaceId}/attachments/presign`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+  return res.data;
+}
+
+export async function uploadFileDirect(
+  uploadUrl: string,
+  file: File,
+  onProgress?: (percent: number) => void,
+): Promise<void> {
+  onProgress?.(0);
+  const res = await fetch(uploadUrl, {
+    method: "PUT",
+    headers: {
+      "Content-Type": file.type || "application/octet-stream",
+    },
+    body: file,
+    credentials: "include",
+  });
+  if (!res.ok) {
+    let message = `Upload failed (${res.status})`;
+    try {
+      const body = (await res.json()) as { error?: { message?: string } };
+      if (body?.error?.message) {
+        message = body.error.message;
+      }
+    } catch {
+      // ignore non-JSON body
+    }
+    throw new Error(message);
+  }
+  onProgress?.(100);
+}
+
+export async function completeAttachment(
+  workspaceId: string,
+  attachmentId: string,
+): Promise<AttachmentDto> {
+  const res = await apiClient<{ data: { attachment: AttachmentDto } }>(
+    `/workspaces/${workspaceId}/attachments/${attachmentId}/complete`,
+    {
+      method: "POST",
+    },
+  );
+  return res.data.attachment;
 }

@@ -1,4 +1,4 @@
-import type { MessageUnfurlDto } from "@empulz/shared";
+import type { AttachmentDto, MessageUnfurlDto } from "@empulz/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import type { RealtimeIncomingFrame } from "./realtime";
 
@@ -8,7 +8,7 @@ export interface ReactionDto {
   reactedByMe: boolean;
 }
 
-export type { MessageUnfurlDto };
+export type { AttachmentDto, MessageUnfurlDto };
 
 export interface MessageDto {
   id: string;
@@ -25,6 +25,7 @@ export interface MessageDto {
   deletedAt: string | null;
   reactions: ReactionDto[];
   mentions: string[];
+  attachments?: AttachmentDto[];
   unfurls?: MessageUnfurlDto[];
 }
 
@@ -33,6 +34,7 @@ export interface CachedMessage extends MessageDto {
   errorMessage?: string;
   retryAfterSeconds?: number;
   optimisticMentions?: string[];
+  optimisticAttachmentIds?: string[];
 }
 
 export interface ChannelMessageCache {
@@ -134,6 +136,8 @@ export function addOptimisticMessage(
     authorDisplayName: string;
     body: string;
     mentions?: string[];
+    attachmentIds?: string[];
+    attachments?: AttachmentDto[];
     createdAt?: string;
   },
 ): ChannelMessageCache {
@@ -153,7 +157,9 @@ export function addOptimisticMessage(
     deletedAt: null,
     reactions: [],
     mentions: input.mentions ?? [],
+    attachments: input.attachments ?? [],
     optimisticMentions: input.mentions ?? [],
+    optimisticAttachmentIds: input.attachmentIds ?? [],
     optimisticStatus: "pending",
   };
 
@@ -314,6 +320,7 @@ export function applyServerEvent(
               deletedAt: deleted.deletedAt ?? frame.ts ?? new Date().toISOString(),
               body: "",
               reactions: [],
+              attachments: [],
               unfurls: [],
             }
           : m,

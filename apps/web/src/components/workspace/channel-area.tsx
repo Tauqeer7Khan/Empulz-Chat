@@ -269,12 +269,18 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
     }
   };
 
-  const dispatchMessagePost = async (clientMsgId: string, body: string, mentions: string[]) => {
+  const dispatchMessagePost = async (
+    clientMsgId: string,
+    body: string,
+    mentions: string[],
+    attachmentIds?: string[],
+  ) => {
     try {
       const serverMessage = await postMessage(workspaceId, channel.id, {
         clientMsgId,
         body,
         mentions,
+        attachmentIds,
       });
       queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
         resolveOptimisticMessage(prev, clientMsgId, serverMessage),
@@ -295,7 +301,12 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
     }
   };
 
-  const handleSendMessage = (body: string, mentions: string[]) => {
+  const handleSendMessage = (
+    body: string,
+    mentions: string[],
+    attachmentIds?: string[],
+    attachments?: CachedMessage["attachments"],
+  ) => {
     const clientMsgId = crypto.randomUUID();
     queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
       addOptimisticMessage(prev, {
@@ -305,9 +316,11 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         authorDisplayName: currentUserDisplayName,
         body,
         mentions,
+        attachmentIds,
+        attachments,
       }),
     );
-    void dispatchMessagePost(clientMsgId, body, mentions);
+    void dispatchMessagePost(clientMsgId, body, mentions, attachmentIds);
   };
 
   const handleRetrySend = (message: CachedMessage) => {
@@ -315,6 +328,8 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
     const clientMsgId = message.clientMsgId;
     const body = message.body;
     const mentions = message.optimisticMentions ?? message.mentions ?? [];
+    const attachmentIds =
+      message.optimisticAttachmentIds ?? message.attachments?.map((att) => att.id);
 
     queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
       addOptimisticMessage(prev, {
@@ -324,10 +339,12 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         authorDisplayName: currentUserDisplayName,
         body,
         mentions,
+        attachmentIds,
+        attachments: message.attachments,
         createdAt: message.createdAt,
       }),
     );
-    void dispatchMessagePost(clientMsgId, body, mentions);
+    void dispatchMessagePost(clientMsgId, body, mentions, attachmentIds);
   };
 
   const handleDiscardPending = (clientMsgId: string) => {
@@ -637,6 +654,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
       {/* Message Composer */}
       <MessageComposer
         key={`composer-${channel.id}`}
+        workspaceId={workspaceId}
         channelName={displayName}
         isArchived={isArchived}
         isMember={channel.isMember}

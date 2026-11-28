@@ -1,11 +1,21 @@
 import crypto from "node:crypto";
+import fsp from "node:fs/promises";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { hashPassword } from "../auth/argon2.js";
+import { createSafeStorageKey, getDefaultStorageDir } from "../storage/storage-service.js";
 import { assertLocalhost, loadEnvIfPresent } from "./seed.js";
 
 export const DEMO_PASSWORD = "Password123!";
 const DEMO_WORKSPACE_ID = "01936c00-0000-7000-8000-000000000001";
+
+// Minimal valid 1x1 PNG image + valid PDF bytes for realistic demo attachment rendering/download
+const DEMO_PNG_BYTES = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=",
+  "base64",
+);
+const DEMO_PDF_BYTES = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n", "utf8");
 
 function makeDmHash(userA: string, userB: string): string {
   return crypto.createHash("sha256").update([userA, userB].sort().join(":")).digest("hex");
@@ -248,7 +258,7 @@ export async function runDemoSeed(targetUrl?: string): Promise<void> {
       body: "Welcome to **Acme Labs** on *Empulz Chat*! Highlights for today's demo:\n- Multi-tenant PostgreSQL RLS + UUIDv7\n- Persist-first WebSocket fan-out\n- GitHub & Google Calendar integrations",
       createdAt: yesterday(2),
     });
-    const genBobId = await seedMsg({
+    await seedMsg({
       id: makeUuid(3),
       channelId: generalId,
       authorId: bobId,
@@ -258,6 +268,77 @@ export async function runDemoSeed(targetUrl?: string): Promise<void> {
       createdAt: today(45),
       editedAt: today(40),
     });
+    const genAttachId = await seedMsg({
+      id: makeUuid(4),
+      channelId: generalId,
+      authorId: aliceId,
+      clientMsgId: "11111111-1111-4111-8111-000000000004",
+      kind: "user",
+      body: "Sharing the updated architecture diagram and demo specs below:",
+      createdAt: today(12),
+    });
+
+    const storageDir = getDefaultStorageDir();
+    await fsp.mkdir(storageDir, { recursive: true });
+    const demoAttachments = [
+      {
+        id: "01936c00-0002-7000-8000-000000000001",
+        storageKey: createSafeStorageKey(
+          workspaceId,
+          "00000000-0000-4000-8000-000000000101",
+          "architecture-diagram.png",
+        ),
+        fileName: "architecture-diagram.png",
+        mimeType: "image/png",
+        bytes: DEMO_PNG_BYTES,
+      },
+      {
+        id: "01936c00-0002-7000-8000-000000000002",
+        storageKey: createSafeStorageKey(
+          workspaceId,
+          "00000000-0000-4000-8000-000000000102",
+          "acme-specs.pdf",
+        ),
+        fileName: "acme-specs.pdf",
+        mimeType: "application/pdf",
+        bytes: DEMO_PDF_BYTES,
+      },
+    ];
+
+    for (const att of demoAttachments) {
+      await fsp.writeFile(path.join(storageDir, att.storageKey), att.bytes);
+      await fsp.writeFile(
+        path.join(storageDir, `${att.storageKey}.meta.json`),
+        JSON.stringify({
+          mimeType: att.mimeType,
+          fileName: att.fileName,
+          size: att.bytes.byteLength,
+        }),
+        "utf8",
+      );
+      await client.query(
+        `INSERT INTO attachments (
+           id, workspace_id, message_id, uploader_id, file_name, file_size, mime_type, storage_key, status, created_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'ready', $9)
+         ON CONFLICT (storage_key) DO UPDATE SET
+           message_id = EXCLUDED.message_id,
+           file_name = EXCLUDED.file_name,
+           file_size = EXCLUDED.file_size,
+           mime_type = EXCLUDED.mime_type,
+           status = 'ready'`,
+        [
+          att.id,
+          workspaceId,
+          genAttachId,
+          aliceId,
+          att.fileName,
+          att.bytes.byteLength,
+          att.mimeType,
+          att.storageKey,
+          today(12),
+        ],
+      );
+    }
 
     // #engineering messages
     await seedMsg({
@@ -426,7 +507,7 @@ export async function runDemoSeed(targetUrl?: string): Promise<void> {
     // Sync channels.last_message_id and channel_members.last_read_message_id
     await client.query(
       `UPDATE channels SET last_message_id = $1, last_message_at = $2 WHERE id = $3`,
-      [genBobId, today(45), generalId],
+      [genAttachId, today(12), generalId],
     );
     await client.query(
       `UPDATE channels SET last_message_id = $1, last_message_at = $2 WHERE id = $3`,
@@ -442,7 +523,7 @@ export async function runDemoSeed(targetUrl?: string): Promise<void> {
     );
 
     for (const [chId, lastId] of [
-      [generalId, genBobId],
+      [generalId, genAttachId],
       [engineeringId, engFeedMsgId],
       [leadershipId, leadMsgId],
       [dmId, dmMsgId],

@@ -1,11 +1,21 @@
-import React, { useMemo, useRef, useState } from "react";
-import { MAX_MESSAGE_BODY_LENGTH, MAX_MESSAGE_MENTIONS } from "@empulz/shared";
-import { Loader2, Send, Smile } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ALLOWED_ATTACHMENT_MIME_TYPES,
+  MAX_ATTACHMENT_SIZE_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  MAX_MESSAGE_BODY_LENGTH,
+  MAX_MESSAGE_MENTIONS,
+  type AllowedAttachmentMimeType,
+  type AttachmentDto,
+} from "@empulz/shared";
+import { AlertCircle, Check, FileText, Loader2, Paperclip, Send, Smile, X } from "lucide-react";
 import { Button } from "../ui/button";
+import { completeAttachment, presignAttachment, uploadFileDirect } from "../../lib/messages-api";
 import type { WorkspaceMemberDto } from "../../lib/workspace-api";
 import { EmojiPicker } from "./emoji-picker";
 
 interface MessageComposerProps {
+  workspaceId?: string;
   channelName: string;
   isArchived: boolean;
   isMember: boolean;
@@ -14,7 +24,80 @@ interface MessageComposerProps {
   typingNames: string[];
   onTypingActivity?: () => void;
   onJoinChannel: () => Promise<void>;
-  onSendMessage: (body: string, mentions: string[]) => void;
+  onSendMessage: (
+    body: string,
+    mentions: string[],
+    attachmentIds?: string[],
+    attachments?: AttachmentDto[],
+  ) => void;
+}
+
+interface PendingAttachmentItem {
+  localId: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
+  status: "uploading" | "ready" | "error";
+  progress: number;
+  attachment?: AttachmentDto;
+  previewUrl?: string;
+  error?: string;
+}
+
+const ALLOWED_MIME_SET = new Set<string>(ALLOWED_ATTACHMENT_MIME_TYPES);
+
+const EXT_TO_MIME: Record<string, AllowedAttachmentMimeType> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".pdf": "application/pdf",
+  ".txt": "text/plain",
+  ".zip": "application/zip",
+  ".json": "application/json",
+};
+
+function resolveMimeType(file: File): AllowedAttachmentMimeType | null {
+  if (file.type && ALLOWED_MIME_SET.has(file.type)) {
+    return file.type as AllowedAttachmentMimeType;
+  }
+  const lower = file.name.toLowerCase();
+  const dotIdx = lower.lastIndexOf(".");
+  if (dotIdx >= 0) {
+    const ext = lower.slice(dotIdx);
+    if (ext in EXT_TO_MIME) {
+      return EXT_TO_MIME[ext]!;
+    }
+  }
+  return null;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function safeCreatePreviewUrl(file: File): string | undefined {
+  if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+    try {
+      return URL.createObjectURL(file);
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+function safeRevokePreviewUrl(url?: string): void {
+  if (url && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    }
+  }
 }
 
 const NEAR_LIMIT_THRESHOLD = 3500;
@@ -48,6 +131,7 @@ function formatTypingSummary(names: string[]): string {
 }
 
 export function MessageComposer({
+  workspaceId = "",
   channelName,
   isArchived,
   isMember,
@@ -59,6 +143,8 @@ export function MessageComposer({
   onSendMessage,
 }: MessageComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const previewUrlsRef = useRef<Set<string>>(new Set());
   const [body, setBody] = useState("");
   const [cursorPos, setCursorPos] = useState(0);
   const [mentionLookupDismissed, setMentionLookupDismissed] = useState(false);
@@ -67,6 +153,18 @@ export function MessageComposer({
   const [pickedMentions, setPickedMentions] = useState<
     Array<{ userId: string; displayName: string }>
   >([]);
+  const [pendingAttachments, setPendingAttachments] = useState<PendingAttachmentItem[]>([]);
+  const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const urls = previewUrlsRef.current;
+    return () => {
+      for (const url of urls) {
+        safeRevokePreviewUrl(url);
+      }
+      urls.clear();
+    };
+  }, []);
 
   const mentionQuery = useMemo(
     () => (mentionLookupDismissed ? null : findActiveMentionQuery(body, cursorPos)),
@@ -114,8 +212,140 @@ export function MessageComposer({
 
   const trimmedLength = body.trim().length;
   const overLimit = trimmedLength > MAX_MESSAGE_BODY_LENGTH;
-  const canSend = trimmedLength > 0 && !overLimit;
+  const hasUploadingAttachment = pendingAttachments.some((item) => item.status === "uploading");
+  const canSend = trimmedLength > 0 && !overLimit && !hasUploadingAttachment;
   const typingSummary = formatTypingSummary(typingNames);
+
+  const removeAttachment = (localId: string) => {
+    setPendingAttachments((prev) => {
+      const removed = prev.find((item) => item.localId === localId);
+      if (removed?.previewUrl) {
+        safeRevokePreviewUrl(removed.previewUrl);
+        previewUrlsRef.current.delete(removed.previewUrl);
+      }
+      return prev.filter((item) => item.localId !== localId);
+    });
+  };
+
+  const uploadSingleFile = async (
+    localId: string,
+    file: File,
+    mimeType: AllowedAttachmentMimeType,
+  ) => {
+    try {
+      const presigned = await presignAttachment(workspaceId, {
+        fileName: file.name,
+        fileSize: file.size,
+        mimeType,
+      });
+
+      await uploadFileDirect(presigned.uploadUrl, file, (percent) => {
+        setPendingAttachments((prev) =>
+          prev.map((item) => (item.localId === localId ? { ...item, progress: percent } : item)),
+        );
+      });
+
+      const completed = await completeAttachment(workspaceId, presigned.attachmentId);
+      setPendingAttachments((prev) =>
+        prev.map((item) =>
+          item.localId === localId
+            ? { ...item, status: "ready", progress: 100, attachment: completed }
+            : item,
+        ),
+      );
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : "Upload failed";
+      setPendingAttachments((prev) =>
+        prev.map((item) =>
+          item.localId === localId ? { ...item, status: "error", error: errorMessage } : item,
+        ),
+      );
+    }
+  };
+
+  const handleFilesSelected = (files: File[]) => {
+    if (!workspaceId) {
+      setAttachmentNotice("Workspace is not ready for uploads yet.");
+      return;
+    }
+    setAttachmentNotice(null);
+
+    const remainingSlots = MAX_ATTACHMENTS_PER_MESSAGE - pendingAttachments.length;
+    if (remainingSlots <= 0) {
+      setAttachmentNotice(`Up to ${MAX_ATTACHMENTS_PER_MESSAGE} attachments per message.`);
+      return;
+    }
+
+    const batch = files.slice(0, remainingSlots);
+    if (files.length > remainingSlots) {
+      setAttachmentNotice(
+        `Only the first ${remainingSlots} file(s) were added (max ${MAX_ATTACHMENTS_PER_MESSAGE}).`,
+      );
+    }
+
+    const queuedUploads: Array<{
+      localId: string;
+      file: File;
+      mimeType: AllowedAttachmentMimeType;
+    }> = [];
+    const nextItems: PendingAttachmentItem[] = [];
+
+    for (const file of batch) {
+      const localId = crypto.randomUUID();
+      const resolvedMime = resolveMimeType(file);
+      if (!resolvedMime) {
+        nextItems.push({
+          localId,
+          fileName: file.name,
+          fileSize: file.size,
+          mimeType: file.type || "application/octet-stream",
+          status: "error",
+          progress: 0,
+          error: "Unsupported file type",
+        });
+        continue;
+      }
+
+      if (file.size <= 0 || file.size > MAX_ATTACHMENT_SIZE_BYTES) {
+        nextItems.push({
+          localId,
+          fileName: file.name,
+          fileSize: file.size,
+          mimeType: resolvedMime,
+          status: "error",
+          progress: 0,
+          error:
+            file.size <= 0
+              ? "File cannot be empty"
+              : `Exceeds ${formatBytes(MAX_ATTACHMENT_SIZE_BYTES)} limit`,
+        });
+        continue;
+      }
+
+      const previewUrl = resolvedMime.startsWith("image/") ? safeCreatePreviewUrl(file) : undefined;
+      if (previewUrl) {
+        previewUrlsRef.current.add(previewUrl);
+      }
+
+      nextItems.push({
+        localId,
+        fileName: file.name,
+        fileSize: file.size,
+        mimeType: resolvedMime,
+        status: "uploading",
+        progress: 0,
+        previewUrl,
+      });
+      queuedUploads.push({ localId, file, mimeType: resolvedMime });
+    }
+
+    if (nextItems.length > 0) {
+      setPendingAttachments((prev) => [...prev, ...nextItems]);
+    }
+    for (const item of queuedUploads) {
+      void uploadSingleFile(item.localId, item.file, item.mimeType);
+    }
+  };
 
   const insertEmojiAtCursor = (emoji: string) => {
     const start = textareaRef.current?.selectionStart ?? cursorPos;
@@ -163,7 +393,7 @@ export function MessageComposer({
 
   const handleSubmit = () => {
     const trimmed = body.trim();
-    if (!trimmed || trimmed.length > MAX_MESSAGE_BODY_LENGTH) return;
+    if (!trimmed || trimmed.length > MAX_MESSAGE_BODY_LENGTH || hasUploadingAttachment) return;
 
     const validMentions: string[] = [];
     const seen = new Set<string>();
@@ -176,7 +406,29 @@ export function MessageComposer({
       }
     }
 
-    onSendMessage(trimmed, validMentions);
+    const readyAttachments = pendingAttachments
+      .filter(
+        (item): item is PendingAttachmentItem & { attachment: AttachmentDto } =>
+          item.status === "ready" && Boolean(item.attachment),
+      )
+      .map((item) => item.attachment);
+    const attachmentIds = readyAttachments.map((a) => a.id);
+
+    onSendMessage(
+      trimmed,
+      validMentions,
+      attachmentIds.length > 0 ? attachmentIds : undefined,
+      readyAttachments.length > 0 ? readyAttachments : undefined,
+    );
+
+    for (const item of pendingAttachments) {
+      if (item.previewUrl) {
+        safeRevokePreviewUrl(item.previewUrl);
+        previewUrlsRef.current.delete(item.previewUrl);
+      }
+    }
+    setPendingAttachments([]);
+    setAttachmentNotice(null);
     setBody("");
     setCursorPos(0);
     setPickedMentions([]);
@@ -265,7 +517,107 @@ export function MessageComposer({
         </div>
       )}
 
+      {attachmentNotice && (
+        <div className="mb-2 text-[11px] text-danger" role="status">
+          {attachmentNotice}
+        </div>
+      )}
+
+      {pendingAttachments.length > 0 && (
+        <div
+          className="mb-2 flex flex-wrap gap-2"
+          aria-label="Pending attachments"
+          data-testid="pending-attachments"
+        >
+          {pendingAttachments.map((item) => {
+            const thumbUrl = item.attachment?.url ?? item.previewUrl;
+            const isImage = item.mimeType.startsWith("image/");
+            return (
+              <div
+                key={item.localId}
+                data-testid="pending-attachment-chip"
+                className="flex items-center gap-2 rounded-md border border-border bg-surface/50 px-2.5 py-1.5 text-xs max-w-[240px]"
+              >
+                {isImage && thumbUrl ? (
+                  <img
+                    src={thumbUrl}
+                    alt={item.fileName}
+                    className="h-7 w-7 rounded object-cover shrink-0"
+                  />
+                ) : (
+                  <FileText className="h-4 w-4 text-muted shrink-0" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium text-text">{item.fileName}</div>
+                  <div className="truncate text-[10px] text-muted">
+                    {item.status === "error"
+                      ? (item.error ?? "Upload failed")
+                      : formatBytes(item.fileSize)}
+                  </div>
+                </div>
+                {item.status === "uploading" && (
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin text-primary shrink-0"
+                    aria-label={`Uploading ${item.fileName}`}
+                  />
+                )}
+                {item.status === "ready" && (
+                  <Check
+                    className="h-3.5 w-3.5 text-success shrink-0"
+                    aria-label={`${item.fileName} uploaded`}
+                  />
+                )}
+                {item.status === "error" && (
+                  <AlertCircle
+                    className="h-3.5 w-3.5 text-danger shrink-0"
+                    aria-label={`${item.fileName} failed`}
+                  />
+                )}
+                <button
+                  type="button"
+                  aria-label={`Remove ${item.fileName}`}
+                  onClick={() => removeAttachment(item.localId)}
+                  className="rounded p-0.5 text-muted hover:bg-surface hover:text-text cursor-pointer shrink-0"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <div className="flex items-end gap-2">
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept="image/*,.pdf,.txt,.zip,.json"
+          data-testid="attachment-file-input"
+          onChange={(e) => {
+            const files = e.target.files;
+            if (files && files.length > 0) {
+              handleFilesSelected(Array.from(files));
+            }
+            e.target.value = "";
+          }}
+          className="sr-only"
+        />
+
+        <Button
+          type="button"
+          size="icon"
+          variant="outline"
+          aria-label="Attach files"
+          title="Attach files"
+          data-testid="attachment-button"
+          disabled={!workspaceId || pendingAttachments.length >= MAX_ATTACHMENTS_PER_MESSAGE}
+          onClick={() => fileInputRef.current?.click()}
+          className="h-9 w-9 shrink-0"
+        >
+          <Paperclip className="h-4 w-4" />
+        </Button>
+
         <div className="flex-1">
           <textarea
             ref={textareaRef}

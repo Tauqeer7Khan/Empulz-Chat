@@ -1,9 +1,20 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { hasRole, MAX_MESSAGE_BODY_LENGTH, type WorkspaceRole } from "@empulz/shared";
-import { ArrowDown, Loader2, Pencil, RefreshCw, SmilePlus, Trash2, X } from "lucide-react";
+import {
+  ArrowDown,
+  Download,
+  FileArchive,
+  FileText,
+  Loader2,
+  Pencil,
+  RefreshCw,
+  SmilePlus,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
-import type { CachedMessage } from "../../lib/message-cache";
+import type { AttachmentDto, CachedMessage } from "../../lib/message-cache";
 import type { MentionTarget } from "../../lib/markdown-lite";
 import type { WorkspaceMemberDto } from "../../lib/workspace-api";
 import { EmojiPicker } from "./emoji-picker";
@@ -46,6 +57,29 @@ function toCalendarDayKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
     date.getDate(),
   ).padStart(2, "0")}`;
+}
+
+function sanitizeAttachmentUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function formatAttachmentSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function formatDateDivider(iso: string, nowDate = new Date()): string {
@@ -124,6 +158,7 @@ export function MessageList({
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(null);
+  const [lightboxAttachment, setLightboxAttachment] = useState<AttachmentDto | null>(null);
   const [entrySnapshot] = useState(() => ({
     lastReadId: initialLastReadId,
     hasUnread: hasInitialUnread,
@@ -473,6 +508,88 @@ export function MessageList({
                           </div>
                         )}
 
+                        {!isDeleted && msg.attachments && msg.attachments.length > 0 && (
+                          <div className="mt-1.5 space-y-2" aria-label="Message attachments">
+                            {(() => {
+                              const imageAttachments = msg.attachments.filter((att) =>
+                                att.mimeType.startsWith("image/"),
+                              );
+                              const fileAttachments = msg.attachments.filter(
+                                (att) => !att.mimeType.startsWith("image/"),
+                              );
+                              return (
+                                <>
+                                  {imageAttachments.length > 0 && (
+                                    <div className="flex flex-wrap gap-2">
+                                      {imageAttachments.map((att) => {
+                                        const safeUrl = sanitizeAttachmentUrl(att.url);
+                                        if (!safeUrl) return null;
+                                        return (
+                                          <button
+                                            key={att.id}
+                                            type="button"
+                                            aria-label={`Preview ${att.fileName}`}
+                                            onClick={() => setLightboxAttachment(att)}
+                                            className="group relative overflow-hidden rounded-md border border-border bg-surface/40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                                          >
+                                            <img
+                                              src={safeUrl}
+                                              alt={att.fileName}
+                                              loading="lazy"
+                                              data-testid="attachment-image"
+                                              className="max-h-48 max-w-xs object-cover transition-transform group-hover:scale-[1.02]"
+                                            />
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                  {fileAttachments.length > 0 && (
+                                    <div className="flex flex-wrap gap-2">
+                                      {fileAttachments.map((att) => {
+                                        const safeUrl = sanitizeAttachmentUrl(att.url);
+                                        const FileIcon =
+                                          att.mimeType === "application/zip"
+                                            ? FileArchive
+                                            : FileText;
+                                        return (
+                                          <div
+                                            key={att.id}
+                                            data-testid="attachment-file-card"
+                                            className="flex items-center gap-2.5 rounded-md border border-border bg-surface/40 px-3 py-2 text-xs max-w-xs"
+                                          >
+                                            <FileIcon className="h-4 w-4 text-primary shrink-0" />
+                                            <div className="min-w-0 flex-1">
+                                              <div className="font-medium text-text truncate">
+                                                {att.fileName}
+                                              </div>
+                                              <div className="text-[11px] text-muted">
+                                                {formatAttachmentSize(att.fileSize)}
+                                              </div>
+                                            </div>
+                                            {safeUrl && (
+                                              <a
+                                                href={safeUrl}
+                                                download={att.fileName}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                aria-label={`Download ${att.fileName}`}
+                                                className="inline-flex h-7 w-7 items-center justify-center rounded border border-border bg-background text-muted hover:text-text hover:bg-surface"
+                                              >
+                                                <Download className="h-3.5 w-3.5" />
+                                              </a>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </>
+                              );
+                            })()}
+                          </div>
+                        )}
+
                         {!isDeleted && !isOptimistic && msg.unfurls && msg.unfurls.length > 0 && (
                           <div className="space-y-1.5" aria-label="GitHub link previews">
                             {msg.unfurls.map((unfurl) => (
@@ -658,6 +775,45 @@ export function MessageList({
               Confirm delete
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(lightboxAttachment)}
+        onOpenChange={(open) => {
+          if (!open) setLightboxAttachment(null);
+        }}
+      >
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle className="truncate">{lightboxAttachment?.fileName}</DialogTitle>
+            <DialogDescription>
+              {lightboxAttachment ? formatAttachmentSize(lightboxAttachment.fileSize) : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {lightboxAttachment && sanitizeAttachmentUrl(lightboxAttachment.url) && (
+            <div className="space-y-3">
+              <div className="flex justify-center rounded-md border border-border bg-surface/20 p-2">
+                <img
+                  src={sanitizeAttachmentUrl(lightboxAttachment.url)!}
+                  alt={lightboxAttachment.fileName}
+                  className="max-h-[70vh] max-w-full object-contain rounded"
+                />
+              </div>
+              <div className="flex justify-end">
+                <a
+                  href={sanitizeAttachmentUrl(lightboxAttachment.url)!}
+                  download={lightboxAttachment.fileName}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text hover:bg-surface/80"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download
+                </a>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>
