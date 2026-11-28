@@ -91,7 +91,40 @@ export const listMessagesQuerySchema = z
     message: "Cannot specify both before and after cursors",
   });
 
+export const searchMessagesQuerySchema = z
+  .object({
+    q: z.string().trim().min(1, "Search query is required").max(200),
+    channelId: z.string().uuid("Invalid channelId").optional(),
+    authorId: z.string().uuid("Invalid authorId").optional(),
+    before: z.string().uuid("Invalid before cursor").optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+  })
+  .strict();
+
 export type SendMessageInput = z.infer<typeof sendMessageSchema>;
 export type EditMessageInput = z.infer<typeof editMessageSchema>;
 export type MarkChannelReadInput = z.infer<typeof markChannelReadSchema>;
 export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;
+export type SearchMessagesQuery = z.infer<typeof searchMessagesQuerySchema>;
+
+export interface SearchMessageItemDto {
+  id: string;
+  channelId: string;
+  channelName: string | null;
+  channelType: "public" | "private" | "dm";
+  author: {
+    id: string;
+    displayName: string;
+    avatarUrl: string | null;
+  };
+  body: string;
+  createdAt: Date | string;
+  editedAt: Date | string | null;
+}
+
+export interface SearchMessagesResponseDto {
+  data: {
+    items: SearchMessageItemDto[];
+    nextCursor: string | null;
+  };
+}

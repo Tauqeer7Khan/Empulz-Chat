@@ -5,11 +5,13 @@ import {
   editMessageSchema,
   markChannelReadSchema,
   listMessagesQuerySchema,
+  searchMessagesQuerySchema,
   reactionEmojiSchema,
   MAX_DISTINCT_REACTIONS_PER_MESSAGE,
   WS_PROTOCOL_VERSION,
   z,
   type MessageUnfurlDto,
+  type SearchMessageItemDto,
 } from "@empulz/shared";
 import type { AppDependencies } from "../app.js";
 import { createRequireAuth } from "../auth/middleware.js";
@@ -1083,6 +1085,102 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       );
 
       return reply.status(200).send(result);
+    },
+  );
+
+  // GET /workspaces/:workspaceId/messages/search
+  // Full-text search scoped strictly by tenant RLS and caller's channel_members rows using keyset cursor pagination
+  fastify.get(
+    "/workspaces/:workspaceId/messages/search",
+    { preHandler: [requireAuth, requireWorkspaceMember] },
+    async (request, reply) => {
+      const { workspaceId } = request.membership!;
+      const principal = request.principal!;
+      const query = searchMessagesQuerySchema.parse(request.query ?? {});
+
+      interface SearchRow {
+        id: string;
+        channel_id: string;
+        channel_name: string | null;
+        channel_type: "public" | "private" | "dm";
+        author_id: string;
+        author_display_name: string | null;
+        author_avatar_url: string | null;
+        body: string;
+        created_at: Date;
+        edited_at: Date | null;
+      }
+
+      const data = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const limitPlusOne = query.limit + 1;
+          const res = await client.query<SearchRow>(
+            `SELECT
+               m.id,
+               m.channel_id,
+               c.name AS channel_name,
+               c.type AS channel_type,
+               m.author_id,
+               u.display_name AS author_display_name,
+               u.avatar_url AS author_avatar_url,
+               m.body,
+               m.created_at,
+               m.edited_at
+             FROM messages m
+             INNER JOIN channel_members cm
+               ON cm.channel_id = m.channel_id
+              AND cm.user_id = $1::uuid
+             INNER JOIN channels c
+               ON c.id = m.channel_id
+              AND c.workspace_id = $2::uuid
+             LEFT JOIN users u
+               ON u.id = m.author_id
+             WHERE m.workspace_id = $2::uuid
+               AND m.deleted_at IS NULL
+               AND m.kind = 'user'
+               AND to_tsvector('english', m.body) @@ websearch_to_tsquery('english', $3)
+               AND ($4::uuid IS NULL OR m.channel_id = $4::uuid)
+               AND ($5::uuid IS NULL OR m.author_id = $5::uuid)
+               AND ($6::uuid IS NULL OR m.id < $6::uuid)
+             ORDER BY m.id DESC
+             LIMIT $7`,
+            [
+              principal.userId,
+              workspaceId,
+              query.q,
+              query.channelId ?? null,
+              query.authorId ?? null,
+              query.before ?? null,
+              limitPlusOne,
+            ],
+          );
+
+          const hasMore = res.rows.length > query.limit;
+          const sliced = res.rows.slice(0, query.limit);
+          const nextCursor = hasMore && sliced.length > 0 ? sliced[sliced.length - 1]!.id : null;
+
+          const items: SearchMessageItemDto[] = sliced.map((row) => ({
+            id: row.id,
+            channelId: row.channel_id,
+            channelName: row.channel_name,
+            channelType: row.channel_type,
+            author: {
+              id: row.author_id,
+              displayName: row.author_display_name ?? "Unknown User",
+              avatarUrl: row.author_avatar_url ?? null,
+            },
+            body: row.body,
+            createdAt: row.created_at,
+            editedAt: row.edited_at,
+          }));
+
+          return { items, nextCursor };
+        },
+      );
+
+      return reply.status(200).send({ data });
     },
   );
 };

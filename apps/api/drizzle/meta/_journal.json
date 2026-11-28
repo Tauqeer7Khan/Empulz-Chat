@@ -71,6 +71,13 @@
       "when": 1795777900000,
       "tag": "0009_google_calendar_status",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795778000000,
+      "tag": "0010_message_fts_index",
+      "breakpoints": true
     }
   ]
 }

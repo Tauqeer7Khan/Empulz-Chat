@@ -4,6 +4,7 @@ import {
   sendMessageSchema,
   editMessageSchema,
   listMessagesQuerySchema,
+  searchMessagesQuerySchema,
 } from "./schemas.js";
 
 describe("Message & Emoji Schemas", () => {
@@ -102,6 +103,43 @@ describe("Message & Emoji Schemas", () => {
           limit: "25",
         }).limit,
       ).toBe(25);
+    });
+  });
+
+  describe("searchMessagesQuerySchema", () => {
+    it("trims q, coerces limit, applies default limit 20, and accepts optional filters", () => {
+      const defaults = searchMessagesQuerySchema.parse({ q: "  deploy fix  " });
+      expect(defaults).toEqual({ q: "deploy fix", limit: 20 });
+
+      const filtered = searchMessagesQuerySchema.parse({
+        q: '"database migration"',
+        channelId: "01936b8e-7c00-7000-8000-000000000001",
+        authorId: "01936b8e-7c00-7000-8000-000000000002",
+        before: "01936b8e-7c00-7000-8000-000000000003",
+        limit: "15",
+      });
+      expect(filtered.limit).toBe(15);
+      expect(filtered.channelId).toBe("01936b8e-7c00-7000-8000-000000000001");
+      expect(filtered.authorId).toBe("01936b8e-7c00-7000-8000-000000000002");
+      expect(filtered.before).toBe("01936b8e-7c00-7000-8000-000000000003");
+    });
+
+    it("rejects empty/whitespace q, >200 chars, invalid UUIDs, out-of-range limits, and extra keys", () => {
+      expect(searchMessagesQuerySchema.safeParse({ q: "" }).success).toBe(false);
+      expect(searchMessagesQuerySchema.safeParse({ q: "   \t\n " }).success).toBe(false);
+      expect(searchMessagesQuerySchema.safeParse({ q: "a".repeat(201) }).success).toBe(false);
+      expect(
+        searchMessagesQuerySchema.safeParse({ q: "test", channelId: "not-a-uuid" }).success,
+      ).toBe(false);
+      expect(
+        searchMessagesQuerySchema.safeParse({ q: "test", authorId: "not-a-uuid" }).success,
+      ).toBe(false);
+      expect(searchMessagesQuerySchema.safeParse({ q: "test", before: "not-a-uuid" }).success).toBe(
+        false,
+      );
+      expect(searchMessagesQuerySchema.safeParse({ q: "test", limit: 0 }).success).toBe(false);
+      expect(searchMessagesQuerySchema.safeParse({ q: "test", limit: 51 }).success).toBe(false);
+      expect(searchMessagesQuerySchema.safeParse({ q: "test", offset: 10 }).success).toBe(false);
     });
   });
 });
