@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import {
+  changePasswordSchema,
   forgotPasswordRequestSchema,
   loginSchema,
   resetPasswordConfirmSchema,
@@ -1191,6 +1192,102 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
       return reply.status(200).send({
         ok: true,
         message: "Session revoked successfully",
+      });
+    },
+  );
+
+  // POST /api/v1/auth/change-password
+  fastify.post(
+    "/auth/change-password",
+    {
+      ...openApiDoc({
+        tags: ["Auth"],
+        summary: "Change authenticated user's password and optionally revoke other sessions",
+        bearerAuth: true,
+        body: changePasswordSchema,
+        response: { 200: okMessageResponseSchema },
+      }),
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const principal = request.principal!;
+      const body = changePasswordSchema.parse(request.body);
+
+      const userRes = await db.query(
+        `SELECT id, password_hash
+         FROM users
+         WHERE id = $1 AND deleted_at IS NULL`,
+        [principal.userId],
+      );
+      const user = (userRes.rows ?? [])[0] as { id: string; password_hash: string } | undefined;
+
+      if (!user) {
+        return reply.status(401).send({
+          error: {
+            code: "UNAUTHORIZED",
+            message: "User account not found",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const validCurrent = await verifyPassword(user.password_hash, body.currentPassword);
+      if (!validCurrent) {
+        return reply.status(400).send({
+          error: {
+            code: "INVALID_CREDENTIALS",
+            message: "Current password is incorrect",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const newPasswordHash = await hashPassword(body.newPassword);
+      await db.query(
+        `UPDATE users
+         SET password_hash = $1
+         WHERE id = $2 AND deleted_at IS NULL`,
+        [newPasswordHash, principal.userId],
+      );
+
+      let revokedOtherCount = 0;
+      if (body.revokeOtherSessions) {
+        const revokedRes = await db.query(
+          `UPDATE sessions
+           SET revoked_at = now()
+           WHERE user_id = $1
+             AND id <> $2
+             AND revoked_at IS NULL
+           RETURNING id`,
+          [principal.userId, principal.sessionId],
+        );
+        const revokedRows = (revokedRes.rows ?? []) as Array<{ id: string }>;
+        revokedOtherCount = revokedRows.length;
+
+        for (const sessionRow of revokedRows) {
+          await publishControlEvent(
+            valkey,
+            CTRL_SESSION_CHANNEL,
+            { type: "session.revoked", sessionId: sessionRow.id, userId: principal.userId },
+            request.log,
+          );
+        }
+      }
+
+      await recordAccountAuditLog(db, {
+        action: "auth.password_changed",
+        actorId: principal.userId,
+        metadata: {
+          revokedOtherSessions: body.revokeOtherSessions,
+          revokedOtherCount,
+        },
+        ipAddress: request.ip,
+        userAgent: request.headers["user-agent"],
+      });
+
+      return reply.status(200).send({
+        ok: true,
+        message: "Password updated successfully",
       });
     },
   );

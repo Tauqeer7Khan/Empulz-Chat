@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   EMAIL_DELIVERY_QUEUE_NAME,
+  auditLogQuerySchema,
   avatarUrlSchema,
+  changePasswordSchema,
   displayNameSchema,
   emailDeliveryJobSchema,
   emailSchema,
@@ -240,6 +242,39 @@ describe("auth schemas validation", () => {
       };
       expect(resetPasswordJobSchema.parse(payload).email).toBe("alice@example.com");
       expect(emailDeliveryJobSchema.parse(payload).type).toBe("reset_password");
+    });
+
+    it("changePasswordSchema validates passwords, defaults revokeOtherSessions=true, and rejects reuse", () => {
+      const parsed = changePasswordSchema.parse({
+        currentPassword: "OldPassword123!",
+        newPassword: "NewPassword123!",
+      });
+      expect(parsed.revokeOtherSessions).toBe(true);
+
+      expect(() =>
+        changePasswordSchema.parse({
+          currentPassword: "SamePassword123!",
+          newPassword: "SamePassword123!",
+        }),
+      ).toThrow(/different from current password/i);
+    });
+
+    it("auditLogQuerySchema coerces limit and accepts UUIDv7 or ISO datetime before cursors", () => {
+      const uuidCursor = "0194b1a0-0000-7000-8000-000000000001";
+      const parsed = auditLogQuerySchema.parse({
+        limit: "25",
+        before: uuidCursor,
+        action: "member.removed",
+      });
+      expect(parsed.limit).toBe(25);
+      expect(parsed.before).toBe(uuidCursor);
+
+      const dtParsed = auditLogQuerySchema.parse({
+        before: "2026-11-29T00:00:00.000Z",
+      });
+      expect(dtParsed.limit).toBe(50);
+      expect(() => auditLogQuerySchema.parse({ limit: 500 })).toThrow();
+      expect(() => auditLogQuerySchema.parse({ before: "not-valid" })).toThrow();
     });
   });
 });

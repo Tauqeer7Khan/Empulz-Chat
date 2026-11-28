@@ -10,12 +10,14 @@ import {
   Link2,
   Loader2,
   LogOut,
+  ScrollText,
   ShieldAlert,
   Trash2,
   Users,
 } from "lucide-react";
 import { WORKSPACE_ROLES, hasRole, type WorkspaceRole } from "@empulz/shared";
 import { Button } from "../components/ui/button";
+import { AuditLogsTab } from "../components/workspace/audit-logs-tab";
 import { WorkspaceRail } from "../components/workspace/workspace-rail";
 import { PresenceDot } from "../components/workspace/presence-dot";
 import { ApiError } from "../lib/api-client";
@@ -57,7 +59,7 @@ export function WorkspaceSettingsView() {
     workspaceId ? s.presenceByWorkspace[workspaceId] : undefined,
   );
 
-  const [activeTab, setActiveTab] = useState<"members" | "invites">("members");
+  const [activeTab, setActiveTab] = useState<"members" | "invites" | "audit-logs">("members");
   const [actionError, setActionError] = useState<string | null>(null);
   const [githubConnectedBanner, setGithubConnectedBanner] = useState(() => {
     const searchStr =
@@ -723,6 +725,25 @@ export function WorkspaceSettingsView() {
                 </span>
               </button>
             )}
+
+            {canManageInvites && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "audit-logs"}
+                onClick={() => setActiveTab("audit-logs")}
+                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
+                  activeTab === "audit-logs"
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted hover:text-text"
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <ScrollText className="h-4 w-4" />
+                  Audit Logs
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Members Tab */}
@@ -971,6 +992,11 @@ export function WorkspaceSettingsView() {
                 )}
               </div>
             </section>
+          )}
+
+          {/* Audit Logs Tab (Admin+) */}
+          {activeTab === "audit-logs" && canManageInvites && (
+            <AuditLogsTab workspaceId={workspaceId} />
           )}
         </div>
       </main>

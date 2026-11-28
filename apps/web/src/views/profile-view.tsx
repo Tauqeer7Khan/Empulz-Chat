@@ -6,6 +6,7 @@ import { useAuthStore, type AuthUser } from "../stores/auth";
 import { apiClient } from "../lib/api-client";
 import { formatAuthErrorMessage, type FormattedAuthError } from "../lib/error-formatter";
 import { ActiveSessionsCard } from "../components/auth/active-sessions-card";
+import { ChangePasswordCard } from "../components/auth/change-password-card";
 
 interface UpdateUserResponse {
   user: AuthUser;
@@ -189,7 +190,8 @@ export function ProfileView() {
           </form>
         </div>
 
-        {/* Security & Active Sessions */}
+        {/* Security & Password / Active Sessions */}
+        <ChangePasswordCard />
         <ActiveSessionsCard />
       </div>
     </div>

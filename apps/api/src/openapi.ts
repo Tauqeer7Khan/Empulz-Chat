@@ -96,6 +96,25 @@ export const revokeOtherSessionsResponseSchema = z.object({
   message: z.string(),
 });
 
+export const auditLogItemSchema = z.object({
+  id: z.string().uuid(),
+  action: z.string(),
+  actorId: z.string().uuid().nullable(),
+  actorName: z.string().nullable(),
+  actorEmail: z.string().nullable(),
+  actorAvatarUrl: z.string().nullable(),
+  resourceType: z.string().nullable(),
+  resourceId: z.string().nullable(),
+  metadata: z.record(z.string(), z.unknown()),
+  ipAddress: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export const workspaceAuditLogsResponseSchema = z.object({
+  auditLogs: z.array(auditLogItemSchema),
+  nextCursor: z.string().nullable(),
+});
+
 export const workspaceIdParamSchema = z.object({
   workspaceId: z.string().uuid(),
 });

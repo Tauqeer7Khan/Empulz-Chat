@@ -71,3 +71,14 @@ export async function revokeOtherSessions(): Promise<RevokeOtherSessionsResponse
     method: "DELETE",
   });
 }
+
+export async function changePassword(input: {
+  currentPassword: string;
+  newPassword: string;
+  revokeOtherSessions?: boolean;
+}): Promise<VerificationActionResponse> {
+  return apiClient<VerificationActionResponse>("/auth/change-password", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}

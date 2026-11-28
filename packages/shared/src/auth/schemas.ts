@@ -147,3 +147,32 @@ export const emailDeliveryJobSchema = z.discriminatedUnion("type", [
 ]);
 
 export type EmailDeliveryJobPayload = z.infer<typeof emailDeliveryJobSchema>;
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Current password is required").max(128),
+    newPassword: passwordSchema,
+    revokeOtherSessions: z.boolean().optional().default(true),
+  })
+  .strict()
+  .refine((data) => data.currentPassword !== data.newPassword, {
+    message: "New password must be different from current password",
+    path: ["newPassword"],
+  });
+
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+
+export const auditLogQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+    before: z
+      .string()
+      .uuid()
+      .or(z.iso.datetime({ offset: true }))
+      .optional(),
+    action: z.string().trim().min(1).max(100).optional(),
+    actorId: z.string().uuid().optional(),
+  })
+  .strict();
+
+export type AuditLogQueryInput = z.infer<typeof auditLogQuerySchema>;

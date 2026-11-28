@@ -453,3 +453,35 @@ export async function updateCustomStatus(
   );
   return data.status;
 }
+
+export interface WorkspaceAuditLogDto {
+  id: string;
+  action: string;
+  actorId: string | null;
+  actorName: string | null;
+  actorEmail: string | null;
+  actorAvatarUrl: string | null;
+  resourceType: string | null;
+  resourceId: string | null;
+  metadata: Record<string, unknown>;
+  ipAddress: string | null;
+  createdAt: string;
+}
+
+export interface WorkspaceAuditLogsPageDto {
+  auditLogs: WorkspaceAuditLogDto[];
+  nextCursor: string | null;
+}
+
+export async function listWorkspaceAuditLogs(
+  workspaceId: string,
+  params?: { limit?: number; before?: string; action?: string; actorId?: string },
+): Promise<WorkspaceAuditLogsPageDto> {
+  const qs = new URLSearchParams();
+  if (params?.limit) qs.set("limit", String(params.limit));
+  if (params?.before) qs.set("before", params.before);
+  if (params?.action) qs.set("action", params.action);
+  if (params?.actorId) qs.set("actorId", params.actorId);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiClient<WorkspaceAuditLogsPageDto>(`/workspaces/${workspaceId}/audit-logs${suffix}`);
+}

@@ -11,6 +11,7 @@ export interface AccountAuditParams {
     | "auth.email_verified"
     | "auth.password_reset_requested"
     | "auth.password_reset_completed"
+    | "auth.password_changed"
     | "auth.session_revoked"
     | "auth.sessions_other_revoked";
   actorId?: string | null;

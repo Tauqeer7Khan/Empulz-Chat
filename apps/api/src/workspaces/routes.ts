@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { FastifyPluginAsync } from "fastify";
 import type { Pool } from "pg";
 import {
+  auditLogQuerySchema,
   createWorkspaceSchema,
   createInviteSchema,
   redeemInviteSchema,
@@ -25,6 +26,7 @@ import { withTenantContext, withInviteLookup } from "../security/rls-context.js"
 import {
   genericOkSchema,
   openApiDoc,
+  workspaceAuditLogsResponseSchema,
   workspaceDtoSchema,
   workspaceIdParamSchema,
   workspaceInviteParamSchema,
@@ -1207,6 +1209,117 @@ export const workspaceRoutes: FastifyPluginAsync<{
         now ? now() : undefined,
       );
       return reply.status(200).send({ online });
+    },
+  );
+
+  // GET /workspaces/:workspaceId/audit-logs — Admin/Owner paginated audit log feed
+  fastify.get(
+    "/workspaces/:workspaceId/audit-logs",
+    {
+      ...openApiDoc({
+        tags: ["Workspaces"],
+        summary: "List workspace audit logs with filters and keyset pagination (Admin/Owner)",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        querystring: auditLogQuerySchema,
+        response: { 200: workspaceAuditLogsResponseSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember, requireRole("admin")],
+    },
+    async (request, reply) => {
+      const { workspaceId } = request.membership!;
+      const principal = request.principal!;
+      const query = auditLogQuerySchema.parse(request.query);
+
+      const conditions = ["al.workspace_id = $1"];
+      const params: unknown[] = [workspaceId];
+
+      if (query.action) {
+        params.push(query.action);
+        conditions.push(`al.action = $${params.length}`);
+      }
+      if (query.actorId) {
+        params.push(query.actorId);
+        conditions.push(`al.actor_id = $${params.length}`);
+      }
+      if (query.before) {
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          query.before,
+        );
+        if (isUuid) {
+          params.push(query.before);
+          conditions.push(`al.id < $${params.length}::uuid`);
+        } else {
+          params.push(new Date(query.before));
+          conditions.push(`al.created_at < $${params.length}::timestamptz`);
+        }
+      }
+
+      params.push(query.limit + 1);
+      const limitParam = `$${params.length}`;
+
+      const rows = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const res = await client.query<{
+            id: string;
+            action: string;
+            actor_id: string | null;
+            actor_name: string | null;
+            actor_email: string | null;
+            actor_avatar_url: string | null;
+            target_type: string | null;
+            target_id: string | null;
+            metadata: Record<string, unknown> | null;
+            ip_address: string | null;
+            created_at: Date | string;
+          }>(
+            `SELECT al.id,
+                    al.action,
+                    al.actor_id,
+                    u.display_name AS actor_name,
+                    u.email AS actor_email,
+                    u.avatar_url AS actor_avatar_url,
+                    al.target_type,
+                    al.target_id,
+                    al.metadata,
+                    al.ip_address,
+                    al.created_at
+             FROM audit_logs al
+             LEFT JOIN users u ON u.id = al.actor_id
+             WHERE ${conditions.join(" AND ")}
+             ORDER BY al.created_at DESC, al.id DESC
+             LIMIT ${limitParam}`,
+            params,
+          );
+          return res.rows;
+        },
+      );
+
+      const hasMore = rows.length > query.limit;
+      const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
+      const nextCursor = hasMore ? pageRows[pageRows.length - 1]!.id : null;
+
+      return reply.status(200).send({
+        auditLogs: pageRows.map((row) => ({
+          id: row.id,
+          action: row.action,
+          actorId: row.actor_id,
+          actorName: row.actor_name ?? null,
+          actorEmail: row.actor_email ?? null,
+          actorAvatarUrl: row.actor_avatar_url ?? null,
+          resourceType: row.target_type ?? null,
+          resourceId: row.target_id ?? null,
+          metadata: row.metadata ?? {},
+          ipAddress: row.ip_address ?? null,
+          createdAt:
+            row.created_at instanceof Date
+              ? row.created_at.toISOString()
+              : new Date(row.created_at).toISOString(),
+        })),
+        nextCursor,
+      });
     },
   );
 };
