@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { WsMessageUnfurlFrame } from "../integrations/schemas.js";
 
 export const WS_PROTOCOL_VERSION = 1 as const;
 export const WS_MAX_PAYLOAD_BYTES = 16 * 1024; // 16 KB
@@ -141,6 +142,7 @@ export interface WsEventFrame<T = unknown> {
     | "message.created"
     | "message.updated"
     | "message.deleted"
+    | "message.unfurl"
     | "reaction.added"
     | "reaction.removed"
     | "typing.started"
@@ -160,4 +162,5 @@ export type WsServerFrame =
   | WsReadUpdatedFrame
   | WsTypingStartedFrame
   | WsPresenceChangedFrame
+  | WsMessageUnfurlFrame
   | WsEventFrame;

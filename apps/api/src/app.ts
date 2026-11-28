@@ -4,11 +4,17 @@ import fastifyHelmet from "@fastify/helmet";
 import fastifyCors from "@fastify/cors";
 import fastifyCookie from "@fastify/cookie";
 import fastifyWebsocket from "@fastify/websocket";
+import type { Redis } from "ioredis";
 import { ZodError, WS_MAX_PAYLOAD_BYTES, type ServerEnv } from "@empulz/shared";
 import { authRoutes } from "./auth/routes.js";
 import { workspaceRoutes } from "./workspaces/routes.js";
 import { channelRoutes } from "./channels/routes.js";
 import { messageRoutes } from "./messages/routes.js";
+import { githubIntegrationRoutes } from "./integrations/github-routes.js";
+import {
+  createBullMqUnfurlDispatcher,
+  type UnfurlDispatcher,
+} from "./integrations/unfurl-queue.js";
 import {
   createWsGatewayController,
   wsRoutes,
@@ -27,11 +33,35 @@ export interface ValkeyDependency {
   publish?(channel: string, message: string): Promise<number>;
 }
 
+export interface GitHubOAuthExchangeResult {
+  accessToken: string;
+  refreshToken?: string;
+  expiresInSeconds?: number;
+  scopes?: string;
+}
+
+export interface GitHubOAuthClient {
+  exchangeCode(params: {
+    clientId: string;
+    clientSecret: string;
+    code: string;
+    redirectUri: string;
+  }): Promise<GitHubOAuthExchangeResult>;
+  revokeToken?(params: {
+    clientId: string;
+    clientSecret: string;
+    accessToken: string;
+  }): Promise<void>;
+}
+
 export interface AppDependencies {
   db: DatabaseDependency;
   valkey: ValkeyDependency;
   config: ServerEnv;
   dummyVerifyPassword?: (password?: string) => Promise<void>;
+  unfurlDispatcher?: UnfurlDispatcher;
+  githubOAuth?: GitHubOAuthClient;
+  fetchImpl?: typeof fetch;
 }
 
 export interface BuildAppOptions {
@@ -58,6 +88,17 @@ export const DEFAULT_LOG_REDACT_PATHS = [
   "req.body.ticket",
   "req.query.ticket",
   "req.query.token",
+  "req.query.code",
+  "access_token",
+  "refresh_token",
+  "accessToken",
+  "refreshToken",
+  "access_token_ciphertext",
+  "refresh_token_ciphertext",
+  "*.access_token",
+  "*.refresh_token",
+  "*.accessToken",
+  "*.refreshToken",
 ];
 
 async function checkPostgres(db: DatabaseDependency): Promise<boolean> {
@@ -254,20 +295,32 @@ export async function buildApp(
     });
   });
 
-  // Auth, Workspace, Channel & Message routes mounted under /api/v1
-  await app.register(authRoutes, { prefix: "/api/v1", deps });
+  const hasRealValkeyClient = typeof (deps.valkey as Partial<Redis>).duplicate === "function";
+  const ownedUnfurlDispatcher =
+    !deps.unfurlDispatcher && hasRealValkeyClient
+      ? createBullMqUnfurlDispatcher(deps.config.VALKEY_URL)
+      : null;
+  const effectiveDeps: AppDependencies = ownedUnfurlDispatcher
+    ? { ...deps, unfurlDispatcher: ownedUnfurlDispatcher }
+    : deps;
+
+  // Auth, Workspace, Channel, Message & Integration routes mounted under /api/v1
+  await app.register(authRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(workspaceRoutes, {
     prefix: "/api/v1",
-    deps,
+    deps: effectiveDeps,
     now: options?.wsOptions?.now,
   });
-  await app.register(channelRoutes, { prefix: "/api/v1", deps });
-  await app.register(messageRoutes, { prefix: "/api/v1", deps });
+  await app.register(channelRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(messageRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(githubIntegrationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
 
   // WebSocket gateway + dedicated per-process Valkey subscriber
-  const wsController = createWsGatewayController(app, deps, options?.wsOptions) as ReturnType<
-    typeof createWsGatewayController
-  > & { startSubscriber?: () => Promise<void> };
+  const wsController = createWsGatewayController(
+    app,
+    effectiveDeps,
+    options?.wsOptions,
+  ) as ReturnType<typeof createWsGatewayController> & { startSubscriber?: () => Promise<void> };
 
   await app.register(fastifyWebsocket, {
     options: { maxPayload: WS_MAX_PAYLOAD_BYTES },
@@ -278,7 +331,7 @@ export async function buildApp(
   });
 
   await app.register(wsRoutes, {
-    deps,
+    deps: effectiveDeps,
     registry: wsController.registry,
     presence: wsController.presence,
     now: options?.wsOptions?.now,
@@ -288,6 +341,7 @@ export async function buildApp(
   app.addHook("onClose", async () => {
     wsController.closeAllForShutdown();
     await wsController.closeSubscriber();
+    await ownedUnfurlDispatcher?.close?.();
   });
 
   return app;

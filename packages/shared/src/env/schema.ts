@@ -62,6 +62,13 @@ const appEncryptionKeySchema = z
   )
   .optional();
 
+const optionalNonEmptyString = z
+  .preprocess(
+    (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+    z.string().trim().min(1).optional(),
+  )
+  .optional();
+
 /**
  * Server environment schema. Validated at boot time.
  */
@@ -80,6 +87,12 @@ export const serverEnvSchema = z
     JWT_ACCESS_SECRET: jwtSecretSchema,
     JWT_REFRESH_SECRET: jwtSecretSchema,
     APP_ENCRYPTION_KEY: appEncryptionKeySchema,
+    GITHUB_CLIENT_ID: optionalNonEmptyString,
+    GITHUB_CLIENT_SECRET: optionalNonEmptyString,
+    GITHUB_REDIRECT_URI: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.url().default("http://localhost:4000/api/v1/integrations/github/callback"),
+    ),
   })
   .refine((data) => !(data.NODE_ENV === "production" && data.AUTO_VERIFY_EMAIL), {
     message: "AUTO_VERIFY_EMAIL cannot be enabled when NODE_ENV is production",

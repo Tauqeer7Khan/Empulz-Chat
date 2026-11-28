@@ -753,7 +753,7 @@ pnpm dev                              # Web + API + Worker
 
 ## 🚧 Current Status & Build Progress
 
-**Overall: 🟡 IN PROGRESS — Demo Cut (Prototype)**  
+**Overall: 🟡 IN PROGRESS — Demo Cut (Prototype)**
 **Current Step:** DC-4b (Web Chat UX essentials UI) done. Next: DC-5 (GitHub integration)
 
 | Step / Phase | Tier | Scope | Status |

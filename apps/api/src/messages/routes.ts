@@ -9,6 +9,7 @@ import {
   MAX_DISTINCT_REACTIONS_PER_MESSAGE,
   WS_PROTOCOL_VERSION,
   z,
+  type MessageUnfurlDto,
 } from "@empulz/shared";
 import type { AppDependencies } from "../app.js";
 import { createRequireAuth } from "../auth/middleware.js";
@@ -19,6 +20,7 @@ import {
   canModifyMessage,
   type ChannelAccessResult,
 } from "../authz/index.js";
+import { extractGitHubTargets } from "../integrations/github-unfurl.js";
 import { withTenantContext } from "../security/rls-context.js";
 import { recordTenantAuditLog } from "../workspaces/audit.js";
 import {
@@ -41,6 +43,7 @@ interface HydratedMessageRow {
   author_display_name: string;
   reactions: Array<{ emoji: string; count: number; reactedByMe: boolean }> | null;
   mentions: string[] | null;
+  unfurls: MessageUnfurlDto[] | null;
 }
 
 /**
@@ -88,6 +91,24 @@ const MESSAGE_LATERAL_JOINS = `
     FROM message_mentions mm
     WHERE mm.message_id = p.id
   ) mn ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT json_agg(
+      json_build_object(
+        'id', lu.id,
+        'messageId', lu.message_id,
+        'url', lu.url,
+        'kind', lu.kind,
+        'title', lu.title,
+        'subtitle', lu.subtitle,
+        'state', lu.state,
+        'metadata', lu.metadata,
+        'fetchedAt', lu.fetched_at
+      )
+      ORDER BY lu.fetched_at ASC, lu.id ASC
+    ) AS unfurls
+    FROM link_unfurls lu
+    WHERE lu.message_id = p.id
+  ) uf ON TRUE
 `;
 
 function toPublicDto(row: HydratedMessageRow): PublicMessageDto {
@@ -103,6 +124,7 @@ function toPublicDto(row: HydratedMessageRow): PublicMessageDto {
     deletedAt: row.deleted_at,
     reactions: Array.isArray(row.reactions) ? row.reactions : [],
     mentions: Array.isArray(row.mentions) ? row.mentions : [],
+    unfurls: row.deleted_at ? [] : Array.isArray(row.unfurls) ? row.unfurls : [],
   };
 }
 
@@ -147,7 +169,8 @@ async function fetchHydratedMessageById(
       p.created_at,
       u.display_name AS author_display_name,
       COALESCE(r.reactions, '[]'::json) AS reactions,
-      COALESCE(mn.mentions, '[]'::json) AS mentions
+      COALESCE(mn.mentions, '[]'::json) AS mentions,
+      COALESCE(uf.unfurls, '[]'::json) AS unfurls
     FROM p
     ${MESSAGE_LATERAL_JOINS.replace("$viewerId::uuid", "$3::uuid")}
   `;
@@ -356,6 +379,26 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           },
           request.log,
         );
+
+        if (result.hydrated.kind === "user" && deps.unfurlDispatcher) {
+          const targets = extractGitHubTargets(body.body);
+          if (targets.length > 0) {
+            try {
+              await deps.unfurlDispatcher.enqueue({
+                workspaceId,
+                channelId,
+                messageId: result.hydrated.id,
+                authorId: principal.userId,
+                urls: targets.map((t) => t.canonicalUrl),
+              });
+            } catch (err) {
+              request.log.warn(
+                { err, messageId: result.hydrated.id },
+                "Failed to enqueue GitHub unfurl job",
+              );
+            }
+          }
+        }
       }
 
       return reply.status(result.isNew ? 201 : 200).send({
@@ -457,7 +500,8 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               p.created_at,
               u.display_name AS author_display_name,
               COALESCE(r.reactions, '[]'::json) AS reactions,
-              COALESCE(mn.mentions, '[]'::json) AS mentions
+              COALESCE(mn.mentions, '[]'::json) AS mentions,
+              COALESCE(uf.unfurls, '[]'::json) AS unfurls
             FROM p
             ${MESSAGE_LATERAL_JOINS.replace("$viewerId::uuid", viewerParam)}
             ${outerOrder}

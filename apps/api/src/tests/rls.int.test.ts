@@ -33,7 +33,7 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
   beforeEach(async () => {
     // Clean up test tables between test runs
     await adminClient.query(
-      "TRUNCATE workspaces, users, workspace_members, audit_logs, workspace_invites, channels, channel_members, messages, message_edits, message_reactions, message_mentions CASCADE",
+      "TRUNCATE workspaces, users, workspace_members, audit_logs, workspace_invites, channels, channel_members, messages, message_edits, message_reactions, message_mentions, oauth_connections, link_unfurls CASCADE",
     );
   });
 
@@ -382,7 +382,7 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
         t.tab,
         p.priv,
         has_table_privilege('empulz_app', t.tab, p.priv) AS allowed
-      FROM (VALUES ('workspaces'), ('workspace_members'), ('audit_logs'), ('users'), ('sessions'), ('messages'), ('message_edits'), ('message_reactions'), ('message_mentions')) AS t(tab)
+      FROM (VALUES ('workspaces'), ('workspace_members'), ('audit_logs'), ('users'), ('sessions'), ('messages'), ('message_edits'), ('message_reactions'), ('message_mentions'), ('oauth_connections'), ('link_unfurls')) AS t(tab)
       CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) AS p(priv)
       ORDER BY t.tab, p.priv;
     `;
@@ -479,6 +479,26 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
       SELECT: true,
       INSERT: true,
       UPDATE: false,
+      DELETE: false,
+      TRUNCATE: false,
+      REFERENCES: false,
+      TRIGGER: false,
+    });
+
+    expect(privilegesByTable["oauth_connections"]).toEqual({
+      SELECT: true,
+      INSERT: true,
+      UPDATE: true,
+      DELETE: true,
+      TRUNCATE: false,
+      REFERENCES: false,
+      TRIGGER: false,
+    });
+
+    expect(privilegesByTable["link_unfurls"]).toEqual({
+      SELECT: true,
+      INSERT: true,
+      UPDATE: true,
       DELETE: false,
       TRUNCATE: false,
       REFERENCES: false,
@@ -1021,6 +1041,149 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
           const pgErr = (caught?.cause ?? caught) as { code?: string; message?: string };
           expect(pgErr?.code).toBe("42501");
           expect(pgErr?.message).toMatch(/violates row-level security policy/);
+        },
+      );
+    }
+  });
+
+  // Proof 16: GitHub integration tables RLS & minimal grant enforcement
+  it("Proof 16: oauth_connections and link_unfurls enforce FORCE RLS, tenant isolation, no context = 0 rows, cross-tenant 42501, and link_unfurls DELETE 42501", async () => {
+    const rlsRes = await adminClient.query<{
+      relname: string;
+      relrowsecurity: boolean;
+      relforcerowsecurity: boolean;
+    }>(
+      `SELECT relname, relrowsecurity, relforcerowsecurity
+       FROM pg_class
+       WHERE relname IN ('oauth_connections', 'link_unfurls')
+       ORDER BY relname`,
+    );
+    expect(rlsRes.rows).toEqual([
+      { relname: "link_unfurls", relrowsecurity: true, relforcerowsecurity: true },
+      { relname: "oauth_connections", relrowsecurity: true, relforcerowsecurity: true },
+    ]);
+
+    const adminDb = drizzle(adminClient, { schema });
+    const [wsA] = await adminDb
+      .insert(schema.workspaces)
+      .values({ name: "Int WS A", slug: "int-ws-a" })
+      .returning();
+    const [wsB] = await adminDb
+      .insert(schema.workspaces)
+      .values({ name: "Int WS B", slug: "int-ws-b" })
+      .returning();
+
+    const [userA] = await adminDb
+      .insert(schema.users)
+      .values({ email: "int-a@example.com", displayName: "Int A" })
+      .returning();
+    const [userB] = await adminDb
+      .insert(schema.users)
+      .values({ email: "int-b@example.com", displayName: "Int B" })
+      .returning();
+
+    const [chA] = await adminDb
+      .insert(schema.channels)
+      .values({ workspaceId: wsA!.id, type: "public", name: "int-a", createdBy: userA!.id })
+      .returning();
+    const [chB] = await adminDb
+      .insert(schema.channels)
+      .values({ workspaceId: wsB!.id, type: "public", name: "int-b", createdBy: userB!.id })
+      .returning();
+
+    const [msgA] = await adminDb
+      .insert(schema.messages)
+      .values({
+        workspaceId: wsA!.id,
+        channelId: chA!.id,
+        authorId: userA!.id,
+        clientMsgId: crypto.randomUUID(),
+        body: "https://github.com/octocat/Hello-World",
+      })
+      .returning();
+    const [msgB] = await adminDb
+      .insert(schema.messages)
+      .values({
+        workspaceId: wsB!.id,
+        channelId: chB!.id,
+        authorId: userB!.id,
+        clientMsgId: crypto.randomUUID(),
+        body: "https://github.com/vercel/next.js",
+      })
+      .returning();
+
+    await adminDb.insert(schema.oauthConnections).values([
+      {
+        workspaceId: wsA!.id,
+        userId: userA!.id,
+        provider: "github",
+        externalUserId: "101",
+        externalUsername: "octo-a",
+        accessTokenCiphertext: "v1:iv:tag:ctA",
+      },
+      {
+        workspaceId: wsB!.id,
+        userId: userB!.id,
+        provider: "github",
+        externalUserId: "202",
+        externalUsername: "octo-b",
+        accessTokenCiphertext: "v1:iv:tag:ctB",
+      },
+    ]);
+
+    await adminDb.insert(schema.linkUnfurls).values([
+      {
+        messageId: msgA!.id,
+        channelId: chA!.id,
+        workspaceId: wsA!.id,
+        url: "https://github.com/octocat/Hello-World",
+        kind: "github_repo",
+        title: "octocat/Hello-World",
+      },
+      {
+        messageId: msgB!.id,
+        channelId: chB!.id,
+        workspaceId: wsB!.id,
+        url: "https://github.com/vercel/next.js",
+        kind: "github_repo",
+        title: "vercel/next.js",
+      },
+    ]);
+
+    await withTenantContext(appPool, { workspaceId: wsA!.id, userId: userA!.id }, async (tx) => {
+      const oauthRows = await tx.select().from(schema.oauthConnections);
+      expect(oauthRows.map((r) => r.externalUsername)).toEqual(["octo-a"]);
+      const unfurlRows = await tx.select().from(schema.linkUnfurls);
+      expect(unfurlRows.map((r) => r.messageId)).toEqual([msgA!.id]);
+    });
+
+    await withTenantContext(appPool, {}, async (tx) => {
+      expect(await tx.select().from(schema.oauthConnections)).toEqual([]);
+      expect(await tx.select().from(schema.linkUnfurls)).toEqual([]);
+    });
+
+    const denyCases: Array<(client: pg.PoolClient) => Promise<unknown>> = [
+      (client) =>
+        client.query(
+          `INSERT INTO oauth_connections (workspace_id, user_id, provider, external_user_id, external_username, access_token_ciphertext)
+           VALUES ($1, $2, 'github', '999', 'evil', 'v1:a:b:c')`,
+          [wsB!.id, userA!.id],
+        ),
+      (client) =>
+        client.query(
+          `INSERT INTO link_unfurls (message_id, channel_id, workspace_id, url, kind, title)
+           VALUES ($1, $2, $3, 'https://github.com/x/y', 'github_repo', 'x/y')`,
+          [msgB!.id, chB!.id, wsB!.id],
+        ),
+      (client) => client.query(`DELETE FROM link_unfurls WHERE message_id = $1`, [msgA!.id]),
+    ];
+
+    for (const runDeny of denyCases) {
+      await withTenantContext(
+        appPool,
+        { workspaceId: wsA!.id, userId: userA!.id },
+        async (_tx, client) => {
+          await expect(runDeny(client)).rejects.toMatchObject({ code: "42501" });
         },
       );
     }

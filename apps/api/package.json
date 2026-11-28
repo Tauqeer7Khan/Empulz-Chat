@@ -3,6 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./integrations": "./src/integrations/worker-exports.ts"
+  },
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
@@ -21,6 +25,7 @@
     "@fastify/helmet": "^13.2.0",
     "@fastify/websocket": "11.3.7",
     "argon2": "^0.45.2",
+    "bullmq": "6.7.10",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.8",
     "ioredis": "^6.1.0",

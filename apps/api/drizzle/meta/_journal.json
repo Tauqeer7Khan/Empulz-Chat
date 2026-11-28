@@ -57,6 +57,13 @@
       "when": 1795777700000,
       "tag": "0007_unread_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795777800000,
+      "tag": "0008_integrations_github",
+      "breakpoints": true
     }
   ]
 }

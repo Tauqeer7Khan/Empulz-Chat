@@ -171,6 +171,39 @@ describe("serverEnvSchema", () => {
       }),
     ).toThrow(EnvValidationError);
   });
+
+  it("defaults GITHUB_REDIRECT_URI and preprocesses empty GitHub vars", () => {
+    const omitted = parseEnv(serverEnvSchema, validEnv);
+    expect(omitted.GITHUB_CLIENT_ID).toBeUndefined();
+    expect(omitted.GITHUB_CLIENT_SECRET).toBeUndefined();
+    expect(omitted.GITHUB_REDIRECT_URI).toBe(
+      "http://localhost:4000/api/v1/integrations/github/callback",
+    );
+
+    const emptied = parseEnv(serverEnvSchema, {
+      ...validEnv,
+      GITHUB_CLIENT_ID: "   ",
+      GITHUB_CLIENT_SECRET: "",
+      GITHUB_REDIRECT_URI: "",
+    });
+    expect(emptied.GITHUB_CLIENT_ID).toBeUndefined();
+    expect(emptied.GITHUB_CLIENT_SECRET).toBeUndefined();
+    expect(emptied.GITHUB_REDIRECT_URI).toBe(
+      "http://localhost:4000/api/v1/integrations/github/callback",
+    );
+
+    const custom = parseEnv(serverEnvSchema, {
+      ...validEnv,
+      GITHUB_CLIENT_ID: "gh-client-123",
+      GITHUB_CLIENT_SECRET: "gh-secret-456",
+      GITHUB_REDIRECT_URI: "https://chat.example.com/api/v1/integrations/github/callback",
+    });
+    expect(custom.GITHUB_CLIENT_ID).toBe("gh-client-123");
+    expect(custom.GITHUB_CLIENT_SECRET).toBe("gh-secret-456");
+    expect(custom.GITHUB_REDIRECT_URI).toBe(
+      "https://chat.example.com/api/v1/integrations/github/callback",
+    );
+  });
 });
 
 describe(".env.example", () => {

@@ -17,7 +17,9 @@ export interface TenantAuditParams {
     | "channel.left"
     | "channel.member_added"
     | "channel.updated"
-    | "message.deleted";
+    | "message.deleted"
+    | "integration.github.connected"
+    | "integration.github.disconnected";
   actorId?: string | null;
   actorType?: "user" | "system";
   metadata?: Record<string, unknown>;

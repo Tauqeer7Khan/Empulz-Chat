@@ -10,3 +10,5 @@ export * from "./messages.js";
 export * from "./message-edits.js";
 export * from "./message-reactions.js";
 export * from "./message-mentions.js";
+export * from "./oauth-connections.js";
+export * from "./link-unfurls.js";
