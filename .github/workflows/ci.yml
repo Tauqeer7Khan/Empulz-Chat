@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Quality, Tests & Demo Verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: empulz_chat_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d empulz_chat_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
+
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="valkey-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
+
+    env:
+      NODE_ENV: test
+      PORT: "4000"
+      LOG_LEVEL: error
+      WEB_ORIGIN: http://localhost:5173
+      DATABASE_MIGRATION_URL: postgresql://postgres:postgres@localhost:5432/empulz_chat_test
+      DATABASE_URL: postgresql://empulz_app:empulz_app_dev_cred@localhost:5432/empulz_chat_test
+      VALKEY_URL: redis://localhost:6379
+      AUTO_VERIFY_EMAIL: "true"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate ephemeral CI crypto secrets
+        run: |
+          {
+            echo "JWT_ACCESS_SECRET=$(openssl rand -base64 32)"
+            echo "JWT_REFRESH_SECRET=$(openssl rand -base64 32)"
+            echo "APP_ENCRYPTION_KEY=$(openssl rand -base64 32)"
+          } >> "$GITHUB_ENV"
+
+      - name: Initialize PostgreSQL runtime role and schema
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d empulz_chat_test -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'empulz_app') THEN
+              CREATE ROLE empulz_app WITH LOGIN PASSWORD 'empulz_app_dev_cred'
+                NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+            END IF;
+          END
+          $$;
+          GRANT CONNECT ON DATABASE empulz_chat_test TO empulz_app;
+          GRANT USAGE ON SCHEMA public TO empulz_app;
+          SQL
+          pnpm db:migrate
+          pnpm db:seed:demo
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Run unit tests
+        run: pnpm test
+
+      - name: Run integration tests
+        run: pnpm test:integration
+
+      - name: Build production bundles
+        run: pnpm build
+
+      - name: Verify demo readiness
+        run: pnpm demo:verify
