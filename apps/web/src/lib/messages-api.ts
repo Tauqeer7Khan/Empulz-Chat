@@ -1,3 +1,4 @@
+import type { SearchMessagesResponseDto } from "@empulz/shared";
 import { apiClient } from "./api-client";
 import { mergePage, type ChannelMessageCache, type MessageDto } from "./message-cache";
 
@@ -168,4 +169,21 @@ export async function catchUpChannelMessages(
 
   const withAfter = mergePage(currentCache, caughtUpMessages);
   return mergePage(withAfter, latest.messages);
+}
+
+export async function searchMessages(
+  workspaceId: string,
+  params: { q: string; channelId?: string; authorId?: string; before?: string; limit?: number },
+): Promise<SearchMessagesResponseDto["data"]> {
+  const sp = new URLSearchParams();
+  sp.set("q", params.q.trim());
+  if (params.channelId) sp.set("channelId", params.channelId);
+  if (params.authorId) sp.set("authorId", params.authorId);
+  if (params.before) sp.set("before", params.before);
+  if (params.limit !== undefined) sp.set("limit", String(params.limit));
+
+  const res = await apiClient<SearchMessagesResponseDto>(
+    `/workspaces/${workspaceId}/messages/search?${sp.toString()}`,
+  );
+  return res.data;
 }

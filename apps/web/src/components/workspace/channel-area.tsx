@@ -11,6 +11,7 @@ import {
   LogOut,
   MessageSquare,
   Pencil,
+  Search,
   Users,
   X,
 } from "lucide-react";
@@ -84,6 +85,8 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
 
   const drawerOpen = useUiStore((s) => s.drawerOpen);
   const toggleDrawer = useUiStore((s) => s.toggleDrawer);
+  const searchOpen = useUiStore((s) => s.searchOpen);
+  const setSearchOpen = useUiStore((s) => s.setSearchOpen);
   const showToast = useUiStore((s) => s.showToast);
 
   const [editingTopic, setEditingTopic] = useState(false);
@@ -543,6 +546,19 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
               )}
             </Button>
           )}
+
+          <Button
+            variant={searchOpen ? "default" : "outline"}
+            size="sm"
+            data-testid="open-search-button"
+            onClick={() => setSearchOpen(true)}
+            className="gap-1.5 text-xs"
+            aria-label="Search messages (Cmd+Shift+F)"
+            title="Search messages (⌘⇧F)"
+          >
+            <Search className="h-3.5 w-3.5" />
+            Search
+          </Button>
 
           <Button
             variant={drawerOpen ? "default" : "outline"}

@@ -7,12 +7,14 @@ import { WorkspaceRail } from "../components/workspace/workspace-rail";
 import { ChannelSidebar } from "../components/workspace/channel-sidebar";
 import { ChannelArea } from "../components/workspace/channel-area";
 import { ChannelMembersDrawer } from "../components/workspace/channel-members-drawer";
+import { MessageSearchModal } from "../components/workspace/message-search-modal";
 import { ApiError } from "../lib/api-client";
 import {
   clearWorkspaceCache,
   getChannel,
   getWorkspacePresence,
   listChannels,
+  listWorkspaceMembers,
   listWorkspaces,
   setLastWorkspaceId,
   workspaceKeys,
@@ -35,9 +37,23 @@ export function WorkspaceShell() {
   const currentUserId = useAuthStore((s) => s.user?.id ?? "");
   const drawerOpen = useUiStore((s) => s.drawerOpen);
   const setDrawerOpen = useUiStore((s) => s.setDrawerOpen);
+  const searchOpen = useUiStore((s) => s.searchOpen);
+  const setSearchOpen = useUiStore((s) => s.setSearchOpen);
+  const toggleSearch = useUiStore((s) => s.toggleSearch);
   const showToast = useUiStore((s) => s.showToast);
 
   const prevWorkspaceIdRef = useRef<string | undefined>(workspaceId);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        toggleSearch();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toggleSearch]);
 
   useEffect(() => {
     if (!workspaceId) return;
@@ -56,12 +72,13 @@ export function WorkspaceShell() {
     if (prev && workspaceId && prev !== workspaceId) {
       clearWorkspaceCache(prev);
       setDrawerOpen(false);
+      setSearchOpen(false);
     }
     prevWorkspaceIdRef.current = workspaceId;
     if (workspaceId) {
       setLastWorkspaceId(workspaceId);
     }
-  }, [workspaceId, setDrawerOpen]);
+  }, [workspaceId, setDrawerOpen, setSearchOpen]);
 
   const workspacesQuery = useQuery({
     queryKey: workspaceKeys.all,
@@ -74,6 +91,13 @@ export function WorkspaceShell() {
   const channelsQuery = useQuery({
     queryKey: workspaceKeys.channels(workspaceId ?? ""),
     queryFn: () => listChannels(workspaceId!),
+    enabled: Boolean(workspaceId),
+    retry: false,
+  });
+
+  const membersQuery = useQuery({
+    queryKey: workspaceKeys.members(workspaceId ?? ""),
+    queryFn: () => listWorkspaceMembers(workspaceId!),
     enabled: Boolean(workspaceId),
     retry: false,
   });
@@ -251,6 +275,18 @@ export function WorkspaceShell() {
           onClose={() => setDrawerOpen(false)}
         />
       )}
+
+      {/* Full-Text Message Search Modal */}
+      <MessageSearchModal
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        workspaceId={workspaceId}
+        joinedChannels={channels.filter((c) => c.isMember)}
+        members={membersQuery.data ?? []}
+        onSelectChannel={(targetChannelId) => {
+          navigate(`/w/${workspaceId}/c/${targetChannelId}`);
+        }}
+      />
     </div>
   );
 }
