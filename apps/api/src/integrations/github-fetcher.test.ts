@@ -6,6 +6,7 @@ import {
   MAX_GITHUB_RESPONSE_BYTES,
   NonAllowlistedHostError,
   fetchGitHubJson,
+  fetchGitHubRepoActivity,
 } from "./github-fetcher.js";
 
 describe("GitHub SSRF-safe API Fetcher", () => {
@@ -108,5 +109,62 @@ describe("GitHub SSRF-safe API Fetcher", () => {
         fetchImpl: fetchSpy as unknown as typeof fetch,
       }),
     ).rejects.toThrow(GitHubFetchError);
+  });
+
+  it("fetchGitHubRepoActivity normalizes up to 3 issues/PRs and detects merged PR state", async () => {
+    const fetchSpy = vi.fn(async (input: string | URL | Request) => {
+      expect(String(input)).toBe(
+        "https://api.github.com/repos/facebook/react/issues?state=all&per_page=3&sort=updated",
+      );
+      return new Response(
+        JSON.stringify([
+          {
+            number: 28000,
+            title: "Scheduler lane yielding",
+            state: "closed",
+            user: { login: "acdlite" },
+            updated_at: "2026-11-28T10:00:00Z",
+            pull_request: { merged_at: "2026-11-28T09:55:00Z" },
+          },
+          {
+            number: 1000,
+            title: "Deterministic batching",
+            state: "open",
+            user: { login: "gaearon" },
+            updated_at: "2026-11-28T09:00:00Z",
+          },
+        ]),
+        { status: 200 },
+      );
+    });
+
+    const items = await fetchGitHubRepoActivity("facebook", "react", {
+      token: "gho_abc",
+      fetchImpl: fetchSpy as unknown as typeof fetch,
+    });
+    expect(items).toEqual([
+      {
+        url: "https://github.com/facebook/react/pull/28000",
+        owner: "facebook",
+        repo: "react",
+        kind: "pr",
+        number: 28000,
+        title: "Scheduler lane yielding",
+        state: "merged",
+        author: "acdlite",
+        updatedAt: "2026-11-28T10:00:00Z",
+      },
+      {
+        url: "https://github.com/facebook/react/issues/1000",
+        owner: "facebook",
+        repo: "react",
+        kind: "issue",
+        number: 1000,
+        title: "Deterministic batching",
+        state: "open",
+        author: "gaearon",
+        updatedAt: "2026-11-28T09:00:00Z",
+      },
+    ]);
   });
 });

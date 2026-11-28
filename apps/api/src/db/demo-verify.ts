@@ -24,8 +24,8 @@ export async function runDemoVerify(): Promise<void> {
       `SELECT COUNT(*)::text AS count FROM drizzle.__drizzle_migrations`,
     );
     const migCount = Number(migRes.rows[0]?.count ?? "0");
-    if (migCount !== 10) {
-      throw new Error(`Expected 10 applied migrations, found ${migCount}`);
+    if (migCount !== 11) {
+      throw new Error(`Expected 11 applied migrations, found ${migCount}`);
     }
 
     const wsRes = await client.query<{ id: string }>(
@@ -90,7 +90,7 @@ export async function runDemoVerify(): Promise<void> {
 
   // eslint-disable-next-line no-console
   console.log(
-    "Demo verification succeeded: DB=10 migrations, Acme Labs seeded, API ready, Web built, pnpm check EXIT=0.",
+    "Demo verification succeeded: DB=11 migrations, Acme Labs seeded, API ready, Web built, pnpm check EXIT=0.",
   );
 }
 

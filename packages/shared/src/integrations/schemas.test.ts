@@ -3,6 +3,7 @@ import {
   GITHUB_UNFURL_QUEUE_NAME,
   MAX_UNFURLS_PER_MESSAGE,
   githubIntegrationStatusSchema,
+  githubRepoFeedSyncSchema,
   githubUnfurlJobSchema,
   messageUnfurlSchema,
 } from "./schemas.js";
@@ -66,5 +67,24 @@ describe("Integration schemas", () => {
         ],
       }),
     ).toThrow();
+  });
+
+  it("validates githubRepoFeedSyncSchema owner/repo and channelId", () => {
+    const parsed = githubRepoFeedSyncSchema.parse({
+      repo: "  facebook/react  ",
+      channelId: validId,
+    });
+    expect(parsed).toEqual({ repo: "facebook/react", channelId: validId });
+
+    expect(githubRepoFeedSyncSchema.safeParse({ repo: "react", channelId: validId }).success).toBe(
+      false,
+    );
+    expect(
+      githubRepoFeedSyncSchema.safeParse({ repo: "facebook/react/extra", channelId: validId })
+        .success,
+    ).toBe(false);
+    expect(
+      githubRepoFeedSyncSchema.safeParse({ repo: "facebook/react", channelId: "bad-id" }).success,
+    ).toBe(false);
   });
 });

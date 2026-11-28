@@ -1,5 +1,7 @@
 import type {
   GitHubIntegrationStatusDto,
+  GitHubRepoFeedResponseDto,
+  GitHubRepoFeedSyncInput,
   GoogleCalendarIntegrationStatusDto,
   UpdateMemberStatusInput,
   WorkspaceRole,
@@ -388,6 +390,20 @@ export async function disconnectGitHub(workspaceId: string): Promise<{ disconnec
   return apiClient<{ disconnected: boolean }>(`/workspaces/${workspaceId}/integrations/github`, {
     method: "DELETE",
   });
+}
+
+export async function postGitHubRepoFeed(
+  workspaceId: string,
+  payload: GitHubRepoFeedSyncInput,
+): Promise<GitHubRepoFeedResponseDto["data"]> {
+  const res = await apiClient<GitHubRepoFeedResponseDto>(
+    `/workspaces/${workspaceId}/integrations/github/feed`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+  return res.data;
 }
 
 export type { GoogleCalendarIntegrationStatusDto };

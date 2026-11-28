@@ -30,14 +30,17 @@ import {
   getGitHubStatus,
   getGoogleCalendarStatus,
   getWorkspacePresence,
+  listChannels,
   listWorkspaceInvites,
   listWorkspaceMembers,
   listWorkspaces,
+  postGitHubRepoFeed,
   removeWorkspaceMember,
   revokeWorkspaceInvite,
   updateWorkspaceMemberRole,
   workspaceKeys,
 } from "../lib/workspace-api";
+import { messageKeys } from "../lib/message-cache";
 import { useAuthStore } from "../stores/auth";
 import { setWorkspacePresenceSnapshot, useRealtimeStore } from "../stores/realtime";
 import { useUiStore } from "../stores/ui";
@@ -70,6 +73,13 @@ export function WorkspaceSettingsView() {
   const [isGitHubPending, setIsGitHubPending] = useState(false);
   const [isGooglePending, setIsGooglePending] = useState(false);
 
+  // GitHub Repo Activity Feed form state
+  const [feedRepo, setFeedRepo] = useState("facebook/react");
+  const [feedChannelId, setFeedChannelId] = useState("");
+  const [isPostingFeed, setIsPostingFeed] = useState(false);
+  const [feedSuccessMessage, setFeedSuccessMessage] = useState<string | null>(null);
+  const [feedErrorMessage, setFeedErrorMessage] = useState<string | null>(null);
+
   // Invite form state
   const [maxUsesInput, setMaxUsesInput] = useState("");
   const [expiresHoursInput, setExpiresHoursInput] = useState("168");
@@ -91,6 +101,13 @@ export function WorkspaceSettingsView() {
   const membersQuery = useQuery({
     queryKey: workspaceKeys.members(workspaceId ?? ""),
     queryFn: () => listWorkspaceMembers(workspaceId!),
+    enabled: Boolean(workspaceId),
+    retry: false,
+  });
+
+  const channelsQuery = useQuery({
+    queryKey: workspaceKeys.channels(workspaceId ?? ""),
+    queryFn: () => listChannels(workspaceId!),
     enabled: Boolean(workspaceId),
     retry: false,
   });
@@ -346,6 +363,38 @@ export function WorkspaceSettingsView() {
 
   const members = membersQuery.data ?? [];
   const invites = invitesQuery.data ?? [];
+  const joinedChannels = (channelsQuery.data ?? []).filter((c) => c.isMember);
+  const effectiveFeedChannelId =
+    feedChannelId && joinedChannels.some((c) => c.id === feedChannelId)
+      ? feedChannelId
+      : (joinedChannels[0]?.id ?? "");
+
+  const handlePostGitHubFeed = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isPostingFeed || !effectiveFeedChannelId || !feedRepo.trim()) return;
+    setFeedSuccessMessage(null);
+    setFeedErrorMessage(null);
+    setIsPostingFeed(true);
+    try {
+      const res = await postGitHubRepoFeed(workspaceId, {
+        repo: feedRepo.trim(),
+        channelId: effectiveFeedChannelId,
+      });
+      const msg = `Posted ${res.itemCount} activity items from ${res.repo}`;
+      setFeedSuccessMessage(msg);
+      showToast(msg);
+      await queryClient.invalidateQueries({
+        queryKey: messageKeys.channel(workspaceId, effectiveFeedChannelId),
+      });
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.channels(workspaceId) });
+    } catch (err) {
+      setFeedErrorMessage(
+        err instanceof Error ? err.message : "Failed to post GitHub repository activity",
+      );
+    } finally {
+      setIsPostingFeed(false);
+    }
+  };
 
   return (
     <div className="flex flex-1 overflow-hidden min-h-0 bg-background text-text">
@@ -417,74 +466,149 @@ export function WorkspaceSettingsView() {
             <h2 className="text-sm font-semibold text-text">Integrations</h2>
             <div
               data-testid="integration-github"
-              className="bg-surface border border-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-4"
+              className="bg-surface border border-border rounded-xl p-4 space-y-4"
             >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <GitBranch className="h-4 w-4 text-text" />
-                  <span className="text-sm font-semibold text-text">GitHub</span>
-                  {githubStatusQuery.data && !githubStatusQuery.data.configured ? (
-                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-background border border-border text-muted">
-                      Not configured on server
-                    </span>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <GitBranch className="h-4 w-4 text-text" />
+                    <span className="text-sm font-semibold text-text">GitHub</span>
+                    {githubStatusQuery.data && !githubStatusQuery.data.configured ? (
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-background border border-border text-muted">
+                        Not configured on server
+                      </span>
+                    ) : githubStatusQuery.data?.connected ? (
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-medium">
+                        Connected as @{githubStatusQuery.data.externalUsername}
+                      </span>
+                    ) : githubStatusQuery.isSuccess ? (
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-background border border-border text-muted">
+                        Not connected
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {githubStatusQuery.isLoading ? (
+                    <p className="text-xs text-muted">Checking GitHub connection status...</p>
+                  ) : githubStatusQuery.data && !githubStatusQuery.data.configured ? (
+                    <p className="text-xs text-muted">
+                      GitHub OAuth is not configured on this server. Ask an operator to set GitHub
+                      OAuth credentials.
+                    </p>
                   ) : githubStatusQuery.data?.connected ? (
-                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-medium">
-                      Connected as @{githubStatusQuery.data.externalUsername}
-                    </span>
-                  ) : githubStatusQuery.isSuccess ? (
-                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-background border border-border text-muted">
-                      Not connected
-                    </span>
-                  ) : null}
+                    <p className="text-xs text-muted">
+                      {githubStatusQuery.data.scopes
+                        ? `Scopes: ${githubStatusQuery.data.scopes}`
+                        : "Connected for private issue, PR, and repository link previews."}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted">
+                      Connect your GitHub account to unfurl private repositories, issues, and pull
+                      requests in chat.
+                    </p>
+                  )}
                 </div>
 
-                {githubStatusQuery.isLoading ? (
-                  <p className="text-xs text-muted">Checking GitHub connection status...</p>
-                ) : githubStatusQuery.data && !githubStatusQuery.data.configured ? (
-                  <p className="text-xs text-muted">
-                    GitHub OAuth is not configured on this server. Ask an operator to set GitHub
-                    OAuth credentials.
-                  </p>
-                ) : githubStatusQuery.data?.connected ? (
-                  <p className="text-xs text-muted">
-                    {githubStatusQuery.data.scopes
-                      ? `Scopes: ${githubStatusQuery.data.scopes}`
-                      : "Connected for private issue, PR, and repository link previews."}
-                  </p>
-                ) : (
-                  <p className="text-xs text-muted">
-                    Connect your GitHub account to unfurl private repositories, issues, and pull
-                    requests in chat.
-                  </p>
-                )}
+                <div className="flex items-center gap-2">
+                  {githubStatusQuery.data?.connected ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={isGitHubPending}
+                      onClick={() => void handleDisconnectGitHub()}
+                      className="gap-1.5"
+                    >
+                      {isGitHubPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      Disconnect
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      disabled={
+                        isGitHubPending ||
+                        githubStatusQuery.isLoading ||
+                        githubStatusQuery.data?.configured === false
+                      }
+                      onClick={() => void handleConnectGitHub()}
+                      className="gap-1.5"
+                    >
+                      {isGitHubPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      Connect GitHub
+                    </Button>
+                  )}
+                </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                {githubStatusQuery.data?.connected ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={isGitHubPending}
-                    onClick={() => void handleDisconnectGitHub()}
-                    className="gap-1.5"
-                  >
-                    {isGitHubPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    Disconnect
-                  </Button>
+              <div className="pt-3 border-t border-border/60 space-y-2.5">
+                <h3 className="text-xs font-semibold text-text">
+                  Post Repo Activity Feed to Channel
+                </h3>
+                {joinedChannels.length === 0 ? (
+                  <p className="text-xs text-muted">
+                    Join a channel to post repository activity feeds.
+                  </p>
                 ) : (
-                  <Button
-                    size="sm"
-                    disabled={
-                      isGitHubPending ||
-                      githubStatusQuery.isLoading ||
-                      githubStatusQuery.data?.configured === false
-                    }
-                    onClick={() => void handleConnectGitHub()}
-                    className="gap-1.5"
+                  <form
+                    onSubmit={handlePostGitHubFeed}
+                    className="flex flex-wrap items-end gap-2.5"
                   >
-                    {isGitHubPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    Connect GitHub
-                  </Button>
+                    <label className="space-y-1 flex-1 min-w-[180px]">
+                      <span className="block text-[11px] font-medium text-muted">Repository</span>
+                      <input
+                        type="text"
+                        data-testid="github-feed-repo-input"
+                        value={feedRepo}
+                        onChange={(e) => setFeedRepo(e.target.value)}
+                        placeholder="facebook/react"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                      />
+                    </label>
+
+                    <label className="space-y-1 min-w-[160px]">
+                      <span className="block text-[11px] font-medium text-muted">Channel</span>
+                      <select
+                        data-testid="github-feed-channel-select"
+                        aria-label="Target channel for GitHub feed"
+                        value={effectiveFeedChannelId}
+                        onChange={(e) => setFeedChannelId(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                      >
+                        {joinedChannels.map((ch) => (
+                          <option key={ch.id} value={ch.id}>
+                            {ch.type === "dm"
+                              ? `DM: ${ch.otherUser?.displayName ?? "Direct Message"}`
+                              : `#${ch.name}`}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <Button
+                      type="submit"
+                      size="sm"
+                      variant="outline"
+                      data-testid="github-feed-submit-btn"
+                      disabled={isPostingFeed || !feedRepo.trim() || !effectiveFeedChannelId}
+                      className="gap-1.5 text-xs"
+                    >
+                      {isPostingFeed && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      Post Activity Feed
+                    </Button>
+                  </form>
+                )}
+
+                {feedSuccessMessage && (
+                  <p
+                    role="status"
+                    className="text-xs text-emerald-700 dark:text-emerald-300 font-medium"
+                  >
+                    {feedSuccessMessage}
+                  </p>
+                )}
+                {feedErrorMessage && (
+                  <p role="alert" className="text-xs text-danger">
+                    {feedErrorMessage}
+                  </p>
                 )}
               </div>
             </div>

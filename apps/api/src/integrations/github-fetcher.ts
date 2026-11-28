@@ -217,3 +217,87 @@ export async function fetchGitHubJson<T = unknown>(
 
   return JSON.parse(bodyText) as T;
 }
+
+export interface GitHubRepoActivityItem {
+  url: string;
+  owner: string;
+  repo: string;
+  kind: "issue" | "pr";
+  number: number;
+  title: string;
+  state: "open" | "closed" | "merged";
+  author: string | null;
+  updatedAt: string;
+}
+
+interface GitHubRepoIssueListItem {
+  number?: number;
+  title?: string;
+  state?: string;
+  html_url?: string;
+  updated_at?: string;
+  created_at?: string;
+  user?: { login?: string | null } | null;
+  pull_request?: { merged_at?: string | null } | null;
+}
+
+const VALID_REPO_SEGMENT_REGEX = /^[A-Za-z0-9_.-]+$/;
+
+/**
+ * Fetches up to 3 recently updated issues/PRs for `owner/repo` using the
+ * SSRF-allowlisted `fetchGitHubJson` client.
+ */
+export async function fetchGitHubRepoActivity(
+  owner: string,
+  repo: string,
+  tokenOrOptions?: string | FetchGitHubJsonOptions,
+): Promise<GitHubRepoActivityItem[]> {
+  if (
+    !VALID_REPO_SEGMENT_REGEX.test(owner) ||
+    !VALID_REPO_SEGMENT_REGEX.test(repo) ||
+    owner === "." ||
+    owner === ".." ||
+    repo === "." ||
+    repo === ".."
+  ) {
+    throw new NonAllowlistedHostError("Invalid repository owner or name");
+  }
+
+  const options: FetchGitHubJsonOptions =
+    typeof tokenOrOptions === "string" ? { token: tokenOrOptions } : (tokenOrOptions ?? {});
+
+  const apiUrl = `https://api.github.com/repos/${owner}/${repo}/issues?state=all&per_page=3&sort=updated`;
+  const rawList = await fetchGitHubJson<GitHubRepoIssueListItem[]>(apiUrl, options);
+
+  if (!Array.isArray(rawList)) {
+    return [];
+  }
+
+  return rawList.slice(0, 3).flatMap((item): GitHubRepoActivityItem[] => {
+    if (typeof item.number !== "number" || !Number.isSafeInteger(item.number) || item.number <= 0) {
+      return [];
+    }
+    const kind: "issue" | "pr" = item.pull_request ? "pr" : "issue";
+    const canonicalUrl = `https://github.com/${owner}/${repo}/${kind === "pr" ? "pull" : "issues"}/${item.number}`;
+    const state: "open" | "closed" | "merged" =
+      kind === "pr" && item.pull_request?.merged_at
+        ? "merged"
+        : item.state === "closed"
+          ? "closed"
+          : "open";
+
+    return [
+      {
+        url: canonicalUrl,
+        owner,
+        repo,
+        kind,
+        number: item.number,
+        title: item.title?.trim() || `${owner}/${repo} #${item.number}`,
+        state,
+        author: item.user?.login ?? null,
+        updatedAt: item.updated_at ?? item.created_at ?? new Date().toISOString(),
+      },
+    ];
+  });
+}

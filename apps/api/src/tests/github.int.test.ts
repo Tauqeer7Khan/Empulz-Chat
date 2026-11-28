@@ -190,6 +190,31 @@ describe("GitHub Integration & Unfurl Worker Tests (DC-5a)", () => {
           { status: 200 },
         );
       }
+      if (
+        url ===
+        "https://api.github.com/repos/facebook/react/issues?state=all&per_page=3&sort=updated"
+      ) {
+        return new Response(
+          JSON.stringify([
+            {
+              number: 28000,
+              title: "Improve scheduler priority lane yielding",
+              state: "closed",
+              user: { login: "acdlite" },
+              updated_at: "2026-11-28T11:00:00Z",
+              pull_request: { merged_at: "2026-11-28T10:50:00Z" },
+            },
+            {
+              number: 1000,
+              title: "Ensure deterministic state batching",
+              state: "open",
+              user: { login: "gaearon" },
+              updated_at: "2026-11-28T10:00:00Z",
+            },
+          ]),
+          { status: 200 },
+        );
+      }
       return new Response(JSON.stringify({ message: "Unexpected URL" }), { status: 404 });
     }) as typeof fetch;
 
@@ -604,6 +629,74 @@ describe("GitHub Integration & Unfurl Worker Tests (DC-5a)", () => {
       expect(res.json().error.code).toBe("INTEGRATION_NOT_CONFIGURED");
     } finally {
       await unconfiguredApp.close();
+    }
+  });
+
+  it("posts GitHub repo activity feed to a joined channel, enforces channel membership (403), persists message + link_unfurls, and broadcasts WS events", async () => {
+    const owner = await createVerifiedUser("feed-owner@example.com", "Feed Owner");
+    const member = await createVerifiedUser("feed-member@example.com", "Feed Member");
+    const { workspaceId, generalId, privateId } = await createWorkspaceWithChannels(owner, member);
+
+    // Non-member of private channel is rejected with 403
+    const deniedRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/integrations/github/feed`,
+      headers: { authorization: `Bearer ${member.token}`, origin: testConfig.WEB_ORIGIN },
+      payload: { repo: "facebook/react", channelId: privateId },
+    });
+    expect(deniedRes.statusCode).toBe(403);
+
+    const ownerSock = await connectAuthedSocket(owner, workspaceId);
+    const memberSock = await connectAuthedSocket(member, workspaceId);
+
+    try {
+      // Unauthenticated public repo feed into #general (without OAuth connected) succeeds
+      const feedRes = await app.inject({
+        method: "POST",
+        url: `/api/v1/workspaces/${workspaceId}/integrations/github/feed`,
+        headers: { authorization: `Bearer ${owner.token}`, origin: testConfig.WEB_ORIGIN },
+        payload: { repo: "facebook/react", channelId: generalId },
+      });
+      expect(feedRes.statusCode).toBe(201);
+      const feedBody = feedRes.json() as {
+        data: { messageId: string; itemCount: number; repo: string };
+      };
+      expect(feedBody.data.repo).toBe("facebook/react");
+      expect(feedBody.data.itemCount).toBe(2);
+
+      // Verify message & link_unfurls + channel last_message_id persisted
+      const unfurlRows = await adminClient.query<{ url: string; kind: string; state: string }>(
+        `SELECT url, kind, state FROM link_unfurls WHERE message_id = $1 ORDER BY kind ASC`,
+        [feedBody.data.messageId],
+      );
+      expect(unfurlRows.rows).toHaveLength(2);
+      expect(unfurlRows.rows.map((r) => r.kind).sort()).toEqual(["github_issue", "github_pr"]);
+
+      const chRes = await adminClient.query<{ last_message_id: string }>(
+        `SELECT last_message_id FROM channels WHERE id = $1`,
+        [generalId],
+      );
+      expect(chRes.rows[0]!.last_message_id).toBe(feedBody.data.messageId);
+
+      // Both connected channel members receive message.created & message.unfurl WS events
+      const createdFrame = await memberSock.waitForMessage(
+        (m) =>
+          m.type === "message.created" &&
+          m.channelId === generalId &&
+          (m.data as { id?: string })?.id === feedBody.data.messageId,
+      );
+      expect((createdFrame.data as { body?: string }).body).toContain("facebook/react");
+
+      const unfurlFrame = await ownerSock.waitForMessage(
+        (m) =>
+          m.type === "message.unfurl" &&
+          m.channelId === generalId &&
+          (m.data as { messageId?: string })?.messageId === feedBody.data.messageId,
+      );
+      expect((unfurlFrame.data as { unfurls: unknown[] }).unfurls).toHaveLength(2);
+    } finally {
+      await ownerSock.close();
+      await memberSock.close();
     }
   });
 });

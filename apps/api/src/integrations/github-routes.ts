@@ -2,14 +2,30 @@ import crypto from "node:crypto";
 import type { FastifyPluginAsync } from "fastify";
 import type { Pool } from "pg";
 import type { Redis } from "ioredis";
-import { z, type GitHubIntegrationStatusDto } from "@empulz/shared";
+import {
+  MAX_UNFURLS_PER_MESSAGE,
+  githubRepoFeedSyncSchema,
+  z,
+  type GitHubIntegrationStatusDto,
+  type GitHubUnfurlTargetKind,
+  type MessageUnfurlDto,
+} from "@empulz/shared";
 import type { AppDependencies, GitHubOAuthClient, GitHubOAuthExchangeResult } from "../app.js";
 import { createRequireAuth } from "../auth/middleware.js";
 import { createRequireWorkspaceMember } from "../authz/index.js";
 import { decryptOAuthToken, encryptOAuthToken } from "../crypto/token-crypto.js";
+import { advanceChannelLastMessage } from "../messages/routes.js";
+import { publishWorkspaceEvent } from "../realtime/events.js";
+import type { PublicMessageDto } from "../realtime/channel-events.js";
 import { withTenantContext } from "../security/rls-context.js";
 import { recordTenantAuditLog } from "../workspaces/audit.js";
-import { fetchGitHubJson } from "./github-fetcher.js";
+import {
+  GitHubFetchError,
+  NonAllowlistedHostError,
+  fetchGitHubJson,
+  fetchGitHubRepoActivity,
+  type GitHubRepoActivityItem,
+} from "./github-fetcher.js";
 
 const OAUTH_STATE_KEY_PREFIX = "oauth:gh:state:";
 const OAUTH_STATE_TTL_SECONDS = 600; // 10 minutes
@@ -141,6 +157,24 @@ async function consumeOAuthState(valkey: Redis, state: string): Promise<OAuthSta
   } catch {
     return null;
   }
+}
+
+function formatRepoFeedMessageBody(
+  owner: string,
+  repo: string,
+  items: GitHubRepoActivityItem[],
+): string {
+  if (items.length === 0) {
+    return `GitHub activity for **${owner}/${repo}**: no recent issues or pull requests found.`;
+  }
+
+  const lines = items.map((item) => {
+    const label = item.kind === "pr" ? `PR #${item.number}` : `Issue #${item.number}`;
+    const byLine = item.author ? ` — @${item.author}` : "";
+    return `- [${label}] ${item.title} (${item.state})${byLine}\n${item.url}`;
+  });
+  const suffix = items.length === 1 ? "item" : "items";
+  return `GitHub activity for **${owner}/${repo}** (${items.length} recent ${suffix}):\n${lines.join("\n")}`;
 }
 
 export const githubIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
@@ -479,6 +513,326 @@ export const githubIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
       }
 
       return reply.status(200).send({ disconnected: true });
+    },
+  );
+
+  // POST /workspaces/:workspaceId/integrations/github/feed
+  // Fetches up to 3 latest GitHub issues/PRs via SSRF-allowlisted fetcher, persists summary message + link_unfurls,
+  // advances channels.last_message_id, and broadcasts message.created + message.unfurl events.
+  fastify.post(
+    "/workspaces/:workspaceId/integrations/github/feed",
+    { preHandler: [requireAuth, requireWorkspaceMember] },
+    async (request, reply) => {
+      const { workspaceId } = request.membership!;
+      const principal = request.principal!;
+      const body = githubRepoFeedSyncSchema.parse(request.body);
+      const [owner, repoName] = body.repo.split("/") as [string, string];
+
+      // 1. Short preflight tx: verify caller is a member of non-archived target channel and resolve optional OAuth token
+      const preflight = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const chRes = await client.query<{
+            id: string;
+            archived_at: Date | null;
+            is_member: boolean;
+          }>(
+            `SELECT c.id, c.archived_at, (cm.user_id IS NOT NULL) AS is_member
+             FROM channels c
+             LEFT JOIN channel_members cm
+               ON cm.channel_id = c.id
+              AND cm.user_id = $2
+             WHERE c.id = $1 AND c.workspace_id = $3`,
+            [body.channelId, principal.userId, workspaceId],
+          );
+
+          const ch = chRes.rows[0];
+          if (!ch || !ch.is_member) {
+            return { denial: "NOT_CHANNEL_MEMBER" as const };
+          }
+          if (ch.archived_at) {
+            return { denial: "CHANNEL_ARCHIVED" as const };
+          }
+
+          let token: string | undefined;
+          if (config.APP_ENCRYPTION_KEY) {
+            const oauthRes = await client.query<{
+              user_id: string;
+              access_token_ciphertext: string;
+            }>(
+              `SELECT user_id, access_token_ciphertext
+               FROM oauth_connections
+               WHERE workspace_id = $1 AND provider = 'github'
+               ORDER BY (user_id = $2) DESC, updated_at DESC
+               LIMIT 1`,
+              [workspaceId, principal.userId],
+            );
+            const oauthRow = oauthRes.rows[0];
+            if (oauthRow) {
+              try {
+                token = decryptOAuthToken(
+                  oauthRow.access_token_ciphertext,
+                  config.APP_ENCRYPTION_KEY,
+                  {
+                    workspaceId,
+                    userId: oauthRow.user_id,
+                    provider: "github",
+                  },
+                );
+              } catch (err) {
+                request.log.warn(
+                  { errName: err instanceof Error ? err.name : "Error", workspaceId },
+                  "Failed to decrypt GitHub OAuth token for repo feed; falling back to unauthenticated fetch",
+                );
+              }
+            }
+          }
+
+          return { ok: true as const, token };
+        },
+      );
+
+      if ("denial" in preflight) {
+        if (preflight.denial === "CHANNEL_ARCHIVED") {
+          return reply.status(403).send({
+            error: {
+              code: "CHANNEL_ARCHIVED",
+              message: "Channel is archived and read-only",
+              requestId: request.id,
+            },
+          });
+        }
+        return reply.status(403).send({
+          error: {
+            code: "FORBIDDEN",
+            message: "You must be a member of the target channel",
+            requestId: request.id,
+          },
+        });
+      }
+
+      // 2. Outbound GitHub API call strictly outside DB transaction
+      let items: GitHubRepoActivityItem[];
+      try {
+        items = await fetchGitHubRepoActivity(owner, repoName, {
+          token: preflight.token,
+          fetchImpl: deps.fetchImpl,
+        });
+      } catch (err) {
+        if (err instanceof NonAllowlistedHostError) {
+          return reply.status(400).send({
+            error: { code: err.code, message: err.message, requestId: request.id },
+          });
+        }
+        if (err instanceof GitHubFetchError && err.status === 404) {
+          return reply.status(404).send({
+            error: {
+              code: "GITHUB_REPO_NOT_FOUND",
+              message: `GitHub repository '${owner}/${repoName}' was not found`,
+              requestId: request.id,
+            },
+          });
+        }
+        return reply.status(502).send({
+          error: {
+            code: "GITHUB_UPSTREAM_ERROR",
+            message:
+              err instanceof Error
+                ? err.message
+                : "Failed to fetch repository activity from GitHub",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const messageBody = formatRepoFeedMessageBody(owner, repoName, items);
+      const clientMsgId = crypto.randomUUID();
+      const unfurlTargets = items.slice(0, MAX_UNFURLS_PER_MESSAGE);
+
+      interface UnfurlDbRow {
+        id: string;
+        message_id: string;
+        url: string;
+        kind: GitHubUnfurlTargetKind;
+        title: string;
+        subtitle: string | null;
+        state: string | null;
+        metadata: Record<string, unknown>;
+        fetched_at: Date;
+      }
+
+      // 3. Persist message + link_unfurls atomically inside RLS transaction
+      const persisted = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const chRes = await client.query<{ archived_at: Date | null; is_member: boolean }>(
+            `SELECT c.archived_at, (cm.user_id IS NOT NULL) AS is_member
+             FROM channels c
+             LEFT JOIN channel_members cm
+               ON cm.channel_id = c.id AND cm.user_id = $2
+             WHERE c.id = $1 AND c.workspace_id = $3`,
+            [body.channelId, principal.userId, workspaceId],
+          );
+          const ch = chRes.rows[0];
+          if (!ch || !ch.is_member) {
+            return { denial: "NOT_CHANNEL_MEMBER" as const };
+          }
+          if (ch.archived_at) {
+            return { denial: "CHANNEL_ARCHIVED" as const };
+          }
+
+          const insertRes = await client.query<{ id: string; created_at: Date }>(
+            `INSERT INTO messages (workspace_id, channel_id, author_id, client_msg_id, kind, body)
+             VALUES ($1, $2, $3, $4, 'user', $5)
+             RETURNING id, created_at`,
+            [workspaceId, body.channelId, principal.userId, clientMsgId, messageBody],
+          );
+          const inserted = insertRes.rows[0]!;
+
+          await advanceChannelLastMessage(client, body.channelId, inserted.id, inserted.created_at);
+
+          await client.query(
+            `UPDATE channel_members
+             SET last_read_message_id = $1
+             WHERE channel_id = $2
+               AND user_id = $3
+               AND (last_read_message_id IS NULL OR last_read_message_id < $1)`,
+            [inserted.id, body.channelId, principal.userId],
+          );
+
+          const authorRes = await client.query<{ display_name: string }>(
+            `SELECT display_name FROM users WHERE id = $1`,
+            [principal.userId],
+          );
+
+          for (const item of unfurlTargets) {
+            const unfurlKind: GitHubUnfurlTargetKind =
+              item.kind === "pr" ? "github_pr" : "github_issue";
+            await client.query(
+              `INSERT INTO link_unfurls (
+                 message_id, channel_id, workspace_id, url, kind, title, subtitle, state, metadata
+               ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
+               ON CONFLICT (message_id, url)
+               DO UPDATE SET
+                 kind = EXCLUDED.kind,
+                 title = EXCLUDED.title,
+                 subtitle = EXCLUDED.subtitle,
+                 state = EXCLUDED.state,
+                 metadata = EXCLUDED.metadata,
+                 fetched_at = now()`,
+              [
+                inserted.id,
+                body.channelId,
+                workspaceId,
+                item.url,
+                unfurlKind,
+                item.title,
+                `${item.owner}/${item.repo} #${item.number}`,
+                item.state,
+                JSON.stringify({
+                  owner: item.owner,
+                  repo: item.repo,
+                  number: item.number,
+                  author: item.author,
+                  updatedAt: item.updatedAt,
+                }),
+              ],
+            );
+          }
+
+          const unfurlRowsRes = await client.query<UnfurlDbRow>(
+            `SELECT id, message_id, url, kind, title, subtitle, state, metadata, fetched_at
+             FROM link_unfurls
+             WHERE message_id = $1
+             ORDER BY fetched_at ASC, id ASC`,
+            [inserted.id],
+          );
+
+          const unfurls: MessageUnfurlDto[] = unfurlRowsRes.rows.map((r) => ({
+            id: r.id,
+            messageId: r.message_id,
+            url: r.url,
+            kind: r.kind,
+            title: r.title,
+            subtitle: r.subtitle,
+            state: r.state,
+            metadata: r.metadata ?? {},
+            fetchedAt: r.fetched_at instanceof Date ? r.fetched_at.toISOString() : r.fetched_at,
+          }));
+
+          const publicMessage: PublicMessageDto = {
+            id: inserted.id,
+            channelId: body.channelId,
+            authorId: principal.userId,
+            author: { displayName: authorRes.rows[0]?.display_name ?? "Unknown User" },
+            kind: "user",
+            body: messageBody,
+            createdAt: inserted.created_at,
+            editedAt: null,
+            deletedAt: null,
+            reactions: [],
+            mentions: [],
+            unfurls,
+          };
+
+          return {
+            messageId: inserted.id,
+            publicMessage,
+            unfurls,
+          };
+        },
+      );
+
+      if ("denial" in persisted) {
+        return reply.status(403).send({
+          error: {
+            code: persisted.denial === "CHANNEL_ARCHIVED" ? "CHANNEL_ARCHIVED" : "FORBIDDEN",
+            message:
+              persisted.denial === "CHANNEL_ARCHIVED"
+                ? "Channel is archived and read-only"
+                : "You must be a member of the target channel",
+            requestId: request.id,
+          },
+        });
+      }
+
+      // 4. After-commit broadcasts via Valkey Pub/Sub -> wsRegistry channel members
+      await publishWorkspaceEvent(
+        valkey,
+        {
+          type: "message.created",
+          workspaceId,
+          channelId: body.channelId,
+          data: persisted.publicMessage,
+        },
+        request.log,
+      );
+
+      if (persisted.unfurls.length > 0) {
+        await publishWorkspaceEvent(
+          valkey,
+          {
+            type: "message.unfurl",
+            workspaceId,
+            channelId: body.channelId,
+            data: {
+              messageId: persisted.messageId,
+              unfurls: persisted.unfurls,
+            },
+          },
+          request.log,
+        );
+      }
+
+      return reply.status(201).send({
+        data: {
+          messageId: persisted.messageId,
+          itemCount: unfurlTargets.length,
+          repo: `${owner}/${repoName}`,
+        },
+      });
     },
   );
 };

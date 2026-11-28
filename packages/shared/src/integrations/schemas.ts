@@ -50,6 +50,26 @@ export const githubUnfurlJobSchema = z
 
 export type GitHubUnfurlJobPayload = z.infer<typeof githubUnfurlJobSchema>;
 
+export const githubRepoFeedSyncSchema = z
+  .object({
+    repo: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, "Must be owner/repo"),
+    channelId: z.string().uuid(),
+  })
+  .strict();
+
+export type GitHubRepoFeedSyncInput = z.infer<typeof githubRepoFeedSyncSchema>;
+
+export interface GitHubRepoFeedResponseDto {
+  data: {
+    messageId: string;
+    itemCount: number;
+    repo: string;
+  };
+}
+
 export interface WsMessageUnfurlFrame {
   v: typeof WS_PROTOCOL_VERSION;
   type: "message.unfurl";

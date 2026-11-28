@@ -131,6 +131,9 @@ describe("DC-5b GitHub Integration Web UI Tests", () => {
       if (url === "/api/v1/workspaces/ws-1/integrations/github/status") {
         return makeJsonResponse(statusPayload);
       }
+      if (url === "/api/v1/workspaces/ws-1/channels") {
+        return makeJsonResponse({ channels: [BASE_CHANNEL] });
+      }
       if (
         url === "/api/v1/workspaces/ws-1/integrations/github/connect" &&
         init?.method === "POST"
@@ -425,5 +428,105 @@ describe("DC-5b GitHub Integration Web UI Tests", () => {
     const cached = queryClient.getQueryData<typeof initial>(key);
     expect(cached?.messages[0]?.unfurls).toHaveLength(1);
     expect(cached?.messages[0]?.unfurls?.[0]?.id).toBe("uf-live-1");
+  });
+
+  it("submits GitHub Repo Activity Feed form in Workspace Settings and renders confirmation banner", async () => {
+    const feedPayloads: Array<{ repo: string; channelId: string }> = [];
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === "/api/v1/workspaces") {
+        return makeJsonResponse({
+          workspaces: [{ id: "ws-1", name: "Acme", slug: "acme", role: "owner" }],
+        });
+      }
+      if (url === "/api/v1/workspaces/ws-1/members") {
+        return makeJsonResponse({
+          members: [
+            {
+              id: "u-1",
+              displayName: "Alice Tester",
+              avatarUrl: null,
+              role: "owner",
+              joinedAt: "2026-11-28T09:00:00.000Z",
+            },
+          ],
+        });
+      }
+      if (url === "/api/v1/workspaces/ws-1/presence") {
+        return makeJsonResponse({ online: ["u-1"] });
+      }
+      if (url === "/api/v1/workspaces/ws-1/channels") {
+        return makeJsonResponse({
+          channels: [
+            BASE_CHANNEL,
+            {
+              ...BASE_CHANNEL,
+              id: "ch-eng",
+              name: "engineering",
+              isMember: true,
+            },
+            {
+              ...BASE_CHANNEL,
+              id: "ch-other",
+              name: "unjoined-room",
+              isMember: false,
+            },
+          ],
+        });
+      }
+      if (url === "/api/v1/workspaces/ws-1/integrations/github/status") {
+        return makeJsonResponse({
+          configured: true,
+          connected: false,
+          externalUsername: null,
+          scopes: null,
+          connectedAt: null,
+        });
+      }
+      if (url === "/api/v1/workspaces/ws-1/integrations/github/feed" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as { repo: string; channelId: string };
+        feedPayloads.push(body);
+        return makeJsonResponse(
+          {
+            data: {
+              messageId: "01936b8e-7c00-7000-8000-000000000099",
+              itemCount: 3,
+              repo: body.repo,
+            },
+          },
+          201,
+        );
+      }
+      return makeJsonResponse({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/w/ws-1/settings"]}>
+          <Routes>
+            <Route path="/w/:workspaceId/settings" element={<WorkspaceSettingsView />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const repoInput = await screen.findByTestId("github-feed-repo-input");
+    const channelSelect = screen.getByTestId("github-feed-channel-select");
+    const submitBtn = screen.getByTestId("github-feed-submit-btn");
+
+    // Excludes unjoined channels
+    expect(channelSelect).toHaveTextContent("#general");
+    expect(channelSelect).toHaveTextContent("#engineering");
+    expect(channelSelect).not.toHaveTextContent("unjoined-room");
+
+    fireEvent.change(repoInput, { target: { value: "vercel/next.js" } });
+    fireEvent.change(channelSelect, { target: { value: "ch-eng" } });
+    fireEvent.click(submitBtn);
+
+    expect(
+      await screen.findByText("Posted 3 activity items from vercel/next.js"),
+    ).toBeInTheDocument();
+    expect(feedPayloads).toEqual([{ repo: "vercel/next.js", channelId: "ch-eng" }]);
   });
 });

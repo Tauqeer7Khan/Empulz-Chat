@@ -306,6 +306,15 @@ export async function runDemoSeed(targetUrl?: string): Promise<void> {
       body: "@Charlie Kim can you review the concurrent rendering fix in https://github.com/facebook/react/issues/1000 before release?",
       createdAt: today(20),
     });
+    const engFeedMsgId = await seedMsg({
+      id: makeUuid(15),
+      channelId: engineeringId,
+      authorId: aliceId,
+      clientMsgId: "11111111-1111-4111-8111-000000000015",
+      kind: "user",
+      body: "GitHub activity for **facebook/react** (1 recent item):\n- [PR #28000] Improve scheduler priority lane yielding (merged) — @acdlite\nhttps://github.com/facebook/react/pull/28000",
+      createdAt: today(15),
+    });
 
     // #leadership & DM messages
     const leadMsgId = await seedMsg({
@@ -384,6 +393,36 @@ export async function runDemoSeed(targetUrl?: string): Promise<void> {
       ],
     );
 
+    await client.query(
+      `INSERT INTO link_unfurls (
+         message_id, channel_id, workspace_id, url, kind, title, subtitle, state, metadata
+       ) VALUES (
+         $1, $2, $3,
+         'https://github.com/facebook/react/pull/28000',
+         'github_pr',
+         'Improve scheduler priority lane yielding for concurrent transitions',
+         'facebook/react #28000',
+         'merged',
+         $4::jsonb
+       )
+       ON CONFLICT (message_id, url) DO UPDATE SET
+         title = EXCLUDED.title,
+         state = EXCLUDED.state,
+         metadata = EXCLUDED.metadata`,
+      [
+        engFeedMsgId,
+        engineeringId,
+        workspaceId,
+        JSON.stringify({
+          owner: "facebook",
+          repo: "react",
+          number: 28000,
+          author: "acdlite",
+          summary: "Yields main-thread control between urgent priority transition lanes.",
+        }),
+      ],
+    );
+
     // Sync channels.last_message_id and channel_members.last_read_message_id
     await client.query(
       `UPDATE channels SET last_message_id = $1, last_message_at = $2 WHERE id = $3`,
@@ -391,7 +430,7 @@ export async function runDemoSeed(targetUrl?: string): Promise<void> {
     );
     await client.query(
       `UPDATE channels SET last_message_id = $1, last_message_at = $2 WHERE id = $3`,
-      [engMentionId, today(20), engineeringId],
+      [engFeedMsgId, today(15), engineeringId],
     );
     await client.query(
       `UPDATE channels SET last_message_id = $1, last_message_at = $2 WHERE id = $3`,
@@ -404,7 +443,7 @@ export async function runDemoSeed(targetUrl?: string): Promise<void> {
 
     for (const [chId, lastId] of [
       [generalId, genBobId],
-      [engineeringId, engMentionId],
+      [engineeringId, engFeedMsgId],
       [leadershipId, leadMsgId],
       [dmId, dmMsgId],
     ] as const) {
