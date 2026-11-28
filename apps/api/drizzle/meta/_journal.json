@@ -85,6 +85,13 @@
       "when": 1795778100000,
       "tag": "0011_attachments",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795778200000,
+      "tag": "0012_auth_verification_tokens",
+      "breakpoints": true
     }
   ]
 }

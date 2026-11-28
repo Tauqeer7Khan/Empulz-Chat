@@ -1,12 +1,14 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { Outlet, Link, useLocation, useNavigate, Routes, Route } from "react-router";
-import { Activity, LogOut, MessageSquare, X } from "lucide-react";
+import { Activity, LogOut, MailWarning, MessageSquare, X } from "lucide-react";
 import { BRAND_NAME } from "@empulz/shared";
 import { ThemeToggle } from "./components/theme-toggle";
 import { SkipLink } from "./components/skip-link";
 import { ProtectedRoute, GuestRoute } from "./components/route-guards";
 import { useAuthStore } from "./stores/auth";
 import { useUiStore } from "./stores/ui";
+import { requestEmailVerification } from "./lib/auth-api";
+import { formatAuthErrorMessage } from "./lib/error-formatter";
 import { clearLastWorkspaceId } from "./lib/workspace-api";
 import { clearAllMessageCaches } from "./lib/message-cache";
 import { queryClient } from "./lib/query-client";
@@ -19,6 +21,7 @@ import { ProfileView } from "./views/profile-view";
 import { RootRedirectView } from "./views/root-redirect-view";
 import { OnboardingView } from "./views/onboarding-view";
 import { InviteView } from "./views/invite-view";
+import { VerifyEmailView } from "./views/verify-email-view";
 import { WorkspaceShell } from "./views/workspace-shell";
 import { WorkspaceSettingsView } from "./views/workspace-settings-view";
 
@@ -29,8 +32,22 @@ export function RootLayout() {
   const status = useAuthStore((s) => s.status);
   const logout = useAuthStore((s) => s.logout);
   const toast = useUiStore((s) => s.toast);
+  const showToast = useUiStore((s) => s.showToast);
   const dismissToast = useUiStore((s) => s.dismissToast);
   const clearPendingInviteToken = useUiStore((s) => s.clearPendingInviteToken);
+  const [resendingVerification, setResendingVerification] = useState(false);
+
+  const handleResendVerification = async () => {
+    setResendingVerification(true);
+    try {
+      const res = await requestEmailVerification();
+      showToast(res.message || "Verification email sent.", "info");
+    } catch (err) {
+      showToast(formatAuthErrorMessage(err).message, "error");
+    } finally {
+      setResendingVerification(false);
+    }
+  };
 
   useEffect(() => {
     if (!toast) return;
@@ -168,6 +185,26 @@ export function RootLayout() {
         </div>
       ) : null}
 
+      {/* Unverified Email Banner */}
+      {status === "authed" && user?.emailVerified === false && (
+        <div
+          role="status"
+          data-testid="unverified-email-banner"
+          className="border-b border-border bg-primary/10 px-4 py-2 text-xs text-text flex items-center justify-center gap-2 shrink-0"
+        >
+          <MailWarning className="h-3.5 w-3.5 text-primary shrink-0" />
+          <span>Your email is unverified. Please check your inbox or</span>
+          <button
+            type="button"
+            disabled={resendingVerification}
+            onClick={() => void handleResendVerification()}
+            className="font-semibold text-primary underline hover:no-underline cursor-pointer disabled:opacity-60"
+          >
+            {resendingVerification ? "Sending..." : "Resend Verification Email"}
+          </button>
+        </div>
+      )}
+
       {/* Main Outlet */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <Outlet />
@@ -201,6 +238,7 @@ export function AppRoutes() {
         </Route>
 
         {/* Public routes */}
+        <Route path="/verify-email" element={<VerifyEmailView />} />
         <Route path="/status" element={<StatusView />} />
         <Route path="*" element={<NotFoundView />} />
       </Route>

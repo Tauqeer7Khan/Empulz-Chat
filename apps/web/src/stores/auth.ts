@@ -5,6 +5,7 @@ export interface AuthUser {
   email: string;
   displayName: string;
   avatarUrl: string | null;
+  emailVerified?: boolean;
   createdAt?: string | Date;
 }
 

@@ -59,7 +59,13 @@ export const userSummarySchema = z.object({
   email: z.string().email(),
   displayName: z.string(),
   avatarUrl: z.string().nullable(),
+  emailVerified: z.boolean(),
   createdAt: z.string().optional(),
+});
+
+export const okMessageResponseSchema = z.object({
+  ok: z.boolean(),
+  message: z.string(),
 });
 
 export const authSessionResponseSchema = z.object({

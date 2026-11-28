@@ -31,6 +31,7 @@ import {
   createBullMqUnfurlDispatcher,
   type UnfurlDispatcher,
 } from "./integrations/unfurl-queue.js";
+import { createBullMqEmailDispatcher, type EmailDispatcher } from "./auth/email-queue.js";
 import {
   createWsGatewayController,
   wsRoutes,
@@ -95,6 +96,7 @@ export interface AppDependencies {
   config: ServerEnv;
   dummyVerifyPassword?: (password?: string) => Promise<void>;
   unfurlDispatcher?: UnfurlDispatcher;
+  emailDispatcher?: EmailDispatcher;
   calendarSyncScheduler?: CalendarSyncScheduler;
   githubOAuth?: GitHubOAuthClient;
   googleOAuth?: GoogleOAuthClient;
@@ -127,6 +129,9 @@ export const DEFAULT_LOG_REDACT_PATHS = [
   "req.body.ticket",
   "req.query.ticket",
   "req.query.token",
+  "req.body.token",
+  "token",
+  "*.token",
   "req.query.code",
   "access_token",
   "refresh_token",
@@ -391,6 +396,10 @@ export async function buildApp(
     !deps.unfurlDispatcher && hasRealValkeyClient
       ? createBullMqUnfurlDispatcher(deps.config.VALKEY_URL)
       : null;
+  const ownedEmailDispatcher =
+    !deps.emailDispatcher && hasRealValkeyClient
+      ? createBullMqEmailDispatcher(deps.config.VALKEY_URL)
+      : null;
   const ownedCalendarSyncScheduler =
     !deps.calendarSyncScheduler && hasRealValkeyClient
       ? createBullMqCalendarSyncScheduler(deps.config.VALKEY_URL)
@@ -398,6 +407,7 @@ export async function buildApp(
   const effectiveDeps: AppDependencies = {
     ...deps,
     unfurlDispatcher: deps.unfurlDispatcher ?? ownedUnfurlDispatcher ?? undefined,
+    emailDispatcher: deps.emailDispatcher ?? ownedEmailDispatcher ?? undefined,
     calendarSyncScheduler: deps.calendarSyncScheduler ?? ownedCalendarSyncScheduler ?? undefined,
   };
 
@@ -441,6 +451,7 @@ export async function buildApp(
     wsController.closeAllForShutdown();
     await wsController.closeSubscriber();
     await ownedUnfurlDispatcher?.close?.();
+    await ownedEmailDispatcher?.close?.();
     await ownedCalendarSyncScheduler?.close?.();
   });
 

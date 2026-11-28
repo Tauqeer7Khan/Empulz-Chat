@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  EMAIL_DELIVERY_QUEUE_NAME,
   avatarUrlSchema,
   displayNameSchema,
   emailSchema,
   loginSchema,
   signupSchema,
   updateMeSchema,
+  verifyEmailConfirmSchema,
+  verifyEmailJobSchema,
+  verifyEmailRequestSchema,
 } from "./schemas";
 
 describe("auth schemas validation", () => {
@@ -164,6 +168,36 @@ describe("auth schemas validation", () => {
         password: "ValidPassword123!",
       });
       expect(res.email).toBe("loginuser@example.com");
+    });
+  });
+
+  describe("email verification schemas", () => {
+    it("verifyEmailRequestSchema accepts empty object or normalized email and rejects unknown keys", () => {
+      expect(verifyEmailRequestSchema.parse({})).toEqual({});
+      expect(verifyEmailRequestSchema.parse({ email: " User@Example.COM " })).toEqual({
+        email: "user@example.com",
+      });
+      expect(() => verifyEmailRequestSchema.parse({ email: "not-an-email" })).toThrow();
+      expect(() => verifyEmailRequestSchema.parse({ extra: true })).toThrow();
+    });
+
+    it("verifyEmailConfirmSchema validates token length bounds", () => {
+      const valid = verifyEmailConfirmSchema.parse({ token: `  ${"a".repeat(64)}  ` });
+      expect(valid.token).toBe("a".repeat(64));
+      expect(() => verifyEmailConfirmSchema.parse({ token: "short" })).toThrow();
+      expect(() => verifyEmailConfirmSchema.parse({ token: "a".repeat(129) })).toThrow();
+    });
+
+    it("verifyEmailJobSchema validates queue payload", () => {
+      expect(EMAIL_DELIVERY_QUEUE_NAME).toBe("email_delivery");
+      const parsed = verifyEmailJobSchema.parse({
+        type: "verify_email",
+        email: "Alice@Example.com",
+        displayName: "Alice",
+        token: "b".repeat(64),
+        verificationUrl: `http://localhost:5173/verify-email?token=${"b".repeat(64)}`,
+      });
+      expect(parsed.email).toBe("alice@example.com");
     });
   });
 });

@@ -2,9 +2,17 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { Redis } from "ioredis";
 import { getConfig } from "@empulz/api/integrations";
-import { createGitHubUnfurlWorker, createGoogleCalendarSyncWorker } from "./worker.js";
+import {
+  createEmailDeliveryWorker,
+  createGitHubUnfurlWorker,
+  createGoogleCalendarSyncWorker,
+} from "./worker.js";
 
-export { createGitHubUnfurlWorker, createGoogleCalendarSyncWorker } from "./worker.js";
+export {
+  createEmailDeliveryWorker,
+  createGitHubUnfurlWorker,
+  createGoogleCalendarSyncWorker,
+} from "./worker.js";
 
 function writeLog(level: "info" | "warn" | "error", msg: string, obj?: unknown): void {
   const line = JSON.stringify({ level, msg, data: obj, ts: new Date().toISOString() }) + "\n";
@@ -61,7 +69,22 @@ export async function startWorker() {
     },
   });
 
-  writeLog("info", "Empulz Chat workers started (github-unfurl, google-calendar-sync).");
+  const emailWorker = createEmailDeliveryWorker({
+    connection: queueConnection,
+    mailpitHost: config.MAILPIT_HOST,
+    mailpitPort: config.MAILPIT_SMTP_PORT,
+    emailFrom: config.EMAIL_FROM,
+    logger: {
+      info: (obj, msg) => writeLog("info", msg ?? "", obj),
+      warn: (obj, msg) => writeLog("warn", msg, obj),
+      error: (obj, msg) => writeLog("error", msg, obj),
+    },
+  });
+
+  writeLog(
+    "info",
+    "Empulz Chat workers started (github-unfurl, google-calendar-sync, email_delivery).",
+  );
 
   let shuttingDown = false;
   async function shutdown(signal: string) {
@@ -76,7 +99,7 @@ export async function startWorker() {
     forceTimer.unref();
 
     try {
-      await Promise.all([githubWorker.close(), calendarWorker.close()]);
+      await Promise.all([githubWorker.close(), calendarWorker.close(), emailWorker.close()]);
       await queueConnection.quit();
       await valkey.quit();
       await db.end();
@@ -90,7 +113,7 @@ export async function startWorker() {
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
   process.on("SIGINT", () => void shutdown("SIGINT"));
 
-  return { githubWorker, calendarWorker, db, valkey, queueConnection, shutdown };
+  return { githubWorker, calendarWorker, emailWorker, db, valkey, queueConnection, shutdown };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

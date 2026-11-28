@@ -20,3 +20,10 @@ export function hashRefreshToken(token: string, secret: string): string {
 export function hashEmail(email: string): string {
   return crypto.createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
 }
+
+/**
+ * Computes a SHA-256 hash of a raw email verification token before database lookup/storage.
+ */
+export function hashVerificationToken(rawToken: string): string {
+  return crypto.createHash("sha256").update(rawToken).digest("hex");
+}

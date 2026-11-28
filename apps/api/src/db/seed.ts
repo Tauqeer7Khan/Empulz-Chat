@@ -81,6 +81,7 @@ export async function seed(targetUrl?: string) {
     const bobId = "01936b80-0000-7000-8000-00000000000b";
     const eveId = "01936b80-0000-7000-8000-00000000000e";
 
+    const verifiedNow = new Date();
     await db
       .insert(schema.users)
       .values([
@@ -88,16 +89,19 @@ export async function seed(targetUrl?: string) {
           id: aliceId,
           email: "alice@acme.test",
           displayName: "Alice",
+          emailVerifiedAt: verifiedNow,
         },
         {
           id: bobId,
           email: "bob@acme.test",
           displayName: "Bob",
+          emailVerifiedAt: verifiedNow,
         },
         {
           id: eveId,
           email: "eve@stark.test",
           displayName: "Eve",
+          emailVerifiedAt: verifiedNow,
         },
       ])
       .onConflictDoNothing();

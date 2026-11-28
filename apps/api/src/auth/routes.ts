@@ -1,15 +1,28 @@
-import type { FastifyPluginAsync, FastifyReply } from "fastify";
-import { signupSchema, loginSchema, updateMeSchema, z } from "@empulz/shared";
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
+import {
+  signupSchema,
+  loginSchema,
+  updateMeSchema,
+  verifyEmailConfirmSchema,
+  verifyEmailRequestSchema,
+  z,
+} from "@empulz/shared";
 import type { AppDependencies } from "../app.js";
 import {
   authSessionResponseSchema,
   genericOkSchema,
+  okMessageResponseSchema,
   openApiDoc,
   userSummarySchema,
 } from "../openapi.js";
 import { hashPassword, verifyPassword, dummyVerifyPassword } from "./argon2.js";
-import { signAccessToken } from "./jwt.js";
-import { generateOpaqueToken, hashRefreshToken, hashEmail } from "./tokens.js";
+import { signAccessToken, verifyAccessToken } from "./jwt.js";
+import {
+  generateOpaqueToken,
+  hashRefreshToken,
+  hashEmail,
+  hashVerificationToken,
+} from "./tokens.js";
 import { createWsTicket, type ValkeyTicketClient } from "./ws-ticket.js";
 import { createRateLimiter, type ValkeyRateLimitClient } from "./rate-limiter.js";
 import { recordAccountAuditLog } from "./audit.js";
@@ -53,6 +66,65 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
     windowSeconds: 60, // 30 per min per IP
     keyExtractor: (req) => req.ip,
   });
+
+  const verifyEmailRequestRateLimiter = createRateLimiter(rateLimitClient, {
+    prefix: "verify_email_req",
+    limit: 3,
+    windowSeconds: 900, // 3 requests per 15 min per user/IP
+    keyExtractor: (req) => {
+      const keys = [`ip:${req.ip}`];
+      if (req.principal?.userId) {
+        keys.push(`user:${req.principal.userId}`);
+      }
+      return keys;
+    },
+  });
+
+  async function tryAttachOptionalPrincipal(request: FastifyRequest): Promise<void> {
+    const authHeader = request.headers.authorization;
+    if (!authHeader || !authHeader.startsWith("Bearer ")) return;
+    const token = authHeader.slice(7).trim();
+    if (!token) return;
+    try {
+      const claims = await verifyAccessToken(token, config.JWT_ACCESS_SECRET);
+      const sessionRes = await db.query(
+        `SELECT revoked_at, expires_at FROM sessions WHERE id = $1 AND user_id = $2`,
+        [claims.userId ? claims.sessionId : "", claims.userId],
+      );
+      const session = sessionRes.rows?.[0] as
+        { revoked_at: Date | null; expires_at: Date } | undefined;
+      if (session && !session.revoked_at && session.expires_at > new Date()) {
+        request.principal = { userId: claims.userId, sessionId: claims.sessionId };
+      }
+    } catch {
+      // Optional auth ignores invalid/expired tokens cleanly
+    }
+  }
+
+  async function issueAndEnqueueVerification(user: {
+    id: string;
+    email: string;
+    displayName: string;
+  }): Promise<void> {
+    const rawToken = generateOpaqueToken();
+    const tokenHash = hashVerificationToken(rawToken);
+
+    await db.query("DELETE FROM email_verification_tokens WHERE user_id = $1", [user.id]);
+    await db.query(
+      `INSERT INTO email_verification_tokens (user_id, token_hash, expires_at)
+       VALUES ($1, $2, now() + interval '24 hours')`,
+      [user.id, tokenHash],
+    );
+
+    const verificationUrl = `${config.WEB_ORIGIN}/verify-email?token=${rawToken}`;
+    await deps.emailDispatcher?.enqueue({
+      type: "verify_email",
+      email: user.email,
+      displayName: user.displayName,
+      token: rawToken,
+      verificationUrl,
+    });
+  }
 
   function refreshCookieOptions() {
     return {
@@ -112,7 +184,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
       const userRes = await db.query(
         `INSERT INTO users (email, display_name, password_hash, email_verified_at)
          VALUES ($1, $2, $3, $4)
-         RETURNING id, email, display_name, avatar_url, created_at`,
+         RETURNING id, email, display_name, avatar_url, email_verified_at, created_at`,
         [body.email, body.displayName, passwordHash, emailVerifiedAt],
       );
       const user = userRes.rows?.[0] as
@@ -121,6 +193,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
             email: string;
             display_name: string;
             avatar_url: string | null;
+            email_verified_at: Date | null;
             created_at: Date;
           }
         | undefined;
@@ -162,6 +235,14 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
 
       setRefreshCookie(reply, rawRefreshToken);
 
+      if (!user.email_verified_at) {
+        await issueAndEnqueueVerification({
+          id: user.id,
+          email: user.email,
+          displayName: user.display_name,
+        });
+      }
+
       await recordAccountAuditLog(db, {
         action: "auth.signup",
         actorId: user.id,
@@ -176,6 +257,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
           email: user.email,
           displayName: user.display_name,
           avatarUrl: user.avatar_url,
+          emailVerified: Boolean(user.email_verified_at),
           createdAt: user.created_at,
         },
         accessToken,
@@ -254,18 +336,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
         });
       }
 
-      // If AUTO_VERIFY_EMAIL is false, login for unverified users returns 403
-      if (!user.email_verified_at && !config.AUTO_VERIFY_EMAIL) {
-        return reply.status(403).send({
-          error: {
-            code: "FORBIDDEN",
-            message: "Email is not verified",
-            requestId: request.id,
-          },
-        });
-      }
-
-      // Create session
+      // Create session (unverified accounts are permitted to log in and see the verification banner)
       const rawRefreshToken = generateOpaqueToken();
       const tokenHash = hashRefreshToken(rawRefreshToken, config.JWT_REFRESH_SECRET);
 
@@ -307,6 +378,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
           email: user.email,
           displayName: user.display_name,
           avatarUrl: user.avatar_url,
+          emailVerified: Boolean(user.email_verified_at),
           createdAt: user.created_at,
         },
         accessToken,
@@ -546,7 +618,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
     async (request, reply) => {
       const principal = request.principal!;
       const userRes = await db.query(
-        `SELECT id, email, display_name, avatar_url, created_at
+        `SELECT id, email, display_name, avatar_url, email_verified_at, created_at
          FROM users
          WHERE id = $1 AND deleted_at IS NULL`,
         [principal.userId],
@@ -558,6 +630,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
             email: string;
             display_name: string;
             avatar_url: string | null;
+            email_verified_at: Date | null;
             created_at: Date;
           }
         | undefined;
@@ -578,6 +651,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
           email: user.email,
           displayName: user.display_name,
           avatarUrl: user.avatar_url,
+          emailVerified: Boolean(user.email_verified_at),
           createdAt: user.created_at,
         },
       });
@@ -619,7 +693,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
         `UPDATE users
          SET ${sets.join(", ")}
          WHERE id = $${paramIndex} AND deleted_at IS NULL
-         RETURNING id, email, display_name, avatar_url, created_at`,
+         RETURNING id, email, display_name, avatar_url, email_verified_at, created_at`,
         values,
       );
 
@@ -629,6 +703,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
             email: string;
             display_name: string;
             avatar_url: string | null;
+            email_verified_at: Date | null;
             created_at: Date;
           }
         | undefined;
@@ -649,8 +724,137 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
           email: user.email,
           displayName: user.display_name,
           avatarUrl: user.avatar_url,
+          emailVerified: Boolean(user.email_verified_at),
           createdAt: user.created_at,
         },
+      });
+    },
+  );
+
+  // POST /api/v1/auth/verify-email/request
+  fastify.post(
+    "/auth/verify-email/request",
+    {
+      ...openApiDoc({
+        tags: ["Auth"],
+        summary: "Request a verification email link (enumeration-safe, rate limited)",
+        body: verifyEmailRequestSchema,
+        response: { 200: okMessageResponseSchema },
+      }),
+      preHandler: [tryAttachOptionalPrincipal, verifyEmailRequestRateLimiter],
+    },
+    async (request, reply) => {
+      const body = verifyEmailRequestSchema.parse(request.body ?? {});
+
+      let targetUser:
+        | {
+            id: string;
+            email: string;
+            display_name: string;
+            email_verified_at: Date | null;
+          }
+        | undefined;
+
+      if (request.principal?.userId) {
+        const res = await db.query(
+          `SELECT id, email, display_name, email_verified_at
+           FROM users
+           WHERE id = $1 AND deleted_at IS NULL`,
+          [request.principal.userId],
+        );
+        targetUser = res.rows?.[0] as typeof targetUser;
+      } else if (body.email) {
+        const res = await db.query(
+          `SELECT id, email, display_name, email_verified_at
+           FROM users
+           WHERE email = $1 AND deleted_at IS NULL`,
+          [body.email],
+        );
+        targetUser = res.rows?.[0] as typeof targetUser;
+      }
+
+      if (targetUser && !targetUser.email_verified_at) {
+        await issueAndEnqueueVerification({
+          id: targetUser.id,
+          email: targetUser.email,
+          displayName: targetUser.display_name,
+        });
+        await recordAccountAuditLog(db, {
+          action: "auth.verify_email_requested",
+          actorId: targetUser.id,
+          metadata: {},
+          ipAddress: request.ip,
+          userAgent: request.headers["user-agent"],
+        });
+      } else {
+        // Perform equivalent SHA-256 dummy digest for consistent timing
+        hashVerificationToken(generateOpaqueToken());
+      }
+
+      return reply.status(200).send({
+        ok: true,
+        message: "If the account exists, a verification link has been sent.",
+      });
+    },
+  );
+
+  // POST /api/v1/auth/verify-email/confirm
+  fastify.post(
+    "/auth/verify-email/confirm",
+    openApiDoc({
+      tags: ["Auth"],
+      summary: "Confirm email verification using a single-use token",
+      body: verifyEmailConfirmSchema,
+      response: { 200: okMessageResponseSchema },
+    }),
+    async (request, reply) => {
+      const body = verifyEmailConfirmSchema.parse(request.body);
+      const tokenHash = hashVerificationToken(body.token);
+
+      const tokenRes = await db.query(
+        `SELECT id, user_id, expires_at
+         FROM email_verification_tokens
+         WHERE token_hash = $1`,
+        [tokenHash],
+      );
+      const tokenRow = tokenRes.rows?.[0] as
+        { id: string; user_id: string; expires_at: Date } | undefined;
+
+      if (!tokenRow || new Date(tokenRow.expires_at) <= new Date()) {
+        if (tokenRow) {
+          await db.query("DELETE FROM email_verification_tokens WHERE id = $1", [tokenRow.id]);
+        }
+        return reply.status(400).send({
+          error: {
+            code: "INVALID_OR_EXPIRED_TOKEN",
+            message: "Verification link is invalid or has expired",
+            requestId: request.id,
+          },
+        });
+      }
+
+      await db.query(
+        `UPDATE users
+         SET email_verified_at = COALESCE(email_verified_at, now())
+         WHERE id = $1 AND deleted_at IS NULL`,
+        [tokenRow.user_id],
+      );
+
+      await db.query("DELETE FROM email_verification_tokens WHERE user_id = $1", [
+        tokenRow.user_id,
+      ]);
+
+      await recordAccountAuditLog(db, {
+        action: "auth.email_verified",
+        actorId: tokenRow.user_id,
+        metadata: {},
+        ipAddress: request.ip,
+        userAgent: request.headers["user-agent"],
+      });
+
+      return reply.status(200).send({
+        ok: true,
+        message: "Email verified successfully",
       });
     },
   );

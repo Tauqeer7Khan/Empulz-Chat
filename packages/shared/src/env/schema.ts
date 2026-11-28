@@ -99,6 +99,12 @@ export const serverEnvSchema = z
       (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
       z.url().default("http://localhost:4000/api/v1/integrations/google/callback"),
     ),
+    MAILPIT_HOST: optionalNonEmptyString,
+    MAILPIT_SMTP_PORT: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.coerce.number().int().min(1).max(65535).optional(),
+    ),
+    EMAIL_FROM: optionalNonEmptyString,
   })
   .refine((data) => !(data.NODE_ENV === "production" && data.AUTO_VERIFY_EMAIL), {
     message: "AUTO_VERIFY_EMAIL cannot be enabled when NODE_ENV is production",

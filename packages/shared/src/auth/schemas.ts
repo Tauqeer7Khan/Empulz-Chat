@@ -72,3 +72,37 @@ export const updateMeSchema = z
   });
 
 export type UpdateMeInput = z.infer<typeof updateMeSchema>;
+
+export const verifyEmailRequestSchema = z
+  .object({
+    email: emailSchema.optional(),
+  })
+  .strict();
+
+export type VerifyEmailRequestInput = z.infer<typeof verifyEmailRequestSchema>;
+
+export const verifyEmailConfirmSchema = z
+  .object({
+    token: z
+      .string()
+      .trim()
+      .min(16, "Verification token is invalid")
+      .max(128, "Verification token is invalid"),
+  })
+  .strict();
+
+export type VerifyEmailConfirmInput = z.infer<typeof verifyEmailConfirmSchema>;
+
+export const EMAIL_DELIVERY_QUEUE_NAME = "email_delivery" as const;
+
+export const verifyEmailJobSchema = z
+  .object({
+    type: z.literal("verify_email"),
+    email: emailSchema,
+    displayName: z.string().min(1).max(128),
+    token: z.string().min(16).max(128),
+    verificationUrl: z.string().url(),
+  })
+  .strict();
+
+export type VerifyEmailJobPayload = z.infer<typeof verifyEmailJobSchema>;

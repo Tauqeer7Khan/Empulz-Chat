@@ -9,6 +9,14 @@ import {
 } from "@empulz/shared";
 import { processGitHubUnfurlJob, syncMemberGoogleCalendar } from "@empulz/api/integrations";
 
+export {
+  createEmailDeliveryWorker,
+  processEmailDeliveryJob,
+  renderVerificationEmail,
+  type CreateEmailWorkerOptions,
+  type EmailMailTransport,
+} from "./email-worker.js";
+
 export interface WorkerLogger {
   info?: (obj: unknown, msg?: string) => void;
   warn?: (obj: unknown, msg: string) => void;

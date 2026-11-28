@@ -6,7 +6,9 @@ export interface AccountAuditParams {
     | "auth.login_success"
     | "auth.login_failure"
     | "auth.logout"
-    | "auth.refresh_reuse_detected";
+    | "auth.refresh_reuse_detected"
+    | "auth.verify_email_requested"
+    | "auth.email_verified";
   actorId?: string | null;
   actorType?: "user" | "system";
   metadata?: Record<string, unknown>;
