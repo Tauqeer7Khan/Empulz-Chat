@@ -14,6 +14,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
+    "db:seed:demo": "tsx src/db/demo-seed.ts",
     "db:test:setup": "tsx src/db/test-setup.ts",
     "test": "vitest run --config vitest.config.ts",
     "test:integration": "vitest run --config vitest.int.config.ts"

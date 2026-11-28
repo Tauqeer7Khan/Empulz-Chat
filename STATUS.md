@@ -753,12 +753,12 @@ pnpm dev                              # Web + API + Worker
 
 ## 🚧 Current Status & Build Progress
 
-**Overall: 🟡 IN PROGRESS — Demo Cut (Prototype)**
-**Current Step:** DC-6 (Google Calendar integration) complete. Next: DC-7 (Demo readiness, seed data & walkthrough)
+**Overall: 🟢 DEMO CUT COMPLETE — Ready for Stakeholder Demo (next: Phase 0.6 Worker Observability & Phase 1+)**
+**Current Step:** DC-7 (Demo readiness, seed data & walkthrough docs) complete. Next: Phase 0.6 Worker Observability & Phase 1 Auth Hardening
 
 | Step / Phase | Tier | Scope | Status |
 |---|---|---|---|
-| **Demo Cut (Prototype)** | Tier D | Fast-track prototype: core chat essentials (lite) + GitHub and Google Calendar integrations | 🟡 |
+| **Demo Cut (Prototype)** | Tier D | Fast-track prototype: core chat essentials (lite) + GitHub and Google Calendar integrations | ✅ |
 | **Phase 0: Foundation & Infra (Remainder)** | P0 | Worker observability skeleton (0.6: Sentry/GlitchTip, OpenTelemetry) + Phase 0 sign-off (0.7). *(0.1–0.5 in DC-0)* | ⬜ |
 | **Phase 1: Auth & Security Hardening** | P0 | Email verification flow, password reset, **TOTP 2FA + recovery codes, passkeys (WebAuthn)**, Turnstile + HIBP + disposable-email block, full multi-layer rate limiter, immutable audit logger hardening, session management UI | ⬜ |
 | **Phase 2: Roles, Permissions & Full Workspace Shell** | P0 | **Discord-style custom roles + granular permission bitfield + channel/category overwrites**, full 4-zone shell incl. Zone 4 drawer, pins (`pins` table), group DMs (`mpim`), full invites table, member eviction on permission change | ⬜ |
@@ -813,7 +813,7 @@ pnpm dev                              # Web + API + Worker
 - [x] **DC-6 Google Calendar Integration:** Google OAuth (read-only calendar, test-user mode), encrypted tokens, BullMQ repeatable job for "In a meeting" status
   - [x] DC-6a Backend & Worker: migration `0009_google_calendar_status.sql` (`workspace_members` custom status & sync columns, `oauth_connections` `google_calendar` provider), host-allowlisted `fetchGoogleJson` / `checkGoogleFreeBusy` (`www.googleapis.com`, `oauth2.googleapis.com`), `PATCH /members/me/status` + `member.status_updated` WS event, Google OAuth `status`/`connect`/`callback`/`disconnect` routes, and BullMQ `"google-calendar-sync"` repeatable sync worker preserving manual statuses
   - [x] DC-6b Web UI: Member custom status selector, live status rendering, and Google Calendar Workspace Settings section
-- [ ] **DC-7 Demo Readiness:** seed data, docs/DEMO.md script, rehearsal run, reduced verification proofs, known limitations list
+- [x] **DC-7 Demo Readiness:** seed data, docs/DEMO.md script, rehearsal run, reduced verification proofs, known limitations list
 
 ### Phase 0 Remainder (Post-Demo Cut)
 - [ ] **0.6 Worker Shell & Observability:** BullMQ worker skeleton + structured logging / OpenTelemetry skeleton
@@ -845,6 +845,7 @@ pnpm dev                              # Web + API + Worker
 - ✅ **GitHub Integration Web UI (Step DC-5b):** Added GitHub API helpers (`getGitHubStatus`, `connectGitHub`, `disconnectGitHub`), Workspace Settings Integrations GitHub section (connected/disconnected/unconfigured states, OAuth redirect launch, disconnect refresh, and `?github=connected` banner + toast + `history.replaceState` cleanup), safe `GitHubUnfurlCard` rendering beneath non-deleted messages (`http:`/`https:` validation, `target="_blank" rel="noopener noreferrer"`, provider/repo/kind/state/author/summary metadata), and live WS `message.unfurl` upsert in `message-cache` + `stores/realtime` with Vitest/RTL coverage. Current step: DC-5 complete. Next: DC-6 (Google Calendar integration).
 - ✅ **Google Calendar Backend & Sync Worker (Step DC-6a):** Migration `0009_google_calendar_status.sql` adding `custom_status_text`, `custom_status_emoji`, `custom_status_source`, `custom_status_expires_at`, and `calendar_sync_enabled` on `workspace_members` while extending `oauth_connections` provider check constraint with `google_calendar`; SSRF-allowlisted `fetchGoogleJson` & `checkGoogleFreeBusy` (`www.googleapis.com`, `oauth2.googleapis.com` only, no redirects, 5s timeout, 256 KiB cap); `PATCH /workspaces/:workspaceId/members/me/status` manual override + channel-less WS `member.status_updated` broadcast; Google Calendar OAuth routes (`status`, `connect` with `calendar.freebusy` offline consent, `callback` `GETDEL` + encrypted storage + audit log, `disconnect` revoke + calendar status clear); and BullMQ `"google-calendar-sync"` repeatable scheduler & worker preserving manual statuses. Current step: DC-6a complete. Next: DC-6b (Google Calendar & custom status web UI).
 - ✅ **Google Calendar & Status Web UI (Step DC-6b):** Added Google Calendar API helpers & `updateCustomStatus`, Workspace Settings Google Calendar card (disconnected/connected/unconfigured states, OAuth redirect, disconnect refresh, `?google=connected` banner + `history.replaceState` cleanup, and calendar auto-status helper notice), `StatusModal` with presets + `EmojiPicker` + Clear Status in the sidebar user footer, status badges/tooltips in footer, Channel Members drawer, and message author headers, plus live WS `member.status_updated` member-cache updates with Vitest/RTL coverage. Current step: DC-6 complete. Next: DC-7 (Demo readiness, seed data & walkthrough).
+- ✅ **Demo Readiness & Walkthrough Docs (Step DC-7):** Created idempotent localhost-guarded `apps/api/src/db/demo-seed.ts` (`pnpm db:seed:demo`) populating **Acme Labs** (`alice@acme.test`, `bob@acme.test`, `charlie@acme.test` with Argon2id `Password123!`, `#general`, `#engineering`, `#random`, private `#leadership`, DM, rich markdown/code messages, mentions, reactions, edited/deleted examples, custom/calendar statuses, and pre-populated `link_unfurls`), `apps/api/src/db/demo-verify.ts` (`pnpm demo:verify`), and step-by-step stakeholder demo script `docs/DEMO.md`. Demo Cut (DC-0..DC-7) is complete. Next: Phase 0.6 Worker Observability & Phase 1 Auth Hardening.
 
 ### Open Items (Need Developer Input)
 1. **Ping etiquette hints** — assumed to mean heavy `@channel/@here/@everyone` usage (confirm when Deferred item #5 starts).

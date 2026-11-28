@@ -27,7 +27,9 @@
     "db:generate": "pnpm --filter @empulz/api db:generate",
     "db:migrate": "pnpm --filter @empulz/api db:migrate",
     "db:seed": "pnpm --filter @empulz/api db:seed",
+    "db:seed:demo": "pnpm --filter @empulz/api db:seed:demo",
     "db:test:setup": "pnpm --filter @empulz/api db:test:setup",
+    "demo:verify": "pnpm --filter @empulz/api exec tsx src/db/demo-verify.ts",
     "test:integration": "pnpm --filter @empulz/api test:integration"
   },
   "devDependencies": {
