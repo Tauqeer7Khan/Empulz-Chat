@@ -12,6 +12,13 @@ import type { AppDependencies } from "../app.js";
 import { createRequireAuth } from "../auth/middleware.js";
 import { createRequireWorkspaceMember, canAccessChannel, hasRole } from "../authz/index.js";
 import { withTenantContext } from "../security/rls-context.js";
+import {
+  channelDtoSchema,
+  channelParamSchema,
+  genericOkSchema,
+  openApiDoc,
+  workspaceIdParamSchema,
+} from "../openapi.js";
 import { recordTenantAuditLog } from "../workspaces/audit.js";
 import { channelEvents } from "../realtime/channel-events.js";
 import {
@@ -34,7 +41,17 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // POST /workspaces/:workspaceId/channels
   fastify.post(
     "/workspaces/:workspaceId/channels",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Channels"],
+        summary: "Create a public or private channel",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        body: createChannelSchema,
+        response: { 201: z.object({ channel: channelDtoSchema }) },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const principal = request.principal!;
@@ -170,7 +187,16 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // Single query returning public non-archived + joined private + user DMs
   fastify.get(
     "/workspaces/:workspaceId/channels",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Channels"],
+        summary: "List visible workspace channels and DMs",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        response: { 200: z.object({ channels: z.array(channelDtoSchema) }) },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const principal = request.principal!;
@@ -312,7 +338,16 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // GET /workspaces/:workspaceId/channels/:channelId
   fastify.get(
     "/workspaces/:workspaceId/channels/:channelId",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Channels"],
+        summary: "Get channel details",
+        bearerAuth: true,
+        params: channelParamSchema,
+        response: { 200: z.object({ channel: channelDtoSchema }) },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId, role: workspaceRole } = request.membership!;
       const { channelId } = request.params as { channelId: string };
@@ -385,7 +420,16 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // POST /workspaces/:workspaceId/channels/:channelId/join (public only)
   fastify.post(
     "/workspaces/:workspaceId/channels/:channelId/join",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Channels"],
+        summary: "Join a public channel",
+        bearerAuth: true,
+        params: channelParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId, role: workspaceRole } = request.membership!;
       const { channelId } = request.params as { channelId: string };
@@ -502,7 +546,16 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // POST /workspaces/:workspaceId/channels/:channelId/leave (not DM; #general not leavable)
   fastify.post(
     "/workspaces/:workspaceId/channels/:channelId/leave",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Channels"],
+        summary: "Leave a channel",
+        bearerAuth: true,
+        params: channelParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const { channelId } = request.params as { channelId: string };
@@ -616,7 +669,17 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // POST /workspaces/:workspaceId/channels/:channelId/members (private channels: existing channel member may add a workspace member)
   fastify.post(
     "/workspaces/:workspaceId/channels/:channelId/members",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Channels"],
+        summary: "Add workspace member to channel",
+        bearerAuth: true,
+        params: channelParamSchema,
+        body: addChannelMemberSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const { channelId } = request.params as { channelId: string };
@@ -754,7 +817,16 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // GET /workspaces/:workspaceId/channels/:channelId/members
   fastify.get(
     "/workspaces/:workspaceId/channels/:channelId/members",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Channels"],
+        summary: "List channel members",
+        bearerAuth: true,
+        params: channelParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId, role: workspaceRole } = request.membership!;
       const { channelId } = request.params as { channelId: string };
@@ -837,7 +909,17 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // PATCH /workspaces/:workspaceId/channels/:channelId (manage: topic?, name?)
   fastify.patch(
     "/workspaces/:workspaceId/channels/:channelId",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Channels"],
+        summary: "Update channel name or topic",
+        bearerAuth: true,
+        params: channelParamSchema,
+        body: updateChannelSchema,
+        response: { 200: z.object({ channel: channelDtoSchema }) },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId, role: workspaceRole } = request.membership!;
       const { channelId } = request.params as { channelId: string };
@@ -990,7 +1072,16 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // POST /workspaces/:workspaceId/channels/:channelId/archive (manage; #general cannot be archived)
   fastify.post(
     "/workspaces/:workspaceId/channels/:channelId/archive",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Channels"],
+        summary: "Archive a channel",
+        bearerAuth: true,
+        params: channelParamSchema,
+        response: { 200: z.object({ channel: channelDtoSchema }) },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId, role: workspaceRole } = request.membership!;
       const { channelId } = request.params as { channelId: string };
@@ -1095,7 +1186,16 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // POST /workspaces/:workspaceId/channels/:channelId/unarchive (manage)
   fastify.post(
     "/workspaces/:workspaceId/channels/:channelId/unarchive",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Channels"],
+        summary: "Unarchive a channel",
+        bearerAuth: true,
+        params: channelParamSchema,
+        response: { 200: z.object({ channel: channelDtoSchema }) },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId, role: workspaceRole } = request.membership!;
       const { channelId } = request.params as { channelId: string };
@@ -1174,7 +1274,17 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // POST /workspaces/:workspaceId/dms (find-or-create 1-on-1, self-DM allowed, race-safe ON CONFLICT DO NOTHING)
   fastify.post(
     "/workspaces/:workspaceId/dms",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Channels"],
+        summary: "Create or get direct message channel",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        body: createDmSchema,
+        response: { 200: z.object({ channel: channelDtoSchema }) },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const principal = request.principal!;

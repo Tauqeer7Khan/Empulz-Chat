@@ -25,6 +25,8 @@
     "@fastify/cookie": "^11.1.5",
     "@fastify/cors": "^11.4.3",
     "@fastify/helmet": "^13.2.0",
+    "@fastify/swagger": "^9.9.5",
+    "@fastify/swagger-ui": "^6.1.5",
     "@fastify/websocket": "11.3.7",
     "argon2": "^0.45.2",
     "bullmq": "6.7.10",

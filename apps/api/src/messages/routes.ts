@@ -33,6 +33,16 @@ import {
 } from "../realtime/events.js";
 import type { MessageDto, PublicMessageDto } from "../realtime/channel-events.js";
 import { buildAttachmentUrl } from "../storage/storage-service.js";
+import {
+  channelParamSchema,
+  genericOkSchema,
+  messageDtoSchema,
+  messageParamSchema,
+  openApiDoc,
+  reactionParamSchema,
+  searchMessagesResponseSchema,
+  workspaceIdParamSchema,
+} from "../openapi.js";
 
 interface RawHydratedAttachment {
   id: string;
@@ -276,7 +286,17 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // POST /workspaces/:workspaceId/channels/:channelId/messages
   fastify.post(
     "/workspaces/:workspaceId/channels/:channelId/messages",
-    { preHandler: [requireAuth, requireWorkspaceMember, sendMessageRateLimiter] },
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "Post a message (with optional mentions and attachments)",
+        bearerAuth: true,
+        params: channelParamSchema,
+        body: sendMessageSchema,
+        response: { 201: z.object({ message: messageDtoSchema }) },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember, sendMessageRateLimiter],
+    },
     async (request, reply) => {
       const { workspaceId, role: workspaceRole } = request.membership!;
       const principal = request.principal!;
@@ -518,7 +538,22 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // Keyset pagination strictly on id; single query with reactions & mentions aggregated
   fastify.get(
     "/workspaces/:workspaceId/channels/:channelId/messages",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "List channel messages with keyset pagination",
+        bearerAuth: true,
+        params: channelParamSchema,
+        querystring: listMessagesQuerySchema,
+        response: {
+          200: z.object({
+            messages: z.array(messageDtoSchema),
+            hasMore: z.boolean(),
+          }),
+        },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId, role: workspaceRole } = request.membership!;
       const principal = request.principal!;
@@ -641,7 +676,17 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // PATCH /workspaces/:workspaceId/channels/:channelId/messages/:messageId
   fastify.patch(
     "/workspaces/:workspaceId/channels/:channelId/messages/:messageId",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "Edit message body",
+        bearerAuth: true,
+        params: messageParamSchema,
+        body: editMessageSchema,
+        response: { 200: z.object({ message: messageDtoSchema }) },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId, role: workspaceRole } = request.membership!;
       const principal = request.principal!;
@@ -761,7 +806,16 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // DELETE /workspaces/:workspaceId/channels/:channelId/messages/:messageId
   fastify.delete(
     "/workspaces/:workspaceId/channels/:channelId/messages/:messageId",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "Soft-delete a message",
+        bearerAuth: true,
+        params: messageParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId, role: workspaceRole } = request.membership!;
       const principal = request.principal!;
@@ -885,7 +939,16 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // PUT /workspaces/:workspaceId/channels/:channelId/messages/:messageId/reactions/:emoji
   fastify.put(
     "/workspaces/:workspaceId/channels/:channelId/messages/:messageId/reactions/:emoji",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "Add emoji reaction to message",
+        bearerAuth: true,
+        params: reactionParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId, role: workspaceRole } = request.membership!;
       const principal = request.principal!;
@@ -1003,7 +1066,16 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // DELETE /workspaces/:workspaceId/channels/:channelId/messages/:messageId/reactions/:emoji
   fastify.delete(
     "/workspaces/:workspaceId/channels/:channelId/messages/:messageId/reactions/:emoji",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "Remove emoji reaction from message",
+        bearerAuth: true,
+        params: reactionParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId, role: workspaceRole } = request.membership!;
       const principal = request.principal!;
@@ -1079,7 +1151,17 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // recomputes unread_mention_count with bounded count (LIMIT 100), publishes read.updated to ctrl:user
   fastify.post(
     "/workspaces/:workspaceId/channels/:channelId/read",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "Advance channel read pointer",
+        bearerAuth: true,
+        params: channelParamSchema,
+        body: markChannelReadSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId, role: workspaceRole } = request.membership!;
       const principal = request.principal!;
@@ -1198,7 +1280,17 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // Full-text search scoped strictly by tenant RLS and caller's channel_members rows using keyset cursor pagination
   fastify.get(
     "/workspaces/:workspaceId/messages/search",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Search"],
+        summary: "Full-text search messages across joined channels",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        querystring: searchMessagesQuerySchema,
+        response: { 200: searchMessagesResponseSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const principal = request.principal!;

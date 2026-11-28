@@ -18,6 +18,12 @@ import { advanceChannelLastMessage } from "../messages/routes.js";
 import { publishWorkspaceEvent } from "../realtime/events.js";
 import type { PublicMessageDto } from "../realtime/channel-events.js";
 import { withTenantContext } from "../security/rls-context.js";
+import {
+  genericOkSchema,
+  oauthCallbackQuerySchema,
+  openApiDoc,
+  workspaceIdParamSchema,
+} from "../openapi.js";
 import { recordTenantAuditLog } from "../workspaces/audit.js";
 import {
   GitHubFetchError,
@@ -199,7 +205,16 @@ export const githubIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
   // GET /workspaces/:workspaceId/integrations/github/status
   fastify.get(
     "/workspaces/:workspaceId/integrations/github/status",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Integrations"],
+        summary: "Get GitHub integration status",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const principal = request.principal!;
@@ -239,7 +254,16 @@ export const githubIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
   // POST /workspaces/:workspaceId/integrations/github/connect
   fastify.post(
     "/workspaces/:workspaceId/integrations/github/connect",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Integrations"],
+        summary: "Start GitHub OAuth flow",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        response: { 200: z.object({ authorizeUrl: z.string() }) },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       if (!isGitHubConfigured()) {
         return reply.status(503).send({
@@ -276,93 +300,101 @@ export const githubIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
   );
 
   // GET /integrations/github/callback?code=...&state=...
-  fastify.get("/integrations/github/callback", async (request, reply) => {
-    const query = (request.query ?? {}) as { code?: string; state?: string; error?: string };
+  fastify.get(
+    "/integrations/github/callback",
+    openApiDoc({
+      tags: ["Integrations"],
+      summary: "Handle GitHub OAuth callback",
+      querystring: oauthCallbackQuerySchema,
+      response: { 200: genericOkSchema },
+    }),
+    async (request, reply) => {
+      const query = (request.query ?? {}) as { code?: string; state?: string; error?: string };
 
-    if (
-      !query.state ||
-      typeof query.state !== "string" ||
-      !query.code ||
-      typeof query.code !== "string"
-    ) {
-      if (query.state && typeof query.state === "string") {
-        await consumeOAuthState(valkey, query.state);
-      }
-      return reply.status(400).send({
-        error: {
-          code: "INVALID_OAUTH_STATE",
-          message: "Missing or invalid GitHub OAuth callback parameters",
-          requestId: request.id,
-        },
-      });
-    }
-
-    const stateData = await consumeOAuthState(valkey, query.state);
-    if (!stateData) {
-      return reply.status(400).send({
-        error: {
-          code: "INVALID_OAUTH_STATE",
-          message: "Invalid or expired GitHub OAuth state",
-          requestId: request.id,
-        },
-      });
-    }
-
-    if (!isGitHubConfigured()) {
-      return reply.status(503).send({
-        error: {
-          code: "INTEGRATION_NOT_CONFIGURED",
-          message: "GitHub integration is not configured on this server",
-          requestId: request.id,
-        },
-      });
-    }
-
-    const redirectUri = config.GITHUB_REDIRECT_URI ?? DEFAULT_GITHUB_REDIRECT_URI;
-    const tokenResult = await githubOAuth.exchangeCode({
-      clientId: config.GITHUB_CLIENT_ID!,
-      clientSecret: config.GITHUB_CLIENT_SECRET!,
-      code: query.code,
-      redirectUri,
-    });
-
-    const ghUser = await fetchGitHubJson<GitHubUserResponse>("https://api.github.com/user", {
-      token: tokenResult.accessToken,
-      fetchImpl: deps.fetchImpl,
-    });
-
-    const aad = {
-      workspaceId: stateData.workspaceId,
-      userId: stateData.userId,
-      provider: "github",
-    };
-
-    const accessTokenCiphertext = encryptOAuthToken(
-      tokenResult.accessToken,
-      config.APP_ENCRYPTION_KEY!,
-      aad,
-    );
-    const refreshTokenCiphertext = tokenResult.refreshToken
-      ? encryptOAuthToken(tokenResult.refreshToken, config.APP_ENCRYPTION_KEY!, aad)
-      : null;
-    const tokenExpiresAt = tokenResult.expiresInSeconds
-      ? new Date(Date.now() + tokenResult.expiresInSeconds * 1000)
-      : null;
-
-    const persistResult = await withTenantContext(
-      pool,
-      { workspaceId: stateData.workspaceId, userId: stateData.userId },
-      async (_tx, client) => {
-        const memRes = await client.query<{ role: string }>(
-          `SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`,
-          [stateData.workspaceId, stateData.userId],
-        );
-        if (memRes.rows.length === 0) {
-          return { forbidden: true as const };
+      if (
+        !query.state ||
+        typeof query.state !== "string" ||
+        !query.code ||
+        typeof query.code !== "string"
+      ) {
+        if (query.state && typeof query.state === "string") {
+          await consumeOAuthState(valkey, query.state);
         }
+        return reply.status(400).send({
+          error: {
+            code: "INVALID_OAUTH_STATE",
+            message: "Missing or invalid GitHub OAuth callback parameters",
+            requestId: request.id,
+          },
+        });
+      }
 
-        await client.query(
-          `INSERT INTO oauth_connections (
+      const stateData = await consumeOAuthState(valkey, query.state);
+      if (!stateData) {
+        return reply.status(400).send({
+          error: {
+            code: "INVALID_OAUTH_STATE",
+            message: "Invalid or expired GitHub OAuth state",
+            requestId: request.id,
+          },
+        });
+      }
+
+      if (!isGitHubConfigured()) {
+        return reply.status(503).send({
+          error: {
+            code: "INTEGRATION_NOT_CONFIGURED",
+            message: "GitHub integration is not configured on this server",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const redirectUri = config.GITHUB_REDIRECT_URI ?? DEFAULT_GITHUB_REDIRECT_URI;
+      const tokenResult = await githubOAuth.exchangeCode({
+        clientId: config.GITHUB_CLIENT_ID!,
+        clientSecret: config.GITHUB_CLIENT_SECRET!,
+        code: query.code,
+        redirectUri,
+      });
+
+      const ghUser = await fetchGitHubJson<GitHubUserResponse>("https://api.github.com/user", {
+        token: tokenResult.accessToken,
+        fetchImpl: deps.fetchImpl,
+      });
+
+      const aad = {
+        workspaceId: stateData.workspaceId,
+        userId: stateData.userId,
+        provider: "github",
+      };
+
+      const accessTokenCiphertext = encryptOAuthToken(
+        tokenResult.accessToken,
+        config.APP_ENCRYPTION_KEY!,
+        aad,
+      );
+      const refreshTokenCiphertext = tokenResult.refreshToken
+        ? encryptOAuthToken(tokenResult.refreshToken, config.APP_ENCRYPTION_KEY!, aad)
+        : null;
+      const tokenExpiresAt = tokenResult.expiresInSeconds
+        ? new Date(Date.now() + tokenResult.expiresInSeconds * 1000)
+        : null;
+
+      const persistResult = await withTenantContext(
+        pool,
+        { workspaceId: stateData.workspaceId, userId: stateData.userId },
+        async (_tx, client) => {
+          const memRes = await client.query<{ role: string }>(
+            `SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`,
+            [stateData.workspaceId, stateData.userId],
+          );
+          if (memRes.rows.length === 0) {
+            return { forbidden: true as const };
+          }
+
+          await client.query(
+            `INSERT INTO oauth_connections (
              workspace_id,
              user_id,
              provider,
@@ -382,64 +414,74 @@ export const githubIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
              token_expires_at = EXCLUDED.token_expires_at,
              scopes = EXCLUDED.scopes,
              updated_at = now()`,
-          [
-            stateData.workspaceId,
-            stateData.userId,
-            String(ghUser.id),
-            ghUser.login,
-            accessTokenCiphertext,
-            refreshTokenCiphertext,
-            tokenExpiresAt,
-            tokenResult.scopes ?? null,
-          ],
-        );
+            [
+              stateData.workspaceId,
+              stateData.userId,
+              String(ghUser.id),
+              ghUser.login,
+              accessTokenCiphertext,
+              refreshTokenCiphertext,
+              tokenExpiresAt,
+              tokenResult.scopes ?? null,
+            ],
+          );
 
-        await recordTenantAuditLog(client, {
-          workspaceId: stateData.workspaceId,
-          action: "integration.github.connected",
-          actorId: stateData.userId,
-          actorType: "user",
-          metadata: {
-            provider: "github",
-            externalUserId: String(ghUser.id),
-            externalUsername: ghUser.login,
-            scopes: tokenResult.scopes ?? null,
-          },
-          ipAddress: request.ip,
-          userAgent: request.headers["user-agent"],
-        });
+          await recordTenantAuditLog(client, {
+            workspaceId: stateData.workspaceId,
+            action: "integration.github.connected",
+            actorId: stateData.userId,
+            actorType: "user",
+            metadata: {
+              provider: "github",
+              externalUserId: String(ghUser.id),
+              externalUsername: ghUser.login,
+              scopes: tokenResult.scopes ?? null,
+            },
+            ipAddress: request.ip,
+            userAgent: request.headers["user-agent"],
+          });
 
-        return { forbidden: false as const };
-      },
-    );
-
-    if (persistResult.forbidden) {
-      return reply.status(403).send({
-        error: {
-          code: "FORBIDDEN",
-          message: "You are no longer a member of this workspace",
-          requestId: request.id,
+          return { forbidden: false as const };
         },
-      });
-    }
+      );
 
-    if (request.headers.accept?.includes("application/json")) {
-      return reply.status(200).send({
-        connected: true,
-        workspaceId: stateData.workspaceId,
-        externalUsername: ghUser.login,
-        scopes: tokenResult.scopes ?? null,
-      });
-    }
+      if (persistResult.forbidden) {
+        return reply.status(403).send({
+          error: {
+            code: "FORBIDDEN",
+            message: "You are no longer a member of this workspace",
+            requestId: request.id,
+          },
+        });
+      }
 
-    const redirectTarget = `${config.WEB_ORIGIN}/w/${stateData.workspaceId}/settings?github=connected`;
-    return reply.redirect(redirectTarget, 302);
-  });
+      if (request.headers.accept?.includes("application/json")) {
+        return reply.status(200).send({
+          connected: true,
+          workspaceId: stateData.workspaceId,
+          externalUsername: ghUser.login,
+          scopes: tokenResult.scopes ?? null,
+        });
+      }
+
+      const redirectTarget = `${config.WEB_ORIGIN}/w/${stateData.workspaceId}/settings?github=connected`;
+      return reply.redirect(redirectTarget, 302);
+    },
+  );
 
   // DELETE /workspaces/:workspaceId/integrations/github
   fastify.delete(
     "/workspaces/:workspaceId/integrations/github",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Integrations"],
+        summary: "Disconnect GitHub integration",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const workspaceId = parseUuidParam((request.params as { workspaceId?: string }).workspaceId);
       if (!workspaceId) {
@@ -521,7 +563,17 @@ export const githubIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
   // advances channels.last_message_id, and broadcasts message.created + message.unfurl events.
   fastify.post(
     "/workspaces/:workspaceId/integrations/github/feed",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Integrations"],
+        summary: "Sync GitHub repository activity feed into a channel",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        body: githubRepoFeedSyncSchema,
+        response: { 201: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const principal = request.principal!;

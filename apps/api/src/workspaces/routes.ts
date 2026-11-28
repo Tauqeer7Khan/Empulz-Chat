@@ -22,6 +22,14 @@ import {
   type WorkspaceRole,
 } from "../authz/index.js";
 import { withTenantContext, withInviteLookup } from "../security/rls-context.js";
+import {
+  genericOkSchema,
+  openApiDoc,
+  workspaceDtoSchema,
+  workspaceIdParamSchema,
+  workspaceInviteParamSchema,
+  workspaceUserParamSchema,
+} from "../openapi.js";
 import { recordTenantAuditLog } from "./audit.js";
 import { channelEvents } from "../realtime/channel-events.js";
 import {
@@ -67,155 +75,193 @@ export const workspaceRoutes: FastifyPluginAsync<{
   });
 
   // POST /workspaces
-  fastify.post("/workspaces", { preHandler: [requireAuth] }, async (request, reply) => {
-    const principal = request.principal!;
-    const body = createWorkspaceSchema.parse(request.body);
+  fastify.post(
+    "/workspaces",
+    {
+      ...openApiDoc({
+        tags: ["Workspaces"],
+        summary: "Create a new workspace",
+        bearerAuth: true,
+        body: createWorkspaceSchema,
+        response: { 201: z.object({ workspace: workspaceDtoSchema }) },
+      }),
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const principal = request.principal!;
+      const body = createWorkspaceSchema.parse(request.body);
 
-    const workspaceId = crypto.randomUUID();
-    const slug = slugify(body.name);
+      const workspaceId = crypto.randomUUID();
+      const slug = slugify(body.name);
 
-    const newWorkspace = await withTenantContext(
-      pool,
-      { workspaceId, userId: principal.userId },
-      async (_tx, client) => {
-        const wsRes = await client.query(
-          `INSERT INTO workspaces (id, slug, name, created_at)
+      const newWorkspace = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const wsRes = await client.query(
+            `INSERT INTO workspaces (id, slug, name, created_at)
            VALUES ($1, $2, $3, now())
            RETURNING id, slug, name, created_at`,
-          [workspaceId, slug, body.name],
-        );
+            [workspaceId, slug, body.name],
+          );
 
-        await client.query(
-          `INSERT INTO workspace_members (workspace_id, user_id, role, joined_at)
+          await client.query(
+            `INSERT INTO workspace_members (workspace_id, user_id, role, joined_at)
            VALUES ($1, $2, 'owner', now())`,
-          [workspaceId, principal.userId],
-        );
+            [workspaceId, principal.userId],
+          );
 
-        // Auto-create public #general channel and add creator
-        const genRes = await client.query(
-          `INSERT INTO channels (id, workspace_id, type, name, topic, created_by)
+          // Auto-create public #general channel and add creator
+          const genRes = await client.query(
+            `INSERT INTO channels (id, workspace_id, type, name, topic, created_by)
            VALUES (uuidv7(), $1, 'public', 'general', 'General discussion', $2)
            RETURNING id`,
-          [workspaceId, principal.userId],
-        );
-        const generalChannelId = genRes.rows[0].id;
+            [workspaceId, principal.userId],
+          );
+          const generalChannelId = genRes.rows[0].id;
 
-        const genMemInsert = await client.query(
-          `INSERT INTO channel_members (channel_id, workspace_id, user_id)
+          const genMemInsert = await client.query(
+            `INSERT INTO channel_members (channel_id, workspace_id, user_id)
            VALUES ($1, $2, $3)
            ON CONFLICT (channel_id, user_id) DO NOTHING
            RETURNING user_id`,
-          [generalChannelId, workspaceId, principal.userId],
-        );
+            [generalChannelId, workspaceId, principal.userId],
+          );
 
-        const systemMessage =
-          genMemInsert.rows.length > 0
-            ? await channelEvents.onMemberJoined(client, {
-                workspaceId,
-                channelId: generalChannelId,
-                userId: principal.userId,
-              })
-            : null;
+          const systemMessage =
+            genMemInsert.rows.length > 0
+              ? await channelEvents.onMemberJoined(client, {
+                  workspaceId,
+                  channelId: generalChannelId,
+                  userId: principal.userId,
+                })
+              : null;
 
-        await recordTenantAuditLog(client, {
-          workspaceId,
-          actorId: principal.userId,
-          actorType: "user",
-          action: "channel.created",
-          metadata: { channelId: generalChannelId, name: "general", type: "public" },
-          ipAddress: request.ip,
-          userAgent: request.headers["user-agent"],
-        });
+          await recordTenantAuditLog(client, {
+            workspaceId,
+            actorId: principal.userId,
+            actorType: "user",
+            action: "channel.created",
+            metadata: { channelId: generalChannelId, name: "general", type: "public" },
+            ipAddress: request.ip,
+            userAgent: request.headers["user-agent"],
+          });
 
-        await recordTenantAuditLog(client, {
-          workspaceId,
-          actorId: principal.userId,
-          actorType: "user",
-          action: "workspace.created",
-          metadata: { name: body.name, slug },
-          ipAddress: request.ip,
-          userAgent: request.headers["user-agent"],
-        });
+          await recordTenantAuditLog(client, {
+            workspaceId,
+            actorId: principal.userId,
+            actorType: "user",
+            action: "workspace.created",
+            metadata: { name: body.name, slug },
+            ipAddress: request.ip,
+            userAgent: request.headers["user-agent"],
+          });
 
-        return {
-          workspace: wsRes.rows[0] as {
-            id: string;
-            slug: string;
-            name: string;
-            created_at: Date;
+          return {
+            workspace: wsRes.rows[0] as {
+              id: string;
+              slug: string;
+              name: string;
+              created_at: Date;
+            },
+            generalChannelId,
+            systemMessage,
+          };
+        },
+      );
+
+      if (newWorkspace.systemMessage) {
+        await publishControlEvent(
+          valkey,
+          CTRL_MEMBERSHIP_CHANNEL,
+          {
+            type: "channel.member_added",
+            workspaceId: newWorkspace.workspace.id,
+            channelId: newWorkspace.generalChannelId,
+            userId: principal.userId,
           },
-          generalChannelId,
-          systemMessage,
-        };
-      },
-    );
+          request.log,
+        );
+        await publishWorkspaceEvent(
+          valkey,
+          {
+            type: "message.created",
+            workspaceId: newWorkspace.workspace.id,
+            channelId: newWorkspace.generalChannelId,
+            data: newWorkspace.systemMessage,
+          },
+          request.log,
+        );
+      }
 
-    if (newWorkspace.systemMessage) {
-      await publishControlEvent(
-        valkey,
-        CTRL_MEMBERSHIP_CHANNEL,
-        {
-          type: "channel.member_added",
-          workspaceId: newWorkspace.workspace.id,
-          channelId: newWorkspace.generalChannelId,
-          userId: principal.userId,
+      return reply.status(201).send({
+        workspace: {
+          id: newWorkspace.workspace.id,
+          slug: newWorkspace.workspace.slug,
+          name: newWorkspace.workspace.name,
+          role: "owner",
+          createdAt: newWorkspace.workspace.created_at,
         },
-        request.log,
-      );
-      await publishWorkspaceEvent(
-        valkey,
-        {
-          type: "message.created",
-          workspaceId: newWorkspace.workspace.id,
-          channelId: newWorkspace.generalChannelId,
-          data: newWorkspace.systemMessage,
-        },
-        request.log,
-      );
-    }
-
-    return reply.status(201).send({
-      workspace: {
-        id: newWorkspace.workspace.id,
-        slug: newWorkspace.workspace.slug,
-        name: newWorkspace.workspace.name,
-        role: "owner",
-        createdAt: newWorkspace.workspace.created_at,
-      },
-    });
-  });
+      });
+    },
+  );
 
   // GET /workspaces (mine + my role)
-  fastify.get("/workspaces", { preHandler: [requireAuth] }, async (request, reply) => {
-    const principal = request.principal!;
-    const res = await withTenantContext(pool, { userId: principal.userId }, async (_tx, client) => {
-      return client.query(
-        `SELECT w.id, w.slug, w.name, m.role, w.created_at
+  fastify.get(
+    "/workspaces",
+    {
+      ...openApiDoc({
+        tags: ["Workspaces"],
+        summary: "List workspaces for current user",
+        bearerAuth: true,
+        response: { 200: z.object({ workspaces: z.array(workspaceDtoSchema) }) },
+      }),
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const principal = request.principal!;
+      const res = await withTenantContext(
+        pool,
+        { userId: principal.userId },
+        async (_tx, client) => {
+          return client.query(
+            `SELECT w.id, w.slug, w.name, m.role, w.created_at
          FROM workspaces w
          JOIN workspace_members m ON m.workspace_id = w.id
          WHERE m.user_id = $1
          ORDER BY w.created_at DESC`,
-        [principal.userId],
+            [principal.userId],
+          );
+        },
       );
-    });
 
-    return reply.status(200).send({
-      workspaces: res.rows.map(
-        (r: { id: string; slug: string; name: string; role: string; created_at: Date }) => ({
-          id: r.id,
-          slug: r.slug,
-          name: r.name,
-          role: r.role,
-          createdAt: r.created_at,
-        }),
-      ),
-    });
-  });
+      return reply.status(200).send({
+        workspaces: res.rows.map(
+          (r: { id: string; slug: string; name: string; role: string; created_at: Date }) => ({
+            id: r.id,
+            slug: r.slug,
+            name: r.name,
+            role: r.role,
+            createdAt: r.created_at,
+          }),
+        ),
+      });
+    },
+  );
 
   // GET /workspaces/:workspaceId
   fastify.get(
     "/workspaces/:workspaceId",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Workspaces"],
+        summary: "Get workspace details",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        response: { 200: z.object({ workspace: workspaceDtoSchema }) },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId, role } = request.membership!;
       const res = await withTenantContext(
@@ -254,7 +300,16 @@ export const workspaceRoutes: FastifyPluginAsync<{
   // GET /workspaces/:workspaceId/members (displayName, role, joinedAt; email only for admin+)
   fastify.get(
     "/workspaces/:workspaceId/members",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Workspaces"],
+        summary: "List workspace members",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId, role } = request.membership!;
       const canSeeEmail = hasRole(role, "admin");
@@ -316,7 +371,17 @@ export const workspaceRoutes: FastifyPluginAsync<{
   // PATCH /workspaces/:workspaceId/members/me/status
   fastify.patch(
     "/workspaces/:workspaceId/members/me/status",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Workspaces"],
+        summary: "Update current member custom status",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        body: updateMemberStatusSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const principal = request.principal!;
@@ -382,7 +447,17 @@ export const workspaceRoutes: FastifyPluginAsync<{
   // POST /workspaces/:workspaceId/invites (admin+; returns raw token ONCE)
   fastify.post(
     "/workspaces/:workspaceId/invites",
-    { preHandler: [requireAuth, requireWorkspaceMember, requireRole("admin")] },
+    {
+      ...openApiDoc({
+        tags: ["Workspaces"],
+        summary: "Create workspace invite",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        body: createInviteSchema,
+        response: { 201: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember, requireRole("admin")],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const principal = request.principal!;
@@ -451,7 +526,16 @@ export const workspaceRoutes: FastifyPluginAsync<{
   // GET /workspaces/:workspaceId/invites (admin+, no tokens)
   fastify.get(
     "/workspaces/:workspaceId/invites",
-    { preHandler: [requireAuth, requireWorkspaceMember, requireRole("admin")] },
+    {
+      ...openApiDoc({
+        tags: ["Workspaces"],
+        summary: "List active workspace invites",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember, requireRole("admin")],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const res = await withTenantContext(
@@ -495,7 +579,16 @@ export const workspaceRoutes: FastifyPluginAsync<{
   // DELETE /workspaces/:workspaceId/invites/:inviteId (revoke)
   fastify.delete(
     "/workspaces/:workspaceId/invites/:inviteId",
-    { preHandler: [requireAuth, requireWorkspaceMember, requireRole("admin")] },
+    {
+      ...openApiDoc({
+        tags: ["Workspaces"],
+        summary: "Revoke workspace invite",
+        bearerAuth: true,
+        params: workspaceInviteParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember, requireRole("admin")],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const { inviteId } = request.params as { inviteId?: string };
@@ -553,7 +646,16 @@ export const workspaceRoutes: FastifyPluginAsync<{
   // POST /invites/redeem {token}
   fastify.post(
     "/invites/redeem",
-    { preHandler: [requireAuth, redeemRateLimiter] },
+    {
+      ...openApiDoc({
+        tags: ["Workspaces"],
+        summary: "Redeem workspace invite token",
+        bearerAuth: true,
+        body: redeemInviteSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, redeemRateLimiter],
+    },
     async (request, reply) => {
       const principal = request.principal!;
       const body = redeemInviteSchema.parse(request.body);
@@ -746,7 +848,17 @@ export const workspaceRoutes: FastifyPluginAsync<{
   // PATCH /workspaces/:workspaceId/members/:userId {role} (owner only; cannot change owner; never leave zero owners)
   fastify.patch(
     "/workspaces/:workspaceId/members/:userId",
-    { preHandler: [requireAuth, requireWorkspaceMember, requireRole("owner")] },
+    {
+      ...openApiDoc({
+        tags: ["Workspaces"],
+        summary: "Update workspace member role",
+        bearerAuth: true,
+        params: workspaceUserParamSchema,
+        body: updateMemberRoleSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember, requireRole("owner")],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const { userId: targetUserId } = request.params as { userId?: string };
@@ -831,7 +943,16 @@ export const workspaceRoutes: FastifyPluginAsync<{
   // DELETE /workspaces/:workspaceId/members/:userId (owner: anyone except self; admin: only 'member'; /members/me = leave)
   fastify.delete(
     "/workspaces/:workspaceId/members/:userId",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Workspaces"],
+        summary: "Remove or leave workspace membership",
+        bearerAuth: true,
+        params: workspaceUserParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId, role: callerRole } = request.membership!;
       const { userId: targetParam } = request.params as { userId?: string };
@@ -1050,7 +1171,16 @@ export const workspaceRoutes: FastifyPluginAsync<{
   // GET /workspaces/:workspaceId/presence — pipelined ZCOUNT snapshot of online workspace members
   fastify.get(
     "/workspaces/:workspaceId/presence",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Workspaces"],
+        summary: "Get online user IDs in workspace",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        response: { 200: z.object({ online: z.array(z.string().uuid()) }) },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const principal = request.principal!;

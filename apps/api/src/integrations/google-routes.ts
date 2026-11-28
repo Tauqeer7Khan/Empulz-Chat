@@ -13,6 +13,12 @@ import { createRequireWorkspaceMember } from "../authz/index.js";
 import { decryptOAuthToken, encryptOAuthToken } from "../crypto/token-crypto.js";
 import { publishWorkspaceEvent } from "../realtime/events.js";
 import { withTenantContext } from "../security/rls-context.js";
+import {
+  genericOkSchema,
+  oauthCallbackQuerySchema,
+  openApiDoc,
+  workspaceIdParamSchema,
+} from "../openapi.js";
 import { recordTenantAuditLog } from "../workspaces/audit.js";
 import { fetchGoogleJson } from "./google-calendar.js";
 import { GOOGLE_CALENDAR_PROVIDER } from "./google-sync.js";
@@ -135,7 +141,16 @@ export const googleIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
   // GET /workspaces/:workspaceId/integrations/google/status
   fastify.get(
     "/workspaces/:workspaceId/integrations/google/status",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Integrations"],
+        summary: "Get Google Calendar integration status",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const principal = request.principal!;
@@ -190,7 +205,16 @@ export const googleIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
   // POST /workspaces/:workspaceId/integrations/google/connect
   fastify.post(
     "/workspaces/:workspaceId/integrations/google/connect",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Integrations"],
+        summary: "Start Google Calendar OAuth flow",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        response: { 200: z.object({ authorizeUrl: z.string() }) },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       if (!isGoogleConfigured()) {
         return reply.status(503).send({
@@ -230,103 +254,111 @@ export const googleIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
   );
 
   // GET /integrations/google/callback?code=...&state=...
-  fastify.get("/integrations/google/callback", async (request, reply) => {
-    const query = (request.query ?? {}) as { code?: string; state?: string; error?: string };
+  fastify.get(
+    "/integrations/google/callback",
+    openApiDoc({
+      tags: ["Integrations"],
+      summary: "Handle Google Calendar OAuth callback",
+      querystring: oauthCallbackQuerySchema,
+      response: { 200: genericOkSchema },
+    }),
+    async (request, reply) => {
+      const query = (request.query ?? {}) as { code?: string; state?: string; error?: string };
 
-    if (
-      !query.state ||
-      typeof query.state !== "string" ||
-      !query.code ||
-      typeof query.code !== "string"
-    ) {
-      if (query.state && typeof query.state === "string") {
-        await consumeOAuthState(valkey, query.state);
+      if (
+        !query.state ||
+        typeof query.state !== "string" ||
+        !query.code ||
+        typeof query.code !== "string"
+      ) {
+        if (query.state && typeof query.state === "string") {
+          await consumeOAuthState(valkey, query.state);
+        }
+        return reply.status(400).send({
+          error: {
+            code: "INVALID_OAUTH_STATE",
+            message: "Missing or invalid Google OAuth callback parameters",
+            requestId: request.id,
+          },
+        });
       }
-      return reply.status(400).send({
-        error: {
-          code: "INVALID_OAUTH_STATE",
-          message: "Missing or invalid Google OAuth callback parameters",
-          requestId: request.id,
-        },
+
+      const stateData = await consumeOAuthState(valkey, query.state);
+      if (!stateData) {
+        return reply.status(400).send({
+          error: {
+            code: "INVALID_OAUTH_STATE",
+            message: "Invalid or expired Google OAuth state",
+            requestId: request.id,
+          },
+        });
+      }
+
+      if (!isGoogleConfigured()) {
+        return reply.status(503).send({
+          error: {
+            code: "INTEGRATION_NOT_CONFIGURED",
+            message: "Google Calendar integration is not configured on this server",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const redirectUri = config.GOOGLE_REDIRECT_URI ?? DEFAULT_GOOGLE_REDIRECT_URI;
+      const tokenResult = await googleOAuth.exchangeCode({
+        clientId: config.GOOGLE_CLIENT_ID!,
+        clientSecret: config.GOOGLE_CLIENT_SECRET!,
+        code: query.code,
+        redirectUri,
       });
-    }
 
-    const stateData = await consumeOAuthState(valkey, query.state);
-    if (!stateData) {
-      return reply.status(400).send({
-        error: {
-          code: "INVALID_OAUTH_STATE",
-          message: "Invalid or expired Google OAuth state",
-          requestId: request.id,
-        },
-      });
-    }
+      const resolvedScopes = tokenResult.scopes ?? GOOGLE_CALENDAR_FREEBUSY_SCOPE;
+      const aad = {
+        workspaceId: stateData.workspaceId,
+        userId: stateData.userId,
+        provider: GOOGLE_CALENDAR_PROVIDER,
+      };
 
-    if (!isGoogleConfigured()) {
-      return reply.status(503).send({
-        error: {
-          code: "INTEGRATION_NOT_CONFIGURED",
-          message: "Google Calendar integration is not configured on this server",
-          requestId: request.id,
-        },
-      });
-    }
+      const accessTokenCiphertext = encryptOAuthToken(
+        tokenResult.accessToken,
+        config.APP_ENCRYPTION_KEY!,
+        aad,
+      );
+      const refreshTokenCiphertext = tokenResult.refreshToken
+        ? encryptOAuthToken(tokenResult.refreshToken, config.APP_ENCRYPTION_KEY!, aad)
+        : null;
+      const tokenExpiresAt = tokenResult.expiresInSeconds
+        ? new Date(Date.now() + tokenResult.expiresInSeconds * 1000)
+        : null;
 
-    const redirectUri = config.GOOGLE_REDIRECT_URI ?? DEFAULT_GOOGLE_REDIRECT_URI;
-    const tokenResult = await googleOAuth.exchangeCode({
-      clientId: config.GOOGLE_CLIENT_ID!,
-      clientSecret: config.GOOGLE_CLIENT_SECRET!,
-      code: query.code,
-      redirectUri,
-    });
+      let resolvedEmail = tokenResult.accountEmail ?? null;
+      let externalUserId = tokenResult.externalUserId ?? null;
 
-    const resolvedScopes = tokenResult.scopes ?? GOOGLE_CALENDAR_FREEBUSY_SCOPE;
-    const aad = {
-      workspaceId: stateData.workspaceId,
-      userId: stateData.userId,
-      provider: GOOGLE_CALENDAR_PROVIDER,
-    };
-
-    const accessTokenCiphertext = encryptOAuthToken(
-      tokenResult.accessToken,
-      config.APP_ENCRYPTION_KEY!,
-      aad,
-    );
-    const refreshTokenCiphertext = tokenResult.refreshToken
-      ? encryptOAuthToken(tokenResult.refreshToken, config.APP_ENCRYPTION_KEY!, aad)
-      : null;
-    const tokenExpiresAt = tokenResult.expiresInSeconds
-      ? new Date(Date.now() + tokenResult.expiresInSeconds * 1000)
-      : null;
-
-    let resolvedEmail = tokenResult.accountEmail ?? null;
-    let externalUserId = tokenResult.externalUserId ?? null;
-
-    const persistResult = await withTenantContext(
-      pool,
-      { workspaceId: stateData.workspaceId, userId: stateData.userId },
-      async (_tx, client) => {
-        const memRes = await client.query<{ email: string }>(
-          `SELECT u.email
+      const persistResult = await withTenantContext(
+        pool,
+        { workspaceId: stateData.workspaceId, userId: stateData.userId },
+        async (_tx, client) => {
+          const memRes = await client.query<{ email: string }>(
+            `SELECT u.email
            FROM workspace_members m
            JOIN users u ON u.id = m.user_id
            WHERE m.workspace_id = $1 AND m.user_id = $2`,
-          [stateData.workspaceId, stateData.userId],
-        );
-        const memberRow = memRes.rows[0];
-        if (!memberRow) {
-          return { forbidden: true as const };
-        }
+            [stateData.workspaceId, stateData.userId],
+          );
+          const memberRow = memRes.rows[0];
+          if (!memberRow) {
+            return { forbidden: true as const };
+          }
 
-        if (!resolvedEmail) {
-          resolvedEmail = memberRow.email;
-        }
-        if (!externalUserId) {
-          externalUserId = stateData.userId;
-        }
+          if (!resolvedEmail) {
+            resolvedEmail = memberRow.email;
+          }
+          if (!externalUserId) {
+            externalUserId = stateData.userId;
+          }
 
-        await client.query(
-          `INSERT INTO oauth_connections (
+          await client.query(
+            `INSERT INTO oauth_connections (
              workspace_id,
              user_id,
              provider,
@@ -346,77 +378,87 @@ export const googleIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
              token_expires_at = EXCLUDED.token_expires_at,
              scopes = EXCLUDED.scopes,
              updated_at = now()`,
-          [
+            [
+              stateData.workspaceId,
+              stateData.userId,
+              GOOGLE_CALENDAR_PROVIDER,
+              externalUserId,
+              resolvedEmail,
+              accessTokenCiphertext,
+              refreshTokenCiphertext,
+              tokenExpiresAt,
+              resolvedScopes,
+            ],
+          );
+
+          await recordTenantAuditLog(client, {
+            workspaceId: stateData.workspaceId,
+            action: "integration.google_calendar.connected",
+            actorId: stateData.userId,
+            actorType: "user",
+            metadata: {
+              provider: GOOGLE_CALENDAR_PROVIDER,
+              scopes: resolvedScopes,
+            },
+            ipAddress: request.ip,
+            userAgent: request.headers["user-agent"],
+          });
+
+          return { forbidden: false as const, accountEmail: resolvedEmail };
+        },
+      );
+
+      if (persistResult.forbidden) {
+        return reply.status(403).send({
+          error: {
+            code: "FORBIDDEN",
+            message: "You are no longer a member of this workspace",
+            requestId: request.id,
+          },
+        });
+      }
+
+      if (deps.calendarSyncScheduler) {
+        try {
+          await deps.calendarSyncScheduler.scheduleMemberSync(
             stateData.workspaceId,
             stateData.userId,
-            GOOGLE_CALENDAR_PROVIDER,
-            externalUserId,
-            resolvedEmail,
-            accessTokenCiphertext,
-            refreshTokenCiphertext,
-            tokenExpiresAt,
-            resolvedScopes,
-          ],
-        );
-
-        await recordTenantAuditLog(client, {
-          workspaceId: stateData.workspaceId,
-          action: "integration.google_calendar.connected",
-          actorId: stateData.userId,
-          actorType: "user",
-          metadata: {
-            provider: GOOGLE_CALENDAR_PROVIDER,
-            scopes: resolvedScopes,
-          },
-          ipAddress: request.ip,
-          userAgent: request.headers["user-agent"],
-        });
-
-        return { forbidden: false as const, accountEmail: resolvedEmail };
-      },
-    );
-
-    if (persistResult.forbidden) {
-      return reply.status(403).send({
-        error: {
-          code: "FORBIDDEN",
-          message: "You are no longer a member of this workspace",
-          requestId: request.id,
-        },
-      });
-    }
-
-    if (deps.calendarSyncScheduler) {
-      try {
-        await deps.calendarSyncScheduler.scheduleMemberSync(
-          stateData.workspaceId,
-          stateData.userId,
-        );
-      } catch (err) {
-        request.log.warn(
-          { err, workspaceId: stateData.workspaceId, userId: stateData.userId },
-          "Failed scheduling Google Calendar sync job after connect",
-        );
+          );
+        } catch (err) {
+          request.log.warn(
+            { err, workspaceId: stateData.workspaceId, userId: stateData.userId },
+            "Failed scheduling Google Calendar sync job after connect",
+          );
+        }
       }
-    }
 
-    if (request.headers.accept?.includes("application/json")) {
-      return reply.status(200).send({
-        connected: true,
-        workspaceId: stateData.workspaceId,
-        accountEmail: persistResult.accountEmail,
-        scopes: resolvedScopes.split(/\s+/).filter(Boolean),
-      });
-    }
+      if (request.headers.accept?.includes("application/json")) {
+        return reply.status(200).send({
+          connected: true,
+          workspaceId: stateData.workspaceId,
+          accountEmail: persistResult.accountEmail,
+          scopes: resolvedScopes.split(/\s+/).filter(Boolean),
+        });
+      }
 
-    const redirectTarget = `${config.WEB_ORIGIN}/w/${stateData.workspaceId}/settings?google=connected`;
-    return reply.redirect(redirectTarget, 302);
-  });
+      const redirectTarget = `${config.WEB_ORIGIN}/w/${stateData.workspaceId}/settings?google=connected`;
+      return reply.redirect(redirectTarget, 302);
+    },
+  );
 
   // DELETE /workspaces/:workspaceId/integrations/google
   fastify.delete(
     "/workspaces/:workspaceId/integrations/google",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Integrations"],
+        summary: "Disconnect Google Calendar integration",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const workspaceId = parseUuidParam((request.params as { workspaceId?: string }).workspaceId);
       if (!workspaceId) {

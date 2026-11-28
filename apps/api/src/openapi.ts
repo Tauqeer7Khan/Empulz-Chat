@@ -1,0 +1,263 @@
+import type { FastifySchema } from "fastify";
+import { z } from "@empulz/shared";
+
+export interface OpenApiRouteDoc {
+  body?: z.ZodType;
+  querystring?: z.ZodType;
+  params?: z.ZodType;
+  response?: Record<number, z.ZodType>;
+}
+
+declare module "fastify" {
+  interface FastifyContextConfig {
+    openapi?: OpenApiRouteDoc;
+  }
+}
+
+export const OPENAPI_TAGS = [
+  { name: "System", description: "Health, readiness, and real-time WebSocket gateway" },
+  {
+    name: "Auth",
+    description: "Authentication, session refresh, WebSocket tickets, and user profile",
+  },
+  {
+    name: "Workspaces",
+    description: "Workspaces, members, roles, invites, custom status, and presence",
+  },
+  { name: "Channels", description: "Public/private channels, direct messages, and membership" },
+  {
+    name: "Messages",
+    description: "Messages, keyset history, edits, deletion, reactions, and read state",
+  },
+  { name: "Search", description: "Full-text message search scoped to joined channels" },
+  { name: "Integrations", description: "GitHub and Google Calendar OAuth integrations and feeds" },
+  { name: "Attachments", description: "Direct presigned file uploads, completion, and downloads" },
+] as const;
+
+export type OpenApiTag = (typeof OPENAPI_TAGS)[number]["name"];
+
+export const apiErrorSchema = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    requestId: z.string(),
+  }),
+});
+
+export const healthResponseSchema = z.object({
+  status: z.string(),
+});
+
+export const readyResponseSchema = z.object({
+  status: z.string(),
+  database: z.string(),
+  valkey: z.string(),
+});
+
+export const userSummarySchema = z.object({
+  id: z.string().uuid(),
+  email: z.string().email(),
+  displayName: z.string(),
+  avatarUrl: z.string().nullable(),
+  createdAt: z.string().optional(),
+});
+
+export const authSessionResponseSchema = z.object({
+  accessToken: z.string(),
+  user: userSummarySchema,
+});
+
+export const workspaceIdParamSchema = z.object({
+  workspaceId: z.string().uuid(),
+});
+
+export const workspaceInviteParamSchema = z.object({
+  workspaceId: z.string().uuid(),
+  inviteId: z.string().uuid(),
+});
+
+export const workspaceUserParamSchema = z.object({
+  workspaceId: z.string().uuid(),
+  userId: z.string().uuid(),
+});
+
+export const channelParamSchema = z.object({
+  workspaceId: z.string().uuid(),
+  channelId: z.string().uuid(),
+});
+
+export const messageParamSchema = z.object({
+  workspaceId: z.string().uuid(),
+  channelId: z.string().uuid(),
+  messageId: z.string().uuid(),
+});
+
+export const reactionParamSchema = z.object({
+  workspaceId: z.string().uuid(),
+  channelId: z.string().uuid(),
+  messageId: z.string().uuid(),
+  emoji: z.string(),
+});
+
+export const attachmentParamSchema = z.object({
+  workspaceId: z.string().uuid(),
+  attachmentId: z.string().uuid(),
+});
+
+export const storageUploadParamSchema = z.object({
+  uploadToken: z.string(),
+});
+
+export const storageFileParamSchema = z.object({
+  storageKey: z.string(),
+});
+
+export const oauthCallbackQuerySchema = z.object({
+  code: z.string().optional(),
+  state: z.string().optional(),
+  error: z.string().optional(),
+});
+
+export const attachmentDtoSchema = z.object({
+  id: z.string().uuid(),
+  fileName: z.string(),
+  fileSize: z.number().int(),
+  mimeType: z.string(),
+  url: z.string(),
+  createdAt: z.string(),
+});
+
+export const messageDtoSchema = z.object({
+  id: z.string().uuid(),
+  channelId: z.string().uuid(),
+  authorId: z.string().uuid(),
+  clientMsgId: z.string().uuid().optional(),
+  kind: z.enum(["user", "system"]),
+  body: z.string().nullable(),
+  createdAt: z.string(),
+  editedAt: z.string().nullable(),
+  deletedAt: z.string().nullable(),
+  mentions: z.array(z.string().uuid()).optional(),
+  attachments: z.array(attachmentDtoSchema).optional(),
+});
+
+export const workspaceDtoSchema = z.object({
+  id: z.string().uuid(),
+  slug: z.string(),
+  name: z.string(),
+  role: z.enum(["owner", "admin", "member"]).optional(),
+  createdAt: z.string(),
+});
+
+export const channelDtoSchema = z.object({
+  id: z.string().uuid(),
+  workspaceId: z.string().uuid(),
+  type: z.enum(["public", "private", "dm"]),
+  name: z.string().nullable(),
+  topic: z.string().nullable(),
+  archivedAt: z.string().nullable(),
+  createdAt: z.string(),
+  isMember: z.boolean().optional(),
+  hasUnread: z.boolean().optional(),
+  mentionCount: z.number().int().optional(),
+});
+
+export const searchMessagesResponseSchema = z.object({
+  data: z.object({
+    items: z.array(
+      z.object({
+        id: z.string().uuid(),
+        channelId: z.string().uuid(),
+        channelName: z.string().nullable(),
+        channelType: z.enum(["public", "private", "dm"]),
+        body: z.string(),
+        createdAt: z.string(),
+        editedAt: z.string().nullable(),
+        attachments: z.array(attachmentDtoSchema).optional(),
+      }),
+    ),
+    nextCursor: z.string().uuid().nullable(),
+  }),
+});
+
+export const genericOkSchema = z.record(z.string(), z.unknown());
+
+export function zodToOpenApiJsonSchema(
+  schema: z.ZodType,
+  io: "input" | "output",
+): Record<string, unknown> {
+  const converted = z.toJSONSchema(schema, { io, unrepresentable: "any" }) as Record<
+    string,
+    unknown
+  >;
+  delete converted.$schema;
+  return converted;
+}
+
+export function openapiSwaggerTransform({
+  schema,
+  url,
+  route,
+}: {
+  schema: FastifySchema;
+  url: string;
+  route?: { config?: { openapi?: OpenApiRouteDoc } };
+}): { schema: FastifySchema; url: string } {
+  const doc = route?.config?.openapi;
+  if (!doc) {
+    return { schema, url };
+  }
+
+  const nextSchema: FastifySchema = { ...(schema ?? {}) };
+  if (doc.body) {
+    nextSchema.body = zodToOpenApiJsonSchema(doc.body, "input");
+  }
+  if (doc.querystring) {
+    nextSchema.querystring = zodToOpenApiJsonSchema(doc.querystring, "input");
+  }
+  if (doc.params) {
+    nextSchema.params = zodToOpenApiJsonSchema(doc.params, "input");
+  }
+  if (doc.response) {
+    const convertedResponses: Record<string, unknown> = {};
+    for (const [statusCode, zodRes] of Object.entries(doc.response)) {
+      convertedResponses[statusCode] = zodToOpenApiJsonSchema(zodRes, "output");
+    }
+    nextSchema.response = convertedResponses;
+  }
+
+  return { schema: nextSchema, url };
+}
+
+export function openApiDoc(doc: {
+  tags: OpenApiTag[];
+  summary: string;
+  description?: string;
+  bearerAuth?: boolean;
+  body?: z.ZodType;
+  querystring?: z.ZodType;
+  params?: z.ZodType;
+  response?: Record<number, z.ZodType>;
+}) {
+  return {
+    schema: {
+      tags: doc.tags,
+      summary: doc.summary,
+      ...(doc.description ? { description: doc.description } : {}),
+      ...(doc.bearerAuth ? { security: [{ bearerAuth: [] }] } : {}),
+    },
+    config: {
+      openapi: {
+        body: doc.body,
+        querystring: doc.querystring,
+        params: doc.params,
+        response: {
+          ...(doc.response ?? { 200: genericOkSchema }),
+          400: apiErrorSchema,
+          401: apiErrorSchema,
+          403: apiErrorSchema,
+        },
+      },
+    },
+  };
+}

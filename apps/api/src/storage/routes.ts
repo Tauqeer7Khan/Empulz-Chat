@@ -9,6 +9,15 @@ import { createRequireAuth } from "../auth/middleware.js";
 import { createRequireWorkspaceMember } from "../authz/index.js";
 import { withTenantContext } from "../security/rls-context.js";
 import {
+  attachmentDtoSchema,
+  attachmentParamSchema,
+  genericOkSchema,
+  openApiDoc,
+  storageFileParamSchema,
+  storageUploadParamSchema,
+  workspaceIdParamSchema,
+} from "../openapi.js";
+import {
   buildAttachmentUrl,
   createLocalStorageService,
   createSafeStorageKey,
@@ -51,7 +60,25 @@ export const storageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // POST /workspaces/:workspaceId/attachments/presign
   fastify.post(
     "/workspaces/:workspaceId/attachments/presign",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Attachments"],
+        summary: "Create presigned direct upload URL for an attachment",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        body: presignAttachmentSchema,
+        response: {
+          201: z.object({
+            data: z.object({
+              uploadUrl: z.string(),
+              attachmentId: z.string().uuid(),
+              storageKey: z.string(),
+            }),
+          }),
+        },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const principal = request.principal!;
@@ -104,7 +131,18 @@ export const storageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
   // POST /workspaces/:workspaceId/attachments/:attachmentId/complete
   fastify.post(
     "/workspaces/:workspaceId/attachments/:attachmentId/complete",
-    { preHandler: [requireAuth, requireWorkspaceMember] },
+    {
+      ...openApiDoc({
+        tags: ["Attachments"],
+        summary: "Finalize uploaded attachment and mark it ready",
+        bearerAuth: true,
+        params: attachmentParamSchema,
+        response: {
+          200: z.object({ data: z.object({ attachment: attachmentDtoSchema }) }),
+        },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const principal = request.principal!;
@@ -198,74 +236,99 @@ export const storageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       done(null, payload);
     });
 
-    uploadScope.put("/storage/upload/:uploadToken", async (request, reply) => {
-      const uploadToken = (request.params as { uploadToken?: string }).uploadToken ?? "";
-      const tokenPayload = await storageService.consumeUploadToken(uploadToken);
-      if (!tokenPayload) {
-        // Drain stream cleanly before responding
-        (request.body as Readable | undefined)?.resume?.();
-        return reply.status(404).send({
-          error: {
-            code: "INVALID_UPLOAD_TOKEN",
-            message: "Upload token is invalid or expired",
-            requestId: request.id,
-          },
-        });
-      }
+    uploadScope.put(
+      "/storage/upload/:uploadToken",
+      openApiDoc({
+        tags: ["Attachments"],
+        summary: "Stream file payload directly to presigned storage target",
+        params: storageUploadParamSchema,
+        response: {
+          200: z.object({
+            data: z.object({
+              storageKey: z.string(),
+              bytesWritten: z.number().int(),
+            }),
+          }),
+        },
+      }),
+      async (request, reply) => {
+        const uploadToken = (request.params as { uploadToken?: string }).uploadToken ?? "";
+        const tokenPayload = await storageService.consumeUploadToken(uploadToken);
+        if (!tokenPayload) {
+          // Drain stream cleanly before responding
+          (request.body as Readable | undefined)?.resume?.();
+          return reply.status(404).send({
+            error: {
+              code: "INVALID_UPLOAD_TOKEN",
+              message: "Upload token is invalid or expired",
+              requestId: request.id,
+            },
+          });
+        }
 
-      const stream = request.body as Readable;
-      try {
-        const { bytesWritten } = await storageService.writeUploadStream(tokenPayload, stream);
-        return reply.status(200).send({
-          data: {
-            storageKey: tokenPayload.storageKey,
-            bytesWritten,
-          },
-        });
-      } catch (err) {
-        if (err instanceof StoragePayloadTooLargeError) {
-          return reply.status(413).send({
-            error: { code: err.code, message: err.message, requestId: request.id },
+        const stream = request.body as Readable;
+        try {
+          const { bytesWritten } = await storageService.writeUploadStream(tokenPayload, stream);
+          return reply.status(200).send({
+            data: {
+              storageKey: tokenPayload.storageKey,
+              bytesWritten,
+            },
           });
+        } catch (err) {
+          if (err instanceof StoragePayloadTooLargeError) {
+            return reply.status(413).send({
+              error: { code: err.code, message: err.message, requestId: request.id },
+            });
+          }
+          if (err instanceof StorageEmptyPayloadError) {
+            return reply.status(400).send({
+              error: { code: err.code, message: err.message, requestId: request.id },
+            });
+          }
+          throw err;
         }
-        if (err instanceof StorageEmptyPayloadError) {
-          return reply.status(400).send({
-            error: { code: err.code, message: err.message, requestId: request.id },
-          });
-        }
-        throw err;
-      }
-    });
+      },
+    );
   });
 
   // GET /storage/files/:storageKey
-  fastify.get("/storage/files/:storageKey", async (request, reply) => {
-    const rawKey = (request.params as { storageKey?: string }).storageKey ?? "";
-    let decodedKey: string;
-    try {
-      decodedKey = decodeURIComponent(rawKey);
-    } catch {
-      return reply.status(404).send({
-        error: { code: "NOT_FOUND", message: "File not found", requestId: request.id },
-      });
-    }
+  fastify.get(
+    "/storage/files/:storageKey",
+    openApiDoc({
+      tags: ["Attachments"],
+      summary: "Stream stored attachment file",
+      params: storageFileParamSchema,
+      response: { 200: genericOkSchema },
+    }),
+    async (request, reply) => {
+      const rawKey = (request.params as { storageKey?: string }).storageKey ?? "";
+      let decodedKey: string;
+      try {
+        decodedKey = decodeURIComponent(rawKey);
+      } catch {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "File not found", requestId: request.id },
+        });
+      }
 
-    const download = await storageService.openDownload(decodedKey);
-    if (!download) {
-      return reply.status(404).send({
-        error: { code: "NOT_FOUND", message: "File not found", requestId: request.id },
-      });
-    }
+      const download = await storageService.openDownload(decodedKey);
+      if (!download) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "File not found", requestId: request.id },
+        });
+      }
 
-    const safeFileName = sanitizeHeaderFilename(download.fileName);
-    const disposition = download.mimeType === "application/zip" ? "attachment" : "inline";
+      const safeFileName = sanitizeHeaderFilename(download.fileName);
+      const disposition = download.mimeType === "application/zip" ? "attachment" : "inline";
 
-    reply.header("Content-Type", download.mimeType);
-    reply.header("Content-Length", String(download.size));
-    reply.header("X-Content-Type-Options", "nosniff");
-    reply.header("Content-Disposition", `${disposition}; filename="${safeFileName}"`);
-    reply.header("Cache-Control", "private, max-age=3600");
+      reply.header("Content-Type", download.mimeType);
+      reply.header("Content-Length", String(download.size));
+      reply.header("X-Content-Type-Options", "nosniff");
+      reply.header("Content-Disposition", `${disposition}; filename="${safeFileName}"`);
+      reply.header("Cache-Control", "private, max-age=3600");
 
-    return reply.send(download.stream);
-  });
+      return reply.send(download.stream);
+    },
+  );
 };

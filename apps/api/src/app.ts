@@ -3,9 +3,18 @@ import fastify, { type FastifyInstance, type FastifyServerOptions } from "fastif
 import fastifyHelmet from "@fastify/helmet";
 import fastifyCors from "@fastify/cors";
 import fastifyCookie from "@fastify/cookie";
+import fastifySwagger from "@fastify/swagger";
+import fastifySwaggerUi from "@fastify/swagger-ui";
 import fastifyWebsocket from "@fastify/websocket";
 import type { Redis } from "ioredis";
 import { ZodError, WS_MAX_PAYLOAD_BYTES, type ServerEnv } from "@empulz/shared";
+import {
+  OPENAPI_TAGS,
+  healthResponseSchema,
+  openApiDoc,
+  openapiSwaggerTransform,
+  readyResponseSchema,
+} from "./openapi.js";
 import { authRoutes } from "./auth/routes.js";
 import { workspaceRoutes } from "./workspaces/routes.js";
 import { channelRoutes } from "./channels/routes.js";
@@ -228,35 +237,87 @@ export async function buildApp(
     }
   });
 
-  // GET /health - liveness, touches no dependency
-  app.get("/health", async (_request, reply) => {
-    return reply.status(200).send({ status: "ok" });
+  // OpenAPI 3.1 + Interactive Swagger UI (/docs, /docs/json, /docs/yaml)
+  await app.register(fastifySwagger, {
+    openapi: {
+      openapi: "3.1.0",
+      info: {
+        title: "Empulz Chat API",
+        version: "1.0.0",
+        description: "Multi-tenant real-time team chat REST & WebSocket API",
+      },
+      tags: [...OPENAPI_TAGS],
+      components: {
+        securitySchemes: {
+          bearerAuth: {
+            type: "http",
+            scheme: "bearer",
+            bearerFormat: "JWT",
+          },
+        },
+      },
+    },
+    transform: openapiSwaggerTransform,
   });
+
+  await app.register(fastifySwaggerUi, {
+    routePrefix: "/docs",
+    staticCSP: true,
+    uiConfig: {
+      docExpansion: "list",
+      deepLinking: true,
+      persistAuthorization: true,
+    },
+  });
+
+  // GET /health - liveness, touches no dependency
+  app.get(
+    "/health",
+    openApiDoc({
+      tags: ["System"],
+      summary: "Liveness probe",
+      response: { 200: healthResponseSchema },
+    }),
+    async (_request, reply) => {
+      return reply.status(200).send({ status: "ok" });
+    },
+  );
 
   // GET /ready - readiness, checks Postgres and Valkey with 2s timeout
-  app.get("/ready", async (request, reply) => {
-    const [dbOk, valkeyOk] = await Promise.all([checkPostgres(deps.db), checkValkey(deps.valkey)]);
+  app.get(
+    "/ready",
+    openApiDoc({
+      tags: ["System"],
+      summary: "Readiness probe",
+      response: { 200: readyResponseSchema },
+    }),
+    async (request, reply) => {
+      const [dbOk, valkeyOk] = await Promise.all([
+        checkPostgres(deps.db),
+        checkValkey(deps.valkey),
+      ]);
 
-    if (dbOk && valkeyOk) {
-      return reply.status(200).send({
-        status: "ready",
-        database: "ok",
-        valkey: "ok",
+      if (dbOk && valkeyOk) {
+        return reply.status(200).send({
+          status: "ready",
+          database: "ok",
+          valkey: "ok",
+        });
+      }
+
+      const failedServices: string[] = [];
+      if (!dbOk) failedServices.push("database");
+      if (!valkeyOk) failedServices.push("valkey");
+
+      return reply.status(503).send({
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message: `Readiness check failed: ${failedServices.join(", ")} unavailable`,
+          requestId: request.id,
+        },
       });
-    }
-
-    const failedServices: string[] = [];
-    if (!dbOk) failedServices.push("database");
-    if (!valkeyOk) failedServices.push("valkey");
-
-    return reply.status(503).send({
-      error: {
-        code: "SERVICE_UNAVAILABLE",
-        message: `Readiness check failed: ${failedServices.join(", ")} unavailable`,
-        requestId: request.id,
-      },
-    });
-  });
+    },
+  );
 
   // 404 Handler - standard unified error shape
   app.setNotFoundHandler((request, reply) => {

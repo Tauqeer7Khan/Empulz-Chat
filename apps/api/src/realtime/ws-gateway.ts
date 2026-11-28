@@ -13,8 +13,10 @@ import {
   WS_RATE_LIMIT_WINDOW_MS,
   WS_TYPING_THROTTLE_MS,
   wsClientFrameSchema,
+  z,
   type WsEventFrame,
 } from "@empulz/shared";
+import { openApiDoc } from "../openapi.js";
 import type { AppDependencies } from "../app.js";
 import { consumeWsTicket, type ValkeyTicketClient } from "../auth/ws-ticket.js";
 import { withTenantContext } from "../security/rls-context.js";
@@ -228,6 +230,13 @@ export const wsRoutes: FastifyPluginAsync<{
   fastify.get(
     "/ws",
     {
+      ...openApiDoc({
+        tags: ["System"],
+        summary: "WebSocket gateway",
+        description:
+          "Upgrades to a real-time WebSocket connection authenticated with a single-use ws-ticket frame.",
+        response: { 200: z.object({ message: z.string() }) },
+      }),
       websocket: true,
       preValidation: async (request, reply) => {
         if (request.headers.origin !== config.WEB_ORIGIN) {

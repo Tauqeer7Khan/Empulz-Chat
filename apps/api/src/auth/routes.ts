@@ -1,6 +1,12 @@
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
-import { signupSchema, loginSchema, updateMeSchema } from "@empulz/shared";
+import { signupSchema, loginSchema, updateMeSchema, z } from "@empulz/shared";
 import type { AppDependencies } from "../app.js";
+import {
+  authSessionResponseSchema,
+  genericOkSchema,
+  openApiDoc,
+  userSummarySchema,
+} from "../openapi.js";
 import { hashPassword, verifyPassword, dummyVerifyPassword } from "./argon2.js";
 import { signAccessToken } from "./jwt.js";
 import { generateOpaqueToken, hashRefreshToken, hashEmail } from "./tokens.js";
@@ -70,501 +76,582 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
   }
 
   // POST /api/v1/auth/signup
-  fastify.post("/auth/signup", { preHandler: [signupRateLimiter] }, async (request, reply) => {
-    const body = signupSchema.parse(request.body);
+  fastify.post(
+    "/auth/signup",
+    {
+      ...openApiDoc({
+        tags: ["Auth"],
+        summary: "Sign up a new account",
+        body: signupSchema,
+        response: { 201: authSessionResponseSchema },
+      }),
+      preHandler: [signupRateLimiter],
+    },
+    async (request, reply) => {
+      const body = signupSchema.parse(request.body);
 
-    // Check if email is already taken
-    const existing = await db.query(
-      "SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL",
-      [body.email],
-    );
-    if (existing.rows && existing.rows.length > 0) {
-      // Clear 409 for demo prototype (Demo Debt: enumeration hardening in Phase 1)
-      return reply.status(409).send({
-        error: {
-          code: "CONFLICT",
-          message: "Email already registered",
-          requestId: request.id,
-        },
-      });
-    }
+      // Check if email is already taken
+      const existing = await db.query(
+        "SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL",
+        [body.email],
+      );
+      if (existing.rows && existing.rows.length > 0) {
+        // Clear 409 for demo prototype (Demo Debt: enumeration hardening in Phase 1)
+        return reply.status(409).send({
+          error: {
+            code: "CONFLICT",
+            message: "Email already registered",
+            requestId: request.id,
+          },
+        });
+      }
 
-    const passwordHash = await hashPassword(body.password);
-    const emailVerifiedAt = config.AUTO_VERIFY_EMAIL ? new Date() : null;
+      const passwordHash = await hashPassword(body.password);
+      const emailVerifiedAt = config.AUTO_VERIFY_EMAIL ? new Date() : null;
 
-    const userRes = await db.query(
-      `INSERT INTO users (email, display_name, password_hash, email_verified_at)
+      const userRes = await db.query(
+        `INSERT INTO users (email, display_name, password_hash, email_verified_at)
          VALUES ($1, $2, $3, $4)
          RETURNING id, email, display_name, avatar_url, created_at`,
-      [body.email, body.displayName, passwordHash, emailVerifiedAt],
-    );
-    const user = userRes.rows?.[0] as
-      | {
-          id: string;
-          email: string;
-          display_name: string;
-          avatar_url: string | null;
-          created_at: Date;
-        }
-      | undefined;
-    if (!user) {
-      return reply.status(500).send({
-        error: {
-          code: "INTERNAL_SERVER_ERROR",
-          message: "Failed to create user",
-          requestId: request.id,
-        },
-      });
-    }
+        [body.email, body.displayName, passwordHash, emailVerifiedAt],
+      );
+      const user = userRes.rows?.[0] as
+        | {
+            id: string;
+            email: string;
+            display_name: string;
+            avatar_url: string | null;
+            created_at: Date;
+          }
+        | undefined;
+      if (!user) {
+        return reply.status(500).send({
+          error: {
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Failed to create user",
+            requestId: request.id,
+          },
+        });
+      }
 
-    // Create session
-    const rawRefreshToken = generateOpaqueToken();
-    const tokenHash = hashRefreshToken(rawRefreshToken, config.JWT_REFRESH_SECRET);
+      // Create session
+      const rawRefreshToken = generateOpaqueToken();
+      const tokenHash = hashRefreshToken(rawRefreshToken, config.JWT_REFRESH_SECRET);
 
-    const sessionRes = await db.query(
-      `INSERT INTO sessions (user_id, refresh_token_hash, ip_address, user_agent, expires_at)
+      const sessionRes = await db.query(
+        `INSERT INTO sessions (user_id, refresh_token_hash, ip_address, user_agent, expires_at)
          VALUES ($1, $2, $3, $4, now() + interval '30 days')
          RETURNING id`,
-      [user.id, tokenHash, request.ip, request.headers["user-agent"] ?? null],
-    );
-    const session = sessionRes.rows?.[0] as { id: string } | undefined;
-    if (!session) {
-      return reply.status(500).send({
-        error: {
-          code: "INTERNAL_SERVER_ERROR",
-          message: "Failed to create session",
-          requestId: request.id,
-        },
-      });
-    }
+        [user.id, tokenHash, request.ip, request.headers["user-agent"] ?? null],
+      );
+      const session = sessionRes.rows?.[0] as { id: string } | undefined;
+      if (!session) {
+        return reply.status(500).send({
+          error: {
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Failed to create session",
+            requestId: request.id,
+          },
+        });
+      }
 
-    const accessToken = await signAccessToken(
-      { userId: user.id, sessionId: session.id },
-      config.JWT_ACCESS_SECRET,
-    );
+      const accessToken = await signAccessToken(
+        { userId: user.id, sessionId: session.id },
+        config.JWT_ACCESS_SECRET,
+      );
 
-    setRefreshCookie(reply, rawRefreshToken);
+      setRefreshCookie(reply, rawRefreshToken);
 
-    await recordAccountAuditLog(db, {
-      action: "auth.signup",
-      actorId: user.id,
-      metadata: {},
-      ipAddress: request.ip,
-      userAgent: request.headers["user-agent"],
-    });
-
-    return reply.status(201).send({
-      user: {
-        id: user.id,
-        email: user.email,
-        displayName: user.display_name,
-        avatarUrl: user.avatar_url,
-        createdAt: user.created_at,
-      },
-      accessToken,
-    });
-  });
-
-  // POST /api/v1/auth/login
-  fastify.post("/auth/login", { preHandler: [loginRateLimiter] }, async (request, reply) => {
-    const body = loginSchema.parse(request.body);
-
-    const userRes = await db.query(
-      `SELECT id, email, display_name, avatar_url, password_hash, email_verified_at, created_at
-         FROM users
-         WHERE email = $1 AND deleted_at IS NULL`,
-      [body.email],
-    );
-
-    const user = userRes.rows?.[0] as
-      | {
-          id: string;
-          email: string;
-          display_name: string;
-          avatar_url: string | null;
-          password_hash: string;
-          email_verified_at: Date | null;
-          created_at: Date;
-        }
-      | undefined;
-
-    if (!user) {
-      // Run dummy Argon2 verify to mitigate timing enumeration attacks
-      await dummyVerify(body.password);
       await recordAccountAuditLog(db, {
-        action: "auth.login_failure",
-        actorId: null,
-        metadata: {},
-        ipAddress: request.ip,
-        userAgent: request.headers["user-agent"],
-      });
-      return reply.status(401).send({
-        error: {
-          code: "UNAUTHORIZED",
-          message: "Invalid email or password",
-          requestId: request.id,
-        },
-      });
-    }
-
-    const isValidPassword = await verifyPassword(user.password_hash, body.password);
-    if (!isValidPassword) {
-      await recordAccountAuditLog(db, {
-        action: "auth.login_failure",
+        action: "auth.signup",
         actorId: user.id,
         metadata: {},
         ipAddress: request.ip,
         userAgent: request.headers["user-agent"],
       });
-      return reply.status(401).send({
-        error: {
-          code: "UNAUTHORIZED",
-          message: "Invalid email or password",
-          requestId: request.id,
+
+      return reply.status(201).send({
+        user: {
+          id: user.id,
+          email: user.email,
+          displayName: user.display_name,
+          avatarUrl: user.avatar_url,
+          createdAt: user.created_at,
         },
+        accessToken,
       });
-    }
+    },
+  );
 
-    // If AUTO_VERIFY_EMAIL is false, login for unverified users returns 403
-    if (!user.email_verified_at && !config.AUTO_VERIFY_EMAIL) {
-      return reply.status(403).send({
-        error: {
-          code: "FORBIDDEN",
-          message: "Email is not verified",
-          requestId: request.id,
-        },
-      });
-    }
+  // POST /api/v1/auth/login
+  fastify.post(
+    "/auth/login",
+    {
+      ...openApiDoc({
+        tags: ["Auth"],
+        summary: "Log in with email and password",
+        body: loginSchema,
+        response: { 200: authSessionResponseSchema },
+      }),
+      preHandler: [loginRateLimiter],
+    },
+    async (request, reply) => {
+      const body = loginSchema.parse(request.body);
 
-    // Create session
-    const rawRefreshToken = generateOpaqueToken();
-    const tokenHash = hashRefreshToken(rawRefreshToken, config.JWT_REFRESH_SECRET);
+      const userRes = await db.query(
+        `SELECT id, email, display_name, avatar_url, password_hash, email_verified_at, created_at
+         FROM users
+         WHERE email = $1 AND deleted_at IS NULL`,
+        [body.email],
+      );
 
-    const sessionRes = await db.query(
-      `INSERT INTO sessions (user_id, refresh_token_hash, ip_address, user_agent, expires_at)
+      const user = userRes.rows?.[0] as
+        | {
+            id: string;
+            email: string;
+            display_name: string;
+            avatar_url: string | null;
+            password_hash: string;
+            email_verified_at: Date | null;
+            created_at: Date;
+          }
+        | undefined;
+
+      if (!user) {
+        // Run dummy Argon2 verify to mitigate timing enumeration attacks
+        await dummyVerify(body.password);
+        await recordAccountAuditLog(db, {
+          action: "auth.login_failure",
+          actorId: null,
+          metadata: {},
+          ipAddress: request.ip,
+          userAgent: request.headers["user-agent"],
+        });
+        return reply.status(401).send({
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Invalid email or password",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const isValidPassword = await verifyPassword(user.password_hash, body.password);
+      if (!isValidPassword) {
+        await recordAccountAuditLog(db, {
+          action: "auth.login_failure",
+          actorId: user.id,
+          metadata: {},
+          ipAddress: request.ip,
+          userAgent: request.headers["user-agent"],
+        });
+        return reply.status(401).send({
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Invalid email or password",
+            requestId: request.id,
+          },
+        });
+      }
+
+      // If AUTO_VERIFY_EMAIL is false, login for unverified users returns 403
+      if (!user.email_verified_at && !config.AUTO_VERIFY_EMAIL) {
+        return reply.status(403).send({
+          error: {
+            code: "FORBIDDEN",
+            message: "Email is not verified",
+            requestId: request.id,
+          },
+        });
+      }
+
+      // Create session
+      const rawRefreshToken = generateOpaqueToken();
+      const tokenHash = hashRefreshToken(rawRefreshToken, config.JWT_REFRESH_SECRET);
+
+      const sessionRes = await db.query(
+        `INSERT INTO sessions (user_id, refresh_token_hash, ip_address, user_agent, expires_at)
          VALUES ($1, $2, $3, $4, now() + interval '30 days')
          RETURNING id`,
-      [user.id, tokenHash, request.ip, request.headers["user-agent"] ?? null],
-    );
-    const session = sessionRes.rows?.[0] as { id: string } | undefined;
-    if (!session) {
-      return reply.status(500).send({
-        error: {
-          code: "INTERNAL_SERVER_ERROR",
-          message: "Failed to create session",
-          requestId: request.id,
-        },
-      });
-    }
+        [user.id, tokenHash, request.ip, request.headers["user-agent"] ?? null],
+      );
+      const session = sessionRes.rows?.[0] as { id: string } | undefined;
+      if (!session) {
+        return reply.status(500).send({
+          error: {
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Failed to create session",
+            requestId: request.id,
+          },
+        });
+      }
 
-    const accessToken = await signAccessToken(
-      { userId: user.id, sessionId: session.id },
-      config.JWT_ACCESS_SECRET,
-    );
+      const accessToken = await signAccessToken(
+        { userId: user.id, sessionId: session.id },
+        config.JWT_ACCESS_SECRET,
+      );
 
-    setRefreshCookie(reply, rawRefreshToken);
-
-    await recordAccountAuditLog(db, {
-      action: "auth.login_success",
-      actorId: user.id,
-      metadata: {},
-      ipAddress: request.ip,
-      userAgent: request.headers["user-agent"],
-    });
-
-    return reply.status(200).send({
-      user: {
-        id: user.id,
-        email: user.email,
-        displayName: user.display_name,
-        avatarUrl: user.avatar_url,
-        createdAt: user.created_at,
-      },
-      accessToken,
-    });
-  });
-
-  // POST /api/v1/auth/refresh
-  fastify.post("/auth/refresh", { preHandler: [refreshRateLimiter] }, async (request, reply) => {
-    const rawToken = request.cookies.refresh_token;
-    if (!rawToken) {
-      return reply.status(401).send({
-        error: {
-          code: "UNAUTHORIZED",
-          message: "Missing refresh token cookie",
-          requestId: request.id,
-        },
-      });
-    }
-
-    const tokenHash = hashRefreshToken(rawToken, config.JWT_REFRESH_SECRET);
-
-    // Find session matching either current or previous hash
-    const sessionRes = await db.query(
-      `SELECT id, user_id, refresh_token_hash, prev_refresh_token_hash, revoked_at, expires_at
-         FROM sessions
-         WHERE refresh_token_hash = $1 OR prev_refresh_token_hash = $1`,
-      [tokenHash],
-    );
-
-    const session = sessionRes.rows?.[0] as
-      | {
-          id: string;
-          user_id: string;
-          refresh_token_hash: string;
-          prev_refresh_token_hash: string | null;
-          revoked_at: Date | null;
-          expires_at: Date;
-        }
-      | undefined;
-
-    if (!session) {
-      return reply.status(401).send({
-        error: {
-          code: "UNAUTHORIZED",
-          message: "Invalid refresh token",
-          requestId: request.id,
-        },
-      });
-    }
-
-    if (session.revoked_at || session.expires_at <= new Date()) {
-      return reply.status(401).send({
-        error: {
-          code: "UNAUTHORIZED",
-          message: "Session is revoked or expired",
-          requestId: request.id,
-        },
-      });
-    }
-
-    // REUSE DETECTION: If presented token matches prev_refresh_token_hash, revoke session immediately
-    if (session.prev_refresh_token_hash === tokenHash) {
-      await db.query("UPDATE sessions SET revoked_at = now() WHERE id = $1", [session.id]);
-      clearRefreshCookie(reply);
+      setRefreshCookie(reply, rawRefreshToken);
 
       await recordAccountAuditLog(db, {
-        action: "auth.refresh_reuse_detected",
-        actorId: session.user_id,
-        metadata: { sessionId: session.id },
+        action: "auth.login_success",
+        actorId: user.id,
+        metadata: {},
         ipAddress: request.ip,
         userAgent: request.headers["user-agent"],
       });
 
-      await publishControlEvent(
-        valkey,
-        CTRL_SESSION_CHANNEL,
-        { type: "session.revoked", sessionId: session.id, userId: session.user_id },
-        request.log,
+      return reply.status(200).send({
+        user: {
+          id: user.id,
+          email: user.email,
+          displayName: user.display_name,
+          avatarUrl: user.avatar_url,
+          createdAt: user.created_at,
+        },
+        accessToken,
+      });
+    },
+  );
+
+  // POST /api/v1/auth/refresh
+  fastify.post(
+    "/auth/refresh",
+    {
+      ...openApiDoc({
+        tags: ["Auth"],
+        summary: "Rotate refresh cookie and mint new access token",
+        response: { 200: authSessionResponseSchema },
+      }),
+      preHandler: [refreshRateLimiter],
+    },
+    async (request, reply) => {
+      const rawToken = request.cookies.refresh_token;
+      if (!rawToken) {
+        return reply.status(401).send({
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Missing refresh token cookie",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const tokenHash = hashRefreshToken(rawToken, config.JWT_REFRESH_SECRET);
+
+      // Find session matching either current or previous hash
+      const sessionRes = await db.query(
+        `SELECT id, user_id, refresh_token_hash, prev_refresh_token_hash, revoked_at, expires_at
+         FROM sessions
+         WHERE refresh_token_hash = $1 OR prev_refresh_token_hash = $1`,
+        [tokenHash],
       );
 
-      return reply.status(401).send({
-        error: {
-          code: "UNAUTHORIZED",
-          message: "Refresh token reuse detected; session revoked",
-          requestId: request.id,
-        },
-      });
-    }
+      const session = sessionRes.rows?.[0] as
+        | {
+            id: string;
+            user_id: string;
+            refresh_token_hash: string;
+            prev_refresh_token_hash: string | null;
+            revoked_at: Date | null;
+            expires_at: Date;
+          }
+        | undefined;
 
-    // Token rotation: generate new opaque refresh token
-    const newRawToken = generateOpaqueToken();
-    const newHash = hashRefreshToken(newRawToken, config.JWT_REFRESH_SECRET);
+      if (!session) {
+        return reply.status(401).send({
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Invalid refresh token",
+            requestId: request.id,
+          },
+        });
+      }
 
-    await db.query(
-      `UPDATE sessions
+      if (session.revoked_at || session.expires_at <= new Date()) {
+        return reply.status(401).send({
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Session is revoked or expired",
+            requestId: request.id,
+          },
+        });
+      }
+
+      // REUSE DETECTION: If presented token matches prev_refresh_token_hash, revoke session immediately
+      if (session.prev_refresh_token_hash === tokenHash) {
+        await db.query("UPDATE sessions SET revoked_at = now() WHERE id = $1", [session.id]);
+        clearRefreshCookie(reply);
+
+        await recordAccountAuditLog(db, {
+          action: "auth.refresh_reuse_detected",
+          actorId: session.user_id,
+          metadata: { sessionId: session.id },
+          ipAddress: request.ip,
+          userAgent: request.headers["user-agent"],
+        });
+
+        await publishControlEvent(
+          valkey,
+          CTRL_SESSION_CHANNEL,
+          { type: "session.revoked", sessionId: session.id, userId: session.user_id },
+          request.log,
+        );
+
+        return reply.status(401).send({
+          error: {
+            code: "UNAUTHORIZED",
+            message: "Refresh token reuse detected; session revoked",
+            requestId: request.id,
+          },
+        });
+      }
+
+      // Token rotation: generate new opaque refresh token
+      const newRawToken = generateOpaqueToken();
+      const newHash = hashRefreshToken(newRawToken, config.JWT_REFRESH_SECRET);
+
+      await db.query(
+        `UPDATE sessions
          SET prev_refresh_token_hash = refresh_token_hash,
              refresh_token_hash = $1,
              last_seen_at = now(),
              ip_address = $2,
              user_agent = $3
          WHERE id = $4`,
-      [newHash, request.ip, request.headers["user-agent"] ?? null, session.id],
-    );
+        [newHash, request.ip, request.headers["user-agent"] ?? null, session.id],
+      );
 
-    const newAccessToken = await signAccessToken(
-      { userId: session.user_id, sessionId: session.id },
-      config.JWT_ACCESS_SECRET,
-    );
+      const newAccessToken = await signAccessToken(
+        { userId: session.user_id, sessionId: session.id },
+        config.JWT_ACCESS_SECRET,
+      );
 
-    setRefreshCookie(reply, newRawToken);
+      setRefreshCookie(reply, newRawToken);
 
-    return reply.status(200).send({
-      accessToken: newAccessToken,
-    });
-  });
+      return reply.status(200).send({
+        accessToken: newAccessToken,
+      });
+    },
+  );
 
   // POST /api/v1/auth/logout
-  fastify.post("/auth/logout", async (request, reply) => {
-    let actorId: string | null = null;
-    const revokedSessions = new Map<string, string>();
+  fastify.post(
+    "/auth/logout",
+    openApiDoc({
+      tags: ["Auth"],
+      summary: "Log out and revoke current session",
+      response: { 200: genericOkSchema },
+    }),
+    async (request, reply) => {
+      let actorId: string | null = null;
+      const revokedSessions = new Map<string, string>();
 
-    // 1. Try resolving session from Bearer token
-    const authHeader = request.headers.authorization;
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      try {
-        const principal = await requireAuth(request, reply).then(() => request.principal);
-        if (principal?.sessionId) {
-          actorId = principal.userId;
-          await db.query("UPDATE sessions SET revoked_at = now() WHERE id = $1", [
-            principal.sessionId,
-          ]);
-          revokedSessions.set(principal.sessionId, principal.userId);
+      // 1. Try resolving session from Bearer token
+      const authHeader = request.headers.authorization;
+      if (authHeader && authHeader.startsWith("Bearer ")) {
+        try {
+          const principal = await requireAuth(request, reply).then(() => request.principal);
+          if (principal?.sessionId) {
+            actorId = principal.userId;
+            await db.query("UPDATE sessions SET revoked_at = now() WHERE id = $1", [
+              principal.sessionId,
+            ]);
+            revokedSessions.set(principal.sessionId, principal.userId);
+          }
+        } catch {
+          // Ignore token verification errors during logout
         }
-      } catch {
-        // Ignore token verification errors during logout
       }
-    }
 
-    // 2. Try resolving session from refresh cookie
-    const rawCookie = request.cookies.refresh_token;
-    if (rawCookie) {
-      const tokenHash = hashRefreshToken(rawCookie, config.JWT_REFRESH_SECRET);
-      const sessionRes = await db.query(
-        "UPDATE sessions SET revoked_at = now() WHERE refresh_token_hash = $1 RETURNING id, user_id",
-        [tokenHash],
-      );
-      const revokedSession = sessionRes.rows?.[0] as { id?: string; user_id?: string } | undefined;
-      if (revokedSession?.id && revokedSession.user_id) {
-        revokedSessions.set(revokedSession.id, revokedSession.user_id);
+      // 2. Try resolving session from refresh cookie
+      const rawCookie = request.cookies.refresh_token;
+      if (rawCookie) {
+        const tokenHash = hashRefreshToken(rawCookie, config.JWT_REFRESH_SECRET);
+        const sessionRes = await db.query(
+          "UPDATE sessions SET revoked_at = now() WHERE refresh_token_hash = $1 RETURNING id, user_id",
+          [tokenHash],
+        );
+        const revokedSession = sessionRes.rows?.[0] as
+          { id?: string; user_id?: string } | undefined;
+        if (revokedSession?.id && revokedSession.user_id) {
+          revokedSessions.set(revokedSession.id, revokedSession.user_id);
+        }
+        if (!actorId && revokedSession?.user_id) {
+          actorId = revokedSession.user_id;
+        }
       }
-      if (!actorId && revokedSession?.user_id) {
-        actorId = revokedSession.user_id;
+
+      clearRefreshCookie(reply);
+
+      await recordAccountAuditLog(db, {
+        action: "auth.logout",
+        actorId: actorId ?? null,
+        metadata: {},
+        ipAddress: request.ip,
+        userAgent: request.headers["user-agent"],
+      });
+
+      for (const [sessionId, userId] of revokedSessions.entries()) {
+        await publishControlEvent(
+          valkey,
+          CTRL_SESSION_CHANNEL,
+          { type: "session.revoked", sessionId, userId },
+          request.log,
+        );
       }
-    }
 
-    clearRefreshCookie(reply);
-
-    await recordAccountAuditLog(db, {
-      action: "auth.logout",
-      actorId: actorId ?? null,
-      metadata: {},
-      ipAddress: request.ip,
-      userAgent: request.headers["user-agent"],
-    });
-
-    for (const [sessionId, userId] of revokedSessions.entries()) {
-      await publishControlEvent(
-        valkey,
-        CTRL_SESSION_CHANNEL,
-        { type: "session.revoked", sessionId, userId },
-        request.log,
-      );
-    }
-
-    return reply.status(200).send({ status: "ok" });
-  });
+      return reply.status(200).send({ status: "ok" });
+    },
+  );
 
   // POST /api/v1/auth/ws-ticket
-  fastify.post("/auth/ws-ticket", { preHandler: [requireAuth] }, async (request, reply) => {
-    const principal = request.principal!;
-    const ticket = await createWsTicket(valkey as unknown as ValkeyTicketClient, {
-      userId: principal.userId,
-      sessionId: principal.sessionId,
-    });
+  fastify.post(
+    "/auth/ws-ticket",
+    {
+      ...openApiDoc({
+        tags: ["Auth"],
+        summary: "Issue single-use 30s WebSocket authentication ticket",
+        bearerAuth: true,
+        response: { 200: z.object({ ticket: z.string() }) },
+      }),
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const principal = request.principal!;
+      const ticket = await createWsTicket(valkey as unknown as ValkeyTicketClient, {
+        userId: principal.userId,
+        sessionId: principal.sessionId,
+      });
 
-    return reply.status(200).send({
-      ticket,
-      expiresIn: 30,
-    });
-  });
+      return reply.status(200).send({
+        ticket,
+        expiresIn: 30,
+      });
+    },
+  );
 
   // GET /api/v1/me
-  fastify.get("/me", { preHandler: [requireAuth] }, async (request, reply) => {
-    const principal = request.principal!;
-    const userRes = await db.query(
-      `SELECT id, email, display_name, avatar_url, created_at
+  fastify.get(
+    "/me",
+    {
+      ...openApiDoc({
+        tags: ["Auth"],
+        summary: "Get current authenticated user profile",
+        bearerAuth: true,
+        response: { 200: z.object({ user: userSummarySchema }) },
+      }),
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const principal = request.principal!;
+      const userRes = await db.query(
+        `SELECT id, email, display_name, avatar_url, created_at
          FROM users
          WHERE id = $1 AND deleted_at IS NULL`,
-      [principal.userId],
-    );
+        [principal.userId],
+      );
 
-    const user = userRes.rows?.[0] as
-      | {
-          id: string;
-          email: string;
-          display_name: string;
-          avatar_url: string | null;
-          created_at: Date;
-        }
-      | undefined;
+      const user = userRes.rows?.[0] as
+        | {
+            id: string;
+            email: string;
+            display_name: string;
+            avatar_url: string | null;
+            created_at: Date;
+          }
+        | undefined;
 
-    if (!user) {
-      return reply.status(404).send({
-        error: {
-          code: "NOT_FOUND",
-          message: "User not found",
-          requestId: request.id,
+      if (!user) {
+        return reply.status(404).send({
+          error: {
+            code: "NOT_FOUND",
+            message: "User not found",
+            requestId: request.id,
+          },
+        });
+      }
+
+      return reply.status(200).send({
+        user: {
+          id: user.id,
+          email: user.email,
+          displayName: user.display_name,
+          avatarUrl: user.avatar_url,
+          createdAt: user.created_at,
         },
       });
-    }
-
-    return reply.status(200).send({
-      user: {
-        id: user.id,
-        email: user.email,
-        displayName: user.display_name,
-        avatarUrl: user.avatar_url,
-        createdAt: user.created_at,
-      },
-    });
-  });
+    },
+  );
 
   // PATCH /api/v1/me
-  fastify.patch("/me", { preHandler: [requireAuth] }, async (request, reply) => {
-    const principal = request.principal!;
-    const body = updateMeSchema.parse(request.body);
+  fastify.patch(
+    "/me",
+    {
+      ...openApiDoc({
+        tags: ["Auth"],
+        summary: "Update current user display name",
+        bearerAuth: true,
+        body: updateMeSchema,
+        response: { 200: z.object({ user: userSummarySchema }) },
+      }),
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const principal = request.principal!;
+      const body = updateMeSchema.parse(request.body);
 
-    const sets: string[] = [];
-    const values: unknown[] = [];
-    let paramIndex = 1;
+      const sets: string[] = [];
+      const values: unknown[] = [];
+      let paramIndex = 1;
 
-    if (body.displayName !== undefined) {
-      sets.push(`display_name = $${paramIndex++}`);
-      values.push(body.displayName);
-    }
-    if (body.avatarUrl !== undefined) {
-      sets.push(`avatar_url = $${paramIndex++}`);
-      values.push(body.avatarUrl);
-    }
+      if (body.displayName !== undefined) {
+        sets.push(`display_name = $${paramIndex++}`);
+        values.push(body.displayName);
+      }
+      if (body.avatarUrl !== undefined) {
+        sets.push(`avatar_url = $${paramIndex++}`);
+        values.push(body.avatarUrl);
+      }
 
-    values.push(principal.userId);
-    const userRes = await db.query(
-      `UPDATE users
+      values.push(principal.userId);
+      const userRes = await db.query(
+        `UPDATE users
          SET ${sets.join(", ")}
          WHERE id = $${paramIndex} AND deleted_at IS NULL
          RETURNING id, email, display_name, avatar_url, created_at`,
-      values,
-    );
+        values,
+      );
 
-    const user = userRes.rows?.[0] as
-      | {
-          id: string;
-          email: string;
-          display_name: string;
-          avatar_url: string | null;
-          created_at: Date;
-        }
-      | undefined;
+      const user = userRes.rows?.[0] as
+        | {
+            id: string;
+            email: string;
+            display_name: string;
+            avatar_url: string | null;
+            created_at: Date;
+          }
+        | undefined;
 
-    if (!user) {
-      return reply.status(404).send({
-        error: {
-          code: "NOT_FOUND",
-          message: "User not found",
-          requestId: request.id,
+      if (!user) {
+        return reply.status(404).send({
+          error: {
+            code: "NOT_FOUND",
+            message: "User not found",
+            requestId: request.id,
+          },
+        });
+      }
+
+      return reply.status(200).send({
+        user: {
+          id: user.id,
+          email: user.email,
+          displayName: user.display_name,
+          avatarUrl: user.avatar_url,
+          createdAt: user.created_at,
         },
       });
-    }
-
-    return reply.status(200).send({
-      user: {
-        id: user.id,
-        email: user.email,
-        displayName: user.display_name,
-        avatarUrl: user.avatar_url,
-        createdAt: user.created_at,
-      },
-    });
-  });
+    },
+  );
 };
