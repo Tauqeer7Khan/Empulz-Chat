@@ -107,7 +107,10 @@ export function assertAllowlistedGitHubApiUrl(rawUrl: string): URL {
   return parsed;
 }
 
-async function readBoundedResponseText(response: Response, maxBytes: number): Promise<string> {
+export async function readBoundedResponseText(
+  response: Response,
+  maxBytes: number,
+): Promise<string> {
   const contentLengthHeader = response.headers?.get?.("content-length");
   if (contentLengthHeader) {
     const declaredBytes = Number(contentLengthHeader);

@@ -27,6 +27,7 @@ const testConfig = {
   JWT_ACCESS_SECRET: "k8xL9pQ2mZ4vB7cD1eF3aH5jK6nM8oP0qR2sT4uV6wX8",
   JWT_REFRESH_SECRET: "y9zB1cD3eF5gH7jK9mN1oP3qR5sT7uV9wX1yZ3aB5cD7",
   GITHUB_REDIRECT_URI: "http://localhost:4000/api/v1/integrations/github/callback",
+  GOOGLE_REDIRECT_URI: "http://localhost:4000/api/v1/integrations/google/callback",
 };
 
 describe("Auth Lite Integration Tests (DC-1a)", () => {

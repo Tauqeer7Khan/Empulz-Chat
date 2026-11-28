@@ -6,6 +6,7 @@ import {
   createInviteSchema,
   redeemInviteSchema,
   updateMemberRoleSchema,
+  updateMemberStatusSchema,
   WS_PRESENCE_SNAPSHOT_LIMIT,
   z,
 } from "@empulz/shared";
@@ -263,7 +264,16 @@ export const workspaceRoutes: FastifyPluginAsync<{
         { workspaceId, userId: request.principal!.userId },
         async (_tx, client) => {
           return client.query(
-            `SELECT m.user_id, u.email, u.display_name, u.avatar_url, m.role, m.joined_at
+            `SELECT
+               m.user_id,
+               u.email,
+               u.display_name,
+               u.avatar_url,
+               m.role,
+               m.joined_at,
+               m.custom_status_text,
+               m.custom_status_emoji,
+               m.custom_status_expires_at
              FROM workspace_members m
              JOIN users u ON u.id = m.user_id
              WHERE m.workspace_id = $1
@@ -282,16 +292,90 @@ export const workspaceRoutes: FastifyPluginAsync<{
             avatar_url: string | null;
             role: string;
             joined_at: Date;
+            custom_status_text: string | null;
+            custom_status_emoji: string | null;
+            custom_status_expires_at: Date | null;
           }) => ({
             id: r.user_id,
             displayName: r.display_name,
             avatarUrl: r.avatar_url,
             role: r.role,
             joinedAt: r.joined_at,
+            customStatusText: r.custom_status_text,
+            customStatusEmoji: r.custom_status_emoji,
+            customStatusExpiresAt: r.custom_status_expires_at
+              ? r.custom_status_expires_at.toISOString()
+              : null,
             ...(canSeeEmail ? { email: r.email } : {}),
           }),
         ),
       });
+    },
+  );
+
+  // PATCH /workspaces/:workspaceId/members/me/status
+  fastify.patch(
+    "/workspaces/:workspaceId/members/me/status",
+    { preHandler: [requireAuth, requireWorkspaceMember] },
+    async (request, reply) => {
+      const { workspaceId } = request.membership!;
+      const principal = request.principal!;
+      const body = updateMemberStatusSchema.parse(request.body ?? {});
+
+      const normalizedText =
+        body.customStatusText && body.customStatusText.length > 0 ? body.customStatusText : null;
+      const normalizedEmoji =
+        body.customStatusEmoji && body.customStatusEmoji.length > 0 ? body.customStatusEmoji : null;
+      const expiresAt = body.customStatusExpiresAt ? new Date(body.customStatusExpiresAt) : null;
+
+      const row = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const res = await client.query<{
+            custom_status_text: string | null;
+            custom_status_emoji: string | null;
+            custom_status_expires_at: Date | null;
+          }>(
+            `UPDATE workspace_members
+             SET custom_status_text = $1,
+                 custom_status_emoji = $2,
+                 custom_status_source = 'manual',
+                 custom_status_expires_at = $3
+             WHERE workspace_id = $4 AND user_id = $5
+             RETURNING custom_status_text, custom_status_emoji, custom_status_expires_at`,
+            [normalizedText, normalizedEmoji, expiresAt, workspaceId, principal.userId],
+          );
+          return res.rows[0] ?? null;
+        },
+      );
+
+      if (!row) {
+        return reply.status(403).send({
+          error: { code: "FORBIDDEN", message: "Forbidden", requestId: request.id },
+        });
+      }
+
+      const payload = {
+        userId: principal.userId,
+        customStatusText: row.custom_status_text,
+        customStatusEmoji: row.custom_status_emoji,
+        customStatusExpiresAt: row.custom_status_expires_at
+          ? row.custom_status_expires_at.toISOString()
+          : null,
+      };
+
+      await publishWorkspaceEvent(
+        valkey,
+        {
+          type: "member.status_updated",
+          workspaceId,
+          data: payload,
+        },
+        request.log,
+      );
+
+      return reply.status(200).send({ status: payload });
     },
   );
 

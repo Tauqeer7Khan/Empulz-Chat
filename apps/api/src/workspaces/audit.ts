@@ -19,7 +19,9 @@ export interface TenantAuditParams {
     | "channel.updated"
     | "message.deleted"
     | "integration.github.connected"
-    | "integration.github.disconnected";
+    | "integration.github.disconnected"
+    | "integration.google_calendar.connected"
+    | "integration.google_calendar.disconnected";
   actorId?: string | null;
   actorType?: "user" | "system";
   metadata?: Record<string, unknown>;

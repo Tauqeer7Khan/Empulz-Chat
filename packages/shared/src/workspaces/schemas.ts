@@ -36,7 +36,24 @@ export const updateMemberRoleSchema = z
   })
   .strict();
 
+export const updateMemberStatusSchema = z
+  .object({
+    customStatusText: z
+      .string()
+      .trim()
+      .max(100, "Status text must be at most 100 characters")
+      .nullable(),
+    customStatusEmoji: z
+      .string()
+      .trim()
+      .max(32, "Status emoji must be at most 32 characters")
+      .nullable(),
+    customStatusExpiresAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  })
+  .strict();
+
 export type CreateWorkspaceInput = z.infer<typeof createWorkspaceSchema>;
 export type CreateInviteInput = z.infer<typeof createInviteSchema>;
 export type RedeemInviteInput = z.infer<typeof redeemInviteSchema>;
 export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleSchema>;
+export type UpdateMemberStatusInput = z.infer<typeof updateMemberStatusSchema>;

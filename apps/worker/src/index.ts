@@ -2,9 +2,9 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { Redis } from "ioredis";
 import { getConfig } from "@empulz/api/integrations";
-import { createGitHubUnfurlWorker } from "./worker.js";
+import { createGitHubUnfurlWorker, createGoogleCalendarSyncWorker } from "./worker.js";
 
-export { createGitHubUnfurlWorker } from "./worker.js";
+export { createGitHubUnfurlWorker, createGoogleCalendarSyncWorker } from "./worker.js";
 
 function writeLog(level: "info" | "warn" | "error", msg: string, obj?: unknown): void {
   const line = JSON.stringify({ level, msg, data: obj, ts: new Date().toISOString() }) + "\n";
@@ -35,7 +35,7 @@ export async function startWorker() {
     lazyConnect: false,
   });
 
-  const worker = createGitHubUnfurlWorker({
+  const githubWorker = createGitHubUnfurlWorker({
     db,
     valkey,
     connection: queueConnection,
@@ -47,7 +47,21 @@ export async function startWorker() {
     },
   });
 
-  writeLog("info", "Empulz Chat GitHub unfurl worker started.");
+  const calendarWorker = createGoogleCalendarSyncWorker({
+    db,
+    valkey,
+    connection: queueConnection,
+    encryptionKey: config.APP_ENCRYPTION_KEY,
+    googleClientId: config.GOOGLE_CLIENT_ID,
+    googleClientSecret: config.GOOGLE_CLIENT_SECRET,
+    logger: {
+      info: (obj, msg) => writeLog("info", msg ?? "", obj),
+      warn: (obj, msg) => writeLog("warn", msg, obj),
+      error: (obj, msg) => writeLog("error", msg, obj),
+    },
+  });
+
+  writeLog("info", "Empulz Chat workers started (github-unfurl, google-calendar-sync).");
 
   let shuttingDown = false;
   async function shutdown(signal: string) {
@@ -62,7 +76,7 @@ export async function startWorker() {
     forceTimer.unref();
 
     try {
-      await worker.close();
+      await Promise.all([githubWorker.close(), calendarWorker.close()]);
       await queueConnection.quit();
       await valkey.quit();
       await db.end();
@@ -76,7 +90,7 @@ export async function startWorker() {
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
   process.on("SIGINT", () => void shutdown("SIGINT"));
 
-  return { worker, db, valkey, queueConnection, shutdown };
+  return { githubWorker, calendarWorker, db, valkey, queueConnection, shutdown };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

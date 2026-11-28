@@ -204,6 +204,39 @@ describe("serverEnvSchema", () => {
       "https://chat.example.com/api/v1/integrations/github/callback",
     );
   });
+
+  it("defaults GOOGLE_REDIRECT_URI and preprocesses empty Google OAuth vars", () => {
+    const omitted = parseEnv(serverEnvSchema, validEnv);
+    expect(omitted.GOOGLE_CLIENT_ID).toBeUndefined();
+    expect(omitted.GOOGLE_CLIENT_SECRET).toBeUndefined();
+    expect(omitted.GOOGLE_REDIRECT_URI).toBe(
+      "http://localhost:4000/api/v1/integrations/google/callback",
+    );
+
+    const emptied = parseEnv(serverEnvSchema, {
+      ...validEnv,
+      GOOGLE_CLIENT_ID: "   ",
+      GOOGLE_CLIENT_SECRET: "",
+      GOOGLE_REDIRECT_URI: "",
+    });
+    expect(emptied.GOOGLE_CLIENT_ID).toBeUndefined();
+    expect(emptied.GOOGLE_CLIENT_SECRET).toBeUndefined();
+    expect(emptied.GOOGLE_REDIRECT_URI).toBe(
+      "http://localhost:4000/api/v1/integrations/google/callback",
+    );
+
+    const custom = parseEnv(serverEnvSchema, {
+      ...validEnv,
+      GOOGLE_CLIENT_ID: "google-client-123",
+      GOOGLE_CLIENT_SECRET: "google-secret-456",
+      GOOGLE_REDIRECT_URI: "https://chat.example.com/api/v1/integrations/google/callback",
+    });
+    expect(custom.GOOGLE_CLIENT_ID).toBe("google-client-123");
+    expect(custom.GOOGLE_CLIENT_SECRET).toBe("google-secret-456");
+    expect(custom.GOOGLE_REDIRECT_URI).toBe(
+      "https://chat.example.com/api/v1/integrations/google/callback",
+    );
+  });
 });
 
 describe(".env.example", () => {

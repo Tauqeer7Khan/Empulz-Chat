@@ -254,7 +254,7 @@ export class WsRegistry {
     const snapshot = Array.from(subscribers);
 
     if (!event.channelId) {
-      if (event.type !== "presence.changed") {
+      if (event.type !== "presence.changed" && event.type !== "member.status_updated") {
         return;
       }
       for (const entry of snapshot) {

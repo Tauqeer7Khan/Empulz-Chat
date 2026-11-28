@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { WS_PROTOCOL_VERSION } from "../ws/schemas.js";
 
-export const INTEGRATION_PROVIDERS = ["github"] as const;
+export const INTEGRATION_PROVIDERS = ["github", "google_calendar"] as const;
 export type IntegrationProvider = (typeof INTEGRATION_PROVIDERS)[number];
 
 export const GITHUB_UNFURL_TARGET_KINDS = ["github_issue", "github_pr", "github_repo"] as const;
@@ -9,6 +9,10 @@ export type GitHubUnfurlTargetKind = (typeof GITHUB_UNFURL_TARGET_KINDS)[number]
 
 export const GITHUB_UNFURL_QUEUE_NAME = "github-unfurl" as const;
 export const MAX_UNFURLS_PER_MESSAGE = 3;
+
+export const GOOGLE_CALENDAR_FREEBUSY_SCOPE =
+  "https://www.googleapis.com/auth/calendar.freebusy" as const;
+export const GOOGLE_CALENDAR_SYNC_QUEUE_NAME = "google-calendar-sync" as const;
 
 export const messageUnfurlSchema = z.object({
   id: z.string().uuid(),
@@ -55,5 +59,41 @@ export interface WsMessageUnfurlFrame {
   data: {
     messageId: string;
     unfurls: MessageUnfurlDto[];
+  };
+}
+
+export const googleCalendarIntegrationStatusSchema = z.object({
+  configured: z.boolean(),
+  connected: z.boolean(),
+  accountEmail: z.string().nullable(),
+  scopes: z.array(z.string()),
+  connectedAt: z.string().nullable(),
+  expiresAt: z.string().nullable(),
+  autoStatusEnabled: z.boolean(),
+});
+
+export type GoogleCalendarIntegrationStatusDto = z.infer<
+  typeof googleCalendarIntegrationStatusSchema
+>;
+
+export const googleCalendarSyncJobSchema = z
+  .object({
+    workspaceId: z.string().uuid().optional(),
+    userId: z.string().uuid().optional(),
+  })
+  .strict();
+
+export type GoogleCalendarSyncJobPayload = z.infer<typeof googleCalendarSyncJobSchema>;
+
+export interface WsMemberStatusUpdatedFrame {
+  v: typeof WS_PROTOCOL_VERSION;
+  type: "member.status_updated";
+  workspaceId: string;
+  ts: string;
+  data: {
+    userId: string;
+    customStatusText: string | null;
+    customStatusEmoji: string | null;
+    customStatusExpiresAt: string | null;
   };
 }

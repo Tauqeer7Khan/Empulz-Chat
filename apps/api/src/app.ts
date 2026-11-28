@@ -11,6 +11,11 @@ import { workspaceRoutes } from "./workspaces/routes.js";
 import { channelRoutes } from "./channels/routes.js";
 import { messageRoutes } from "./messages/routes.js";
 import { githubIntegrationRoutes } from "./integrations/github-routes.js";
+import { googleIntegrationRoutes } from "./integrations/google-routes.js";
+import {
+  createBullMqCalendarSyncScheduler,
+  type CalendarSyncScheduler,
+} from "./integrations/google-sync.js";
 import {
   createBullMqUnfurlDispatcher,
   type UnfurlDispatcher,
@@ -54,13 +59,34 @@ export interface GitHubOAuthClient {
   }): Promise<void>;
 }
 
+export interface GoogleOAuthExchangeResult {
+  accessToken: string;
+  refreshToken?: string;
+  expiresInSeconds?: number;
+  scopes?: string;
+  accountEmail?: string;
+  externalUserId?: string;
+}
+
+export interface GoogleOAuthClient {
+  exchangeCode(params: {
+    clientId: string;
+    clientSecret: string;
+    code: string;
+    redirectUri: string;
+  }): Promise<GoogleOAuthExchangeResult>;
+  revokeToken?(params: { accessToken: string }): Promise<void>;
+}
+
 export interface AppDependencies {
   db: DatabaseDependency;
   valkey: ValkeyDependency;
   config: ServerEnv;
   dummyVerifyPassword?: (password?: string) => Promise<void>;
   unfurlDispatcher?: UnfurlDispatcher;
+  calendarSyncScheduler?: CalendarSyncScheduler;
   githubOAuth?: GitHubOAuthClient;
+  googleOAuth?: GoogleOAuthClient;
   fetchImpl?: typeof fetch;
 }
 
@@ -300,9 +326,15 @@ export async function buildApp(
     !deps.unfurlDispatcher && hasRealValkeyClient
       ? createBullMqUnfurlDispatcher(deps.config.VALKEY_URL)
       : null;
-  const effectiveDeps: AppDependencies = ownedUnfurlDispatcher
-    ? { ...deps, unfurlDispatcher: ownedUnfurlDispatcher }
-    : deps;
+  const ownedCalendarSyncScheduler =
+    !deps.calendarSyncScheduler && hasRealValkeyClient
+      ? createBullMqCalendarSyncScheduler(deps.config.VALKEY_URL)
+      : null;
+  const effectiveDeps: AppDependencies = {
+    ...deps,
+    unfurlDispatcher: deps.unfurlDispatcher ?? ownedUnfurlDispatcher ?? undefined,
+    calendarSyncScheduler: deps.calendarSyncScheduler ?? ownedCalendarSyncScheduler ?? undefined,
+  };
 
   // Auth, Workspace, Channel, Message & Integration routes mounted under /api/v1
   await app.register(authRoutes, { prefix: "/api/v1", deps: effectiveDeps });
@@ -314,6 +346,7 @@ export async function buildApp(
   await app.register(channelRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(messageRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(githubIntegrationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(googleIntegrationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
 
   // WebSocket gateway + dedicated per-process Valkey subscriber
   const wsController = createWsGatewayController(
@@ -342,6 +375,7 @@ export async function buildApp(
     wsController.closeAllForShutdown();
     await wsController.closeSubscriber();
     await ownedUnfurlDispatcher?.close?.();
+    await ownedCalendarSyncScheduler?.close?.();
   });
 
   return app;
