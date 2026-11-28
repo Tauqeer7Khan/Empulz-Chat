@@ -1,5 +1,6 @@
 import type { WorkspaceRole } from "@empulz/shared";
 import { apiClient } from "./api-client";
+import { clearWorkspaceMessageCaches } from "./message-cache";
 import { queryClient } from "./query-client";
 
 export interface WorkspaceDto {
@@ -107,6 +108,7 @@ export function clearLastWorkspaceId(): void {
 
 export function clearWorkspaceCache(workspaceId: string): void {
   queryClient.removeQueries({ queryKey: ["workspace", workspaceId] });
+  clearWorkspaceMessageCaches(queryClient, workspaceId);
 }
 
 /**

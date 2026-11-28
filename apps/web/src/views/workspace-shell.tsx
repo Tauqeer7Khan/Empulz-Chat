@@ -18,6 +18,12 @@ import {
 } from "../lib/workspace-api";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
+import {
+  connectRealtime,
+  setRealtimeNavigator,
+  subscribeRealtimeWorkspace,
+  unsubscribeRealtimeWorkspace,
+} from "../stores/realtime";
 
 export function WorkspaceShell() {
   const { workspaceId, channelId } = useParams<{ workspaceId: string; channelId?: string }>();
@@ -30,6 +36,17 @@ export function WorkspaceShell() {
   const showToast = useUiStore((s) => s.showToast);
 
   const prevWorkspaceIdRef = useRef<string | undefined>(workspaceId);
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    setRealtimeNavigator(navigate);
+    subscribeRealtimeWorkspace(workspaceId);
+    connectRealtime();
+
+    return () => {
+      unsubscribeRealtimeWorkspace(workspaceId);
+    };
+  }, [workspaceId, navigate]);
 
   // Clear old workspace-scoped cache on workspace switch
   useEffect(() => {

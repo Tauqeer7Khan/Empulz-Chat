@@ -1,0 +1,390 @@
+import type { QueryClient } from "@tanstack/react-query";
+import type { RealtimeIncomingFrame } from "./realtime";
+
+export interface ReactionDto {
+  emoji: string;
+  count: number;
+  reactedByMe: boolean;
+}
+
+export interface MessageDto {
+  id: string;
+  channelId: string;
+  authorId: string;
+  clientMsgId?: string;
+  author: {
+    displayName: string;
+  };
+  kind: "user" | "system";
+  body: string | null;
+  createdAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
+  reactions: ReactionDto[];
+  mentions: string[];
+}
+
+export interface CachedMessage extends MessageDto {
+  optimisticStatus?: "pending" | "failed";
+  errorMessage?: string;
+  retryAfterSeconds?: number;
+  optimisticMentions?: string[];
+}
+
+export interface ChannelMessageCache {
+  messages: CachedMessage[];
+  hasMore: boolean;
+}
+
+export const EMPTY_MESSAGE_CACHE: ChannelMessageCache = {
+  messages: [],
+  hasMore: false,
+};
+
+export const messageKeys = {
+  all: ["messages"] as const,
+  workspace: (workspaceId: string) => ["messages", workspaceId] as const,
+  channel: (workspaceId: string, channelId: string) =>
+    ["messages", workspaceId, channelId] as const,
+};
+
+export function clearAllMessageCaches(client: QueryClient): void {
+  client.removeQueries({ queryKey: messageKeys.all });
+}
+
+export function clearWorkspaceMessageCaches(client: QueryClient, workspaceId: string): void {
+  client.removeQueries({ queryKey: messageKeys.workspace(workspaceId) });
+}
+
+function compareUuidAscending(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+function sortAndPartition(messages: CachedMessage[]): CachedMessage[] {
+  const confirmed: CachedMessage[] = [];
+  const unresolved: CachedMessage[] = [];
+
+  for (const item of messages) {
+    if (item.optimisticStatus === "pending" || item.optimisticStatus === "failed") {
+      unresolved.push(item);
+    } else {
+      confirmed.push(item);
+    }
+  }
+
+  confirmed.sort((a, b) => compareUuidAscending(a.id, b.id));
+  return [...confirmed, ...unresolved];
+}
+
+export function mergePage(
+  existing: ChannelMessageCache | undefined,
+  incomingMessages: MessageDto[],
+  options?: { hasMore?: boolean; replaceAll?: boolean },
+): ChannelMessageCache {
+  const base = existing ?? EMPTY_MESSAGE_CACHE;
+  const unresolvedByClientId = new Map<string, CachedMessage>();
+  const confirmedById = new Map<string, CachedMessage>();
+
+  if (options?.replaceAll) {
+    for (const item of base.messages) {
+      if (
+        (item.optimisticStatus === "pending" || item.optimisticStatus === "failed") &&
+        item.clientMsgId
+      ) {
+        unresolvedByClientId.set(item.clientMsgId, item);
+      }
+    }
+  } else {
+    for (const item of base.messages) {
+      if (item.optimisticStatus === "pending" || item.optimisticStatus === "failed") {
+        if (item.clientMsgId) {
+          unresolvedByClientId.set(item.clientMsgId, item);
+        }
+      } else {
+        confirmedById.set(item.id, item);
+      }
+    }
+  }
+
+  for (const msg of incomingMessages) {
+    if (msg.clientMsgId) {
+      unresolvedByClientId.delete(msg.clientMsgId);
+    }
+    confirmedById.set(msg.id, { ...msg });
+  }
+
+  return {
+    messages: sortAndPartition([...confirmedById.values(), ...unresolvedByClientId.values()]),
+    hasMore: options?.hasMore ?? base.hasMore,
+  };
+}
+
+export function addOptimisticMessage(
+  existing: ChannelMessageCache | undefined,
+  input: {
+    clientMsgId: string;
+    channelId: string;
+    authorId: string;
+    authorDisplayName: string;
+    body: string;
+    mentions?: string[];
+    createdAt?: string;
+  },
+): ChannelMessageCache {
+  const base = existing ?? EMPTY_MESSAGE_CACHE;
+  const remaining = base.messages.filter((m) => m.clientMsgId !== input.clientMsgId);
+
+  const pendingItem: CachedMessage = {
+    id: `optimistic:${input.clientMsgId}`,
+    channelId: input.channelId,
+    authorId: input.authorId,
+    clientMsgId: input.clientMsgId,
+    author: { displayName: input.authorDisplayName },
+    kind: "user",
+    body: input.body,
+    createdAt: input.createdAt ?? new Date().toISOString(),
+    editedAt: null,
+    deletedAt: null,
+    reactions: [],
+    mentions: input.mentions ?? [],
+    optimisticMentions: input.mentions ?? [],
+    optimisticStatus: "pending",
+  };
+
+  return {
+    ...base,
+    messages: sortAndPartition([...remaining, pendingItem]),
+  };
+}
+
+export function resolveOptimisticMessage(
+  existing: ChannelMessageCache | undefined,
+  clientMsgId: string,
+  serverMessage: MessageDto,
+): ChannelMessageCache {
+  const base = existing ?? EMPTY_MESSAGE_CACHE;
+  const filtered = base.messages.filter(
+    (m) => m.clientMsgId !== clientMsgId && m.id !== serverMessage.id,
+  );
+  return {
+    ...base,
+    messages: sortAndPartition([...filtered, { ...serverMessage }]),
+  };
+}
+
+export function markOptimisticFailed(
+  existing: ChannelMessageCache | undefined,
+  clientMsgId: string,
+  errorInfo: { errorMessage: string; retryAfterSeconds?: number },
+): ChannelMessageCache {
+  const base = existing ?? EMPTY_MESSAGE_CACHE;
+  return {
+    ...base,
+    messages: base.messages.map((m) =>
+      m.clientMsgId === clientMsgId
+        ? {
+            ...m,
+            optimisticStatus: "failed",
+            errorMessage: errorInfo.errorMessage,
+            retryAfterSeconds: errorInfo.retryAfterSeconds,
+          }
+        : m,
+    ),
+  };
+}
+
+export function discardOptimisticMessage(
+  existing: ChannelMessageCache | undefined,
+  clientMsgId: string,
+): ChannelMessageCache {
+  const base = existing ?? EMPTY_MESSAGE_CACHE;
+  return {
+    ...base,
+    messages: base.messages.filter((m) => m.clientMsgId !== clientMsgId),
+  };
+}
+
+export function toggleOptimisticReaction(
+  existing: ChannelMessageCache | undefined,
+  messageId: string,
+  emoji: string,
+  add: boolean,
+): ChannelMessageCache {
+  const base = existing ?? EMPTY_MESSAGE_CACHE;
+  return {
+    ...base,
+    messages: base.messages.map((m) => {
+      if (m.id !== messageId) return m;
+      const existingReaction = m.reactions.find((r) => r.emoji === emoji);
+
+      if (add) {
+        if (existingReaction?.reactedByMe) return m;
+        if (existingReaction) {
+          return {
+            ...m,
+            reactions: m.reactions.map((r) =>
+              r.emoji === emoji ? { ...r, count: r.count + 1, reactedByMe: true } : r,
+            ),
+          };
+        }
+        return {
+          ...m,
+          reactions: [...m.reactions, { emoji, count: 1, reactedByMe: true }],
+        };
+      }
+
+      if (!existingReaction || !existingReaction.reactedByMe) return m;
+      const nextCount = existingReaction.count - 1;
+      return {
+        ...m,
+        reactions:
+          nextCount <= 0
+            ? m.reactions.filter((r) => r.emoji !== emoji)
+            : m.reactions.map((r) =>
+                r.emoji === emoji ? { ...r, count: nextCount, reactedByMe: false } : r,
+              ),
+      };
+    }),
+  };
+}
+
+export function applyServerEvent(
+  existing: ChannelMessageCache | undefined,
+  frame: RealtimeIncomingFrame,
+  currentUserId: string,
+): ChannelMessageCache {
+  const base = existing ?? EMPTY_MESSAGE_CACHE;
+
+  if (frame.type === "message.created") {
+    const incoming = frame.data as MessageDto | undefined;
+    if (!incoming || !incoming.id) return base;
+
+    // Dedupe by message id
+    if (base.messages.some((m) => m.id === incoming.id)) {
+      return base;
+    }
+
+    // While sender has a pending send in this channel, ignore own-author echo (POST resolves cleanly)
+    const hasPendingSend = base.messages.some((m) => m.optimisticStatus === "pending");
+    if (hasPendingSend && incoming.authorId === currentUserId) {
+      return base;
+    }
+
+    return {
+      ...base,
+      messages: sortAndPartition([...base.messages, { ...incoming }]),
+    };
+  }
+
+  if (frame.type === "message.updated") {
+    const updated = frame.data as Partial<MessageDto> | undefined;
+    if (!updated?.id) return base;
+
+    return {
+      ...base,
+      messages: base.messages.map((m) =>
+        m.id === updated.id
+          ? {
+              ...m,
+              body: updated.body !== undefined ? updated.body : m.body,
+              editedAt: updated.editedAt !== undefined ? updated.editedAt : m.editedAt,
+              mentions: updated.mentions !== undefined ? updated.mentions : m.mentions,
+            }
+          : m,
+      ),
+    };
+  }
+
+  if (frame.type === "message.deleted") {
+    const deleted = frame.data as Partial<MessageDto> | undefined;
+    if (!deleted?.id) return base;
+
+    return {
+      ...base,
+      messages: base.messages.map((m) =>
+        m.id === deleted.id
+          ? {
+              ...m,
+              deletedAt: deleted.deletedAt ?? frame.ts ?? new Date().toISOString(),
+              body: "",
+              reactions: [],
+            }
+          : m,
+      ),
+    };
+  }
+
+  if (frame.type === "reaction.added") {
+    const payload = frame.data as
+      { messageId?: string; userId?: string; emoji?: string } | undefined;
+    if (!payload?.messageId || !payload.emoji) return base;
+
+    const isMine = payload.userId === currentUserId;
+    return {
+      ...base,
+      messages: base.messages.map((m) => {
+        if (m.id !== payload.messageId) return m;
+        const found = m.reactions.find((r) => r.emoji === payload.emoji);
+        if (found) {
+          if (isMine && found.reactedByMe) {
+            return m;
+          }
+          return {
+            ...m,
+            reactions: m.reactions.map((r) =>
+              r.emoji === payload.emoji
+                ? {
+                    ...r,
+                    count: r.count + 1,
+                    reactedByMe: isMine ? true : r.reactedByMe,
+                  }
+                : r,
+            ),
+          };
+        }
+        return {
+          ...m,
+          reactions: [...m.reactions, { emoji: payload.emoji!, count: 1, reactedByMe: isMine }],
+        };
+      }),
+    };
+  }
+
+  if (frame.type === "reaction.removed") {
+    const payload = frame.data as
+      { messageId?: string; userId?: string; emoji?: string } | undefined;
+    if (!payload?.messageId || !payload.emoji) return base;
+
+    const isMine = payload.userId === currentUserId;
+    return {
+      ...base,
+      messages: base.messages.map((m) => {
+        if (m.id !== payload.messageId) return m;
+        const found = m.reactions.find((r) => r.emoji === payload.emoji);
+        if (!found || (isMine && !found.reactedByMe)) {
+          return m;
+        }
+        const nextCount = found.count - 1;
+        return {
+          ...m,
+          reactions:
+            nextCount <= 0
+              ? m.reactions.filter((r) => r.emoji !== payload.emoji)
+              : m.reactions.map((r) =>
+                  r.emoji === payload.emoji
+                    ? {
+                        ...r,
+                        count: nextCount,
+                        reactedByMe: isMine ? false : r.reactedByMe,
+                      }
+                    : r,
+                ),
+        };
+      }),
+    };
+  }
+
+  return base;
+}

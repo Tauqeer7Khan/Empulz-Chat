@@ -1,0 +1,485 @@
+import React, { useLayoutEffect, useRef, useState } from "react";
+import { hasRole, MAX_MESSAGE_BODY_LENGTH, type WorkspaceRole } from "@empulz/shared";
+import { ArrowDown, Loader2, Pencil, RefreshCw, Trash2, X } from "lucide-react";
+import { Button } from "../ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
+import type { CachedMessage } from "../../lib/message-cache";
+
+export const QUICK_REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "👀"] as const;
+const GROUP_WINDOW_MS = 5 * 60 * 1000;
+
+interface MessageListProps {
+  messages: CachedMessage[];
+  hasMore: boolean;
+  isLoading: boolean;
+  isError: boolean;
+  isLoadingOlder: boolean;
+  currentUserId: string;
+  myRole: WorkspaceRole;
+  isArchived: boolean;
+  onRetryLoad: () => void;
+  onLoadOlder: () => Promise<void>;
+  onRetrySend: (message: CachedMessage) => void;
+  onDiscardPending: (clientMsgId: string) => void;
+  onSaveEdit: (messageId: string, newBody: string) => Promise<void>;
+  onDeleteMessage: (messageId: string) => Promise<void>;
+  onToggleReaction: (messageId: string, emoji: string, currentlyReacted: boolean) => void;
+}
+
+function formatMessageTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  }
+  return name.trim().slice(0, 2).toUpperCase() || "U";
+}
+
+function isGroupedWithPrevious(prev: CachedMessage | undefined, curr: CachedMessage): boolean {
+  if (!prev) return false;
+  if (prev.kind !== "user" || curr.kind !== "user") return false;
+  if (prev.authorId !== curr.authorId) return false;
+  const prevMs = new Date(prev.createdAt).getTime();
+  const currMs = new Date(curr.createdAt).getTime();
+  if (Number.isNaN(prevMs) || Number.isNaN(currMs)) return false;
+  return currMs - prevMs <= GROUP_WINDOW_MS;
+}
+
+export function MessageList({
+  messages,
+  hasMore,
+  isLoading,
+  isError,
+  isLoadingOlder,
+  currentUserId,
+  myRole,
+  isArchived,
+  onRetryLoad,
+  onLoadOlder,
+  onRetrySend,
+  onDiscardPending,
+  onSaveEdit,
+  onDeleteMessage,
+  onToggleReaction,
+}: MessageListProps) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const nearBottomRef = useRef(true);
+  const prevTailIdRef = useRef<string | null>(null);
+  const prependAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
+
+  const [showNewMessagesPill, setShowNewMessagesPill] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState("");
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const isNear = distanceFromBottom < 80;
+    nearBottomRef.current = isNear;
+    if (isNear && showNewMessagesPill) {
+      setShowNewMessagesPill(false);
+    }
+  };
+
+  const scrollToBottom = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    nearBottomRef.current = true;
+    setShowNewMessagesPill(false);
+  };
+
+  // Preserve scroll position on prepend, pin to bottom when near bottom, or surface New Messages pill
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+
+    if (prependAnchorRef.current) {
+      const { scrollHeight, scrollTop } = prependAnchorRef.current;
+      prependAnchorRef.current = null;
+      el.scrollTop = el.scrollHeight - scrollHeight + scrollTop;
+      return;
+    }
+
+    const tail = messages.length > 0 ? messages[messages.length - 1]! : null;
+    const tailId = tail?.id ?? null;
+    const prevTailId = prevTailIdRef.current;
+    prevTailIdRef.current = tailId;
+
+    if (!tailId) return;
+
+    const isInitialLoad = prevTailId === null;
+    const tailChanged = prevTailId !== tailId;
+
+    if (
+      isInitialLoad ||
+      (tailChanged && (nearBottomRef.current || Boolean(tail?.optimisticStatus)))
+    ) {
+      el.scrollTop = el.scrollHeight;
+      nearBottomRef.current = true;
+      setShowNewMessagesPill(false);
+    } else if (tailChanged && !nearBottomRef.current) {
+      setShowNewMessagesPill(true);
+    }
+  }, [messages]);
+
+  const handleLoadOlderClick = async () => {
+    const el = scrollRef.current;
+    if (el) {
+      prependAnchorRef.current = {
+        scrollHeight: el.scrollHeight,
+        scrollTop: el.scrollTop,
+      };
+    }
+    try {
+      await onLoadOlder();
+    } catch {
+      prependAnchorRef.current = null;
+    }
+  };
+
+  const startEdit = (msg: CachedMessage) => {
+    setEditingId(msg.id);
+    setEditDraft(msg.body ?? "");
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditDraft("");
+  };
+
+  const submitEdit = async (messageId: string) => {
+    const trimmed = editDraft.trim();
+    if (!trimmed || trimmed.length > MAX_MESSAGE_BODY_LENGTH || isSavingEdit) return;
+    setIsSavingEdit(true);
+    try {
+      await onSaveEdit(messageId, trimmed);
+      setEditingId(null);
+      setEditDraft("");
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTargetId || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await onDeleteMessage(deleteTargetId);
+      setDeleteTargetId(null);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div
+        role="status"
+        aria-label="Loading messages"
+        className="flex-1 flex items-center justify-center p-6 text-sm text-muted"
+      >
+        <Loader2 className="h-4 w-4 animate-spin mr-2" />
+        Loading messages...
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center p-6 gap-3 text-center">
+        <p className="text-sm text-danger">Failed to load messages.</p>
+        <Button size="sm" variant="outline" onClick={onRetryLoad} className="gap-1.5">
+          <RefreshCw className="h-3.5 w-3.5" />
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative flex-1 min-h-0 flex flex-col">
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className="flex-1 overflow-y-auto px-4 py-3 space-y-1"
+      >
+        {hasMore && (
+          <div className="flex justify-center py-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleLoadOlderClick}
+              disabled={isLoadingOlder}
+              className="text-xs gap-1.5"
+            >
+              {isLoadingOlder && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Load older messages
+            </Button>
+          </div>
+        )}
+
+        {messages.length === 0 ? (
+          <div className="h-full min-h-[160px] flex items-center justify-center text-sm text-muted">
+            No messages yet. Start the conversation below.
+          </div>
+        ) : (
+          messages.map((msg, idx) => {
+            if (msg.kind === "system") {
+              return (
+                <div key={msg.id} className="py-1.5 text-center text-xs text-muted">
+                  {msg.author.displayName} {msg.body ?? "updated the channel"}
+                </div>
+              );
+            }
+
+            const prev = idx > 0 ? messages[idx - 1] : undefined;
+            const grouped = isGroupedWithPrevious(prev, msg);
+            const isDeleted = msg.deletedAt !== null;
+            const isPending = msg.optimisticStatus === "pending";
+            const isFailed = msg.optimisticStatus === "failed";
+            const isOptimistic = isPending || isFailed;
+            const isOwn = msg.authorId === currentUserId;
+            const canEdit = isOwn && !isDeleted && !isArchived && !isOptimistic;
+            const canDelete =
+              (isOwn || hasRole(myRole, "admin")) && !isDeleted && !isArchived && !isOptimistic;
+            const canReact = !isDeleted && !isArchived && !isOptimistic;
+            const isEditing = editingId === msg.id;
+
+            return (
+              <div
+                key={msg.id}
+                data-message-id={msg.id}
+                className={`group relative rounded-md px-2 py-1 hover:bg-surface/40 transition-colors ${
+                  grouped ? "pt-0.5" : "mt-2 pt-1.5"
+                } ${isPending ? "opacity-70" : ""}`}
+              >
+                <div className="flex items-start gap-2.5">
+                  {grouped ? (
+                    <div className="w-8 shrink-0 text-[10px] text-muted opacity-0 group-hover:opacity-100 pt-0.5 select-none text-right">
+                      {formatMessageTime(msg.createdAt)}
+                    </div>
+                  ) : (
+                    <div className="h-8 w-8 rounded-full bg-primary/10 border border-primary/20 text-primary flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">
+                      {getInitials(msg.author.displayName)}
+                    </div>
+                  )}
+
+                  <div className="flex-1 min-w-0">
+                    {!grouped && (
+                      <div className="flex items-baseline gap-2 mb-0.5">
+                        <span className="text-sm font-semibold text-text">
+                          {msg.author.displayName}
+                        </span>
+                        <span className="text-[11px] text-muted">
+                          {formatMessageTime(msg.createdAt)}
+                        </span>
+                        {isPending && <span className="text-[11px] text-muted">Sending...</span>}
+                      </div>
+                    )}
+
+                    {isDeleted ? (
+                      <p className="text-sm italic text-muted">This message was deleted</p>
+                    ) : isEditing ? (
+                      <div className="space-y-1.5 py-1">
+                        <textarea
+                          aria-label="Edit message"
+                          value={editDraft}
+                          onChange={(e) => setEditDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Escape") {
+                              e.preventDefault();
+                              cancelEdit();
+                            } else if (e.key === "Enter" && !e.shiftKey) {
+                              e.preventDefault();
+                              void submitEdit(msg.id);
+                            }
+                          }}
+                          rows={2}
+                          className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                        />
+                        <div className="flex items-center gap-2 text-xs">
+                          <Button
+                            size="sm"
+                            onClick={() => void submitEdit(msg.id)}
+                            disabled={
+                              isSavingEdit ||
+                              editDraft.trim().length === 0 ||
+                              editDraft.trim().length > MAX_MESSAGE_BODY_LENGTH
+                            }
+                          >
+                            Save
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={cancelEdit}>
+                            <X className="h-3.5 w-3.5 mr-1" />
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-text whitespace-pre-wrap break-words">
+                        {msg.body ?? ""}
+                        {msg.editedAt && (
+                          <span className="text-[11px] text-muted ml-1">(edited)</span>
+                        )}
+                      </p>
+                    )}
+
+                    {/* Failed optimistic send controls */}
+                    {isFailed && msg.clientMsgId && (
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-danger">
+                        <span>{msg.errorMessage || "Failed to send"}</span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onRetrySend(msg)}
+                          className="h-6 px-2 text-xs"
+                        >
+                          Retry
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => onDiscardPending(msg.clientMsgId!)}
+                          className="h-6 px-2 text-xs text-muted"
+                        >
+                          Discard
+                        </Button>
+                      </div>
+                    )}
+
+                    {/* Reaction pills + quick reaction row */}
+                    {!isDeleted && !isOptimistic && (msg.reactions.length > 0 || canReact) && (
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        {msg.reactions.map((reaction) => (
+                          <button
+                            key={reaction.emoji}
+                            type="button"
+                            disabled={!canReact}
+                            onClick={() =>
+                              onToggleReaction(msg.id, reaction.emoji, reaction.reactedByMe)
+                            }
+                            aria-pressed={reaction.reactedByMe}
+                            aria-label={`Reaction ${reaction.emoji} count ${reaction.count}`}
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs border transition-colors ${
+                              reaction.reactedByMe
+                                ? "bg-primary/15 border-primary/40 text-primary font-medium"
+                                : "bg-surface border-border text-text hover:bg-surface/80"
+                            } ${canReact ? "cursor-pointer" : "cursor-default opacity-80"}`}
+                          >
+                            <span>{reaction.emoji}</span>
+                            <span>{reaction.count}</span>
+                          </button>
+                        ))}
+
+                        {canReact && (
+                          <div className="inline-flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity ml-1">
+                            {QUICK_REACTION_EMOJIS.map((emoji) => {
+                              const already = msg.reactions.find((r) => r.emoji === emoji);
+                              return (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  onClick={() =>
+                                    onToggleReaction(msg.id, emoji, Boolean(already?.reactedByMe))
+                                  }
+                                  aria-label={`React with ${emoji}`}
+                                  title={`React with ${emoji}`}
+                                  className="px-1 py-0.5 rounded text-xs hover:bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                                >
+                                  {emoji}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Message action toolbar */}
+                  {(canEdit || canDelete) && !isEditing && (
+                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => startEdit(msg)}
+                          aria-label="Edit message"
+                          title="Edit message"
+                          className="p-1 rounded text-muted hover:text-text hover:bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTargetId(msg.id)}
+                          aria-label="Delete message"
+                          title="Delete message"
+                          className="p-1 rounded text-muted hover:text-danger hover:bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {showNewMessagesPill && (
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10">
+          <Button
+            size="sm"
+            onClick={scrollToBottom}
+            className="rounded-full shadow-md gap-1 text-xs"
+          >
+            New messages
+            <ArrowDown className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      )}
+
+      <Dialog
+        open={Boolean(deleteTargetId)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTargetId(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete message?</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete this message? This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="ghost" onClick={() => setDeleteTargetId(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={() => void confirmDelete()} disabled={isDeleting}>
+              {isDeleting && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
+              Confirm delete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

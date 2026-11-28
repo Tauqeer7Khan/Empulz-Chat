@@ -89,6 +89,12 @@ describe("DC-2c Workspaces, Invites, Channels, DMs UI", () => {
             201,
           );
         }
+        if (url.includes("/messages") && !url.includes("/members")) {
+          return makeJsonResponse({ messages: [], hasMore: false });
+        }
+        if (url.includes("/members")) {
+          return makeJsonResponse({ members: [] });
+        }
         return makeErrorResponse(404, "NOT_FOUND", "Not found");
       });
       vi.stubGlobal("fetch", fetchMock);
@@ -120,6 +126,12 @@ describe("DC-2c Workspaces, Invites, Channels, DMs UI", () => {
             role: "member",
             alreadyMember: false,
           });
+        }
+        if (url.includes("/messages") && !url.includes("/members")) {
+          return makeJsonResponse({ messages: [], hasMore: false });
+        }
+        if (url.includes("/members")) {
+          return makeJsonResponse({ members: [] });
         }
         return makeErrorResponse(404, "NOT_FOUND", "Not found");
       });
@@ -186,6 +198,12 @@ describe("DC-2c Workspaces, Invites, Channels, DMs UI", () => {
             ],
           });
         }
+        if (url.includes("/messages") && !url.includes("/members")) {
+          return makeJsonResponse({ messages: [], hasMore: false });
+        }
+        if (url.includes("/members")) {
+          return makeJsonResponse({ members: [] });
+        }
         return makeErrorResponse(404, "NOT_FOUND", "Not found");
       });
       vi.stubGlobal("fetch", fetchMock);
@@ -222,13 +240,19 @@ describe("DC-2c Workspaces, Invites, Channels, DMs UI", () => {
       // Explicit Join click triggers redemption
       fireEvent.click(screen.getByRole("button", { name: /^join$/i }));
       await waitFor(() => expect(redeemCalls).toBe(1));
-      expect(await screen.findByText(/messages arrive in dc-3/i)).toBeInTheDocument();
+      expect(await screen.findByLabelText(/message #general/i)).toBeInTheDocument();
     });
 
     it("shows invalid/expired message when redeem fails", async () => {
       const fetchMock = vi.fn().mockImplementation(async (url: string) => {
         if (url === "/api/v1/invites/redeem") {
           return makeErrorResponse(404, "NOT_FOUND", "Invite expired");
+        }
+        if (url.includes("/messages") && !url.includes("/members")) {
+          return makeJsonResponse({ messages: [], hasMore: false });
+        }
+        if (url.includes("/members")) {
+          return makeJsonResponse({ members: [] });
         }
         return makeErrorResponse(404, "NOT_FOUND", "Not found");
       });
@@ -309,6 +333,12 @@ describe("DC-2c Workspaces, Invites, Channels, DMs UI", () => {
             },
           });
         }
+        if (url.includes("/messages") && !url.includes("/members")) {
+          return makeJsonResponse({ messages: [], hasMore: false });
+        }
+        if (url.includes("/members")) {
+          return makeJsonResponse({ members: [] });
+        }
         return makeErrorResponse(404, "NOT_FOUND", "Not found");
       });
       vi.stubGlobal("fetch", fetchMock);
@@ -372,6 +402,12 @@ describe("DC-2c Workspaces, Invites, Channels, DMs UI", () => {
         }
         if (url === "/api/v1/workspaces/ws-1/invites") {
           return makeJsonResponse({ invites: [] });
+        }
+        if (url.includes("/messages") && !url.includes("/members")) {
+          return makeJsonResponse({ messages: [], hasMore: false });
+        }
+        if (url.includes("/members")) {
+          return makeJsonResponse({ members: [] });
         }
         return makeErrorResponse(404, "NOT_FOUND", "Not found");
       });
@@ -509,6 +545,12 @@ describe("DC-2c Workspaces, Invites, Channels, DMs UI", () => {
             ],
           });
         }
+        if (url.includes("/messages") && !url.includes("/members")) {
+          return makeJsonResponse({ messages: [], hasMore: false });
+        }
+        if (url.includes("/members")) {
+          return makeJsonResponse({ members: [] });
+        }
         return makeErrorResponse(404, "NOT_FOUND", "Not found");
       });
       vi.stubGlobal("fetch", fetchMock);
@@ -554,6 +596,12 @@ describe("DC-2c Workspaces, Invites, Channels, DMs UI", () => {
         }
         if (url === "/api/v1/workspaces/ws-1/channels") {
           return makeErrorResponse(403, "FORBIDDEN", "Access removed");
+        }
+        if (url.includes("/messages") && !url.includes("/members")) {
+          return makeJsonResponse({ messages: [], hasMore: false });
+        }
+        if (url.includes("/members")) {
+          return makeJsonResponse({ members: [] });
         }
         return makeErrorResponse(404, "NOT_FOUND", "Not found");
       });

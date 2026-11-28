@@ -56,3 +56,15 @@
 - **Heartbeat:** Protocol-level WS `ping` every `15 s` (terminates sockets unresponsive by next cycle), plus app-level `ping`/`pong`.
 - **Typing Throttle:** Server drops duplicate `typing` frames faster than once every `3 s` per `(socket, channel)`. Every `typing` frame counts toward the `30` frames / `10 s` socket limit.
 - **Presence ZSET (`presence:u:<userId>`):** Each authenticated socket is scored at `now + 45 s` (refreshed on WS `pong` & app `ping`), `EXPIRE 120 s` on writes, stale entries pruned with `ZREMRANGEBYSCORE`, and `ZREM` on close. Disconnects start a `5 s` grace timer before publishing `presence.changed { online: false }` (preventing reload flapping); `GET /api/v1/workspaces/:workspaceId/presence` snapshots up to `500` members via pipelined `ZCOUNT`.
+
+## Client Reconnect, Heartbeat & Catch-up
+
+- **Same-Origin Proxy Connection:** The browser connects to `/api/ws` (proxied in Vite to `/ws` with `changeOrigin: false` so `Origin` remains `WEB_ORIGIN`), requests a single-use ticket from `POST /api/v1/auth/ws-ticket`, and sends `{ v: 1, type: "auth", ticket }` as the first frame.
+- **Heartbeat & Timeout:** Client sends `{ v: 1, type: "ping" }` every `15 s` and closes/reconnects if no `{ v: 1, type: "pong" }` arrives within `10 s`.
+- **Full-Jitter Exponential Backoff:** Reconnect delay is `random() * min(30_000, 1_000 * 2 ** attempt)` (resets attempt counter after `10 s` stable open).
+  - `4401`: performs one token refresh via `/api/v1/auth/refresh` and reconnects; logs out if refresh fails.
+  - `4403`: clears workspace caches, shows access-removed notice, and navigates to `/`.
+  - `4409`: transitions to manual reconnect state (`"Connected in another tab/window"`).
+  - `4429`: waits at least `30_000 ms` before reconnecting.
+  - `4400`: stops reconnecting (`console.error` in dev).
+- **Catch-up:** After WS reconnects or browser tab returns to `visible`, the open channel fetches `GET .../messages?after=<lastKnownId>&limit=50` (up to `5` pages) plus a fresh latest page (`limit=50`) merged by `id` to reconcile edits, deletes, and reactions (resetting to the fresh latest page if the gap exceeds `5` pages).

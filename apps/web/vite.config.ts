@@ -8,6 +8,12 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
+      "/api/ws": {
+        target: "http://localhost:4000",
+        ws: true,
+        changeOrigin: false,
+        rewrite: (path) => path.replace(/^\/api\/ws/, "/ws"),
+      },
       "/api": {
         target: "http://localhost:4000",
         changeOrigin: false,

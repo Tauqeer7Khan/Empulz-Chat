@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   ArchiveRestore,
@@ -17,15 +17,44 @@ import {
 import { hasRole, type WorkspaceRole } from "@empulz/shared";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
+import { ApiError } from "../../lib/api-client";
+import {
+  addOptimisticMessage,
+  applyServerEvent,
+  discardOptimisticMessage,
+  EMPTY_MESSAGE_CACHE,
+  markOptimisticFailed,
+  mergePage,
+  messageKeys,
+  resolveOptimisticMessage,
+  toggleOptimisticReaction,
+  type CachedMessage,
+  type ChannelMessageCache,
+} from "../../lib/message-cache";
+import {
+  addReaction,
+  catchUpChannelMessages,
+  deleteMessage,
+  editMessage,
+  listMessages,
+  postMessage,
+  removeReaction,
+} from "../../lib/messages-api";
 import {
   archiveChannel,
+  joinChannel,
   leaveChannel,
+  listWorkspaceMembers,
   unarchiveChannel,
   updateChannel,
   workspaceKeys,
   type ChannelDto,
 } from "../../lib/workspace-api";
+import { useAuthStore } from "../../stores/auth";
+import { manualReconnectRealtime, useRealtimeStore } from "../../stores/realtime";
 import { useUiStore } from "../../stores/ui";
+import { MessageList } from "../messages/message-list";
+import { MessageComposer } from "../messages/message-composer";
 
 interface ChannelAreaProps {
   workspaceId: string;
@@ -38,6 +67,10 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
+  const currentUserDisplayName = useAuthStore((s) => s.user?.displayName ?? "You");
+  const realtimeStatus = useRealtimeStore((s) => s.status);
+  const reconnectSeq = useRealtimeStore((s) => s.reconnectSeq);
+
   const drawerOpen = useUiStore((s) => s.drawerOpen);
   const toggleDrawer = useUiStore((s) => s.toggleDrawer);
   const showToast = useUiStore((s) => s.showToast);
@@ -49,6 +82,10 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
+  const [isJoining, setIsJoining] = useState(false);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+
+  const lastHandledReconnectRef = useRef(reconnectSeq);
 
   const isDm = channel.type === "dm";
   const isGeneral = !isDm && channel.name === "general";
@@ -56,6 +93,55 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   const canManage = !isDm && (hasRole(myRole, "admin") || channel.createdBy === currentUserId);
 
   const displayName = isDm ? (channel.otherUser?.displayName ?? "Direct Message") : channel.name;
+  const cacheKey = messageKeys.channel(workspaceId, channel.id);
+
+  const messagesQuery = useQuery<ChannelMessageCache>({
+    queryKey: cacheKey,
+    queryFn: async () => {
+      const res = await listMessages(workspaceId, channel.id, { limit: 50 });
+      const prev = queryClient.getQueryData<ChannelMessageCache>(cacheKey);
+      return mergePage(prev, res.messages, { hasMore: res.hasMore, replaceAll: true });
+    },
+    retry: false,
+  });
+
+  const membersQuery = useQuery({
+    queryKey: workspaceKeys.members(workspaceId),
+    queryFn: () => listWorkspaceMembers(workspaceId),
+    enabled: Boolean(workspaceId) && channel.isMember,
+    retry: false,
+  });
+
+  const runCatchUp = useCallback(async () => {
+    try {
+      const current = queryClient.getQueryData<ChannelMessageCache>(cacheKey);
+      const next = await catchUpChannelMessages(current, workspaceId, channel.id);
+      queryClient.setQueryData<ChannelMessageCache>(cacheKey, next);
+    } catch {
+      // Transient catch-up failure leaves existing cache intact
+    }
+  }, [cacheKey, channel.id, queryClient, workspaceId]);
+
+  // Catch up after every WS reconnect
+  useEffect(() => {
+    if (reconnectSeq > lastHandledReconnectRef.current) {
+      lastHandledReconnectRef.current = reconnectSeq;
+      void runCatchUp();
+    }
+  }, [reconnectSeq, runCatchUp]);
+
+  // Catch up when tab returns to visible state
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void runCatchUp();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [runCatchUp]);
 
   const startEditingTopic = () => {
     if (isDm) return;
@@ -123,6 +209,169 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
       setIsArchiving(false);
     }
   };
+
+  const dispatchMessagePost = async (clientMsgId: string, body: string, mentions: string[]) => {
+    try {
+      const serverMessage = await postMessage(workspaceId, channel.id, {
+        clientMsgId,
+        body,
+        mentions,
+      });
+      queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
+        resolveOptimisticMessage(prev, clientMsgId, serverMessage),
+      );
+    } catch (err) {
+      let errorMessage = "Failed to send";
+      let retryAfterSeconds: number | undefined;
+      if (err instanceof ApiError && err.statusCode === 429) {
+        retryAfterSeconds = err.retryAfter;
+        errorMessage = err.retryAfter ? `Slow down — retry in ${err.retryAfter}s` : "Slow down";
+      } else if (err instanceof Error && err.message) {
+        errorMessage = err.message;
+      }
+
+      queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
+        markOptimisticFailed(prev, clientMsgId, { errorMessage, retryAfterSeconds }),
+      );
+    }
+  };
+
+  const handleSendMessage = (body: string, mentions: string[]) => {
+    const clientMsgId = crypto.randomUUID();
+    queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
+      addOptimisticMessage(prev, {
+        clientMsgId,
+        channelId: channel.id,
+        authorId: currentUserId,
+        authorDisplayName: currentUserDisplayName,
+        body,
+        mentions,
+      }),
+    );
+    void dispatchMessagePost(clientMsgId, body, mentions);
+  };
+
+  const handleRetrySend = (message: CachedMessage) => {
+    if (!message.clientMsgId || message.body === null) return;
+    const clientMsgId = message.clientMsgId;
+    const body = message.body;
+    const mentions = message.optimisticMentions ?? message.mentions ?? [];
+
+    queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
+      addOptimisticMessage(prev, {
+        clientMsgId,
+        channelId: channel.id,
+        authorId: currentUserId,
+        authorDisplayName: currentUserDisplayName,
+        body,
+        mentions,
+        createdAt: message.createdAt,
+      }),
+    );
+    void dispatchMessagePost(clientMsgId, body, mentions);
+  };
+
+  const handleDiscardPending = (clientMsgId: string) => {
+    queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
+      discardOptimisticMessage(prev, clientMsgId),
+    );
+  };
+
+  const handleLoadOlder = async () => {
+    if (isLoadingOlder) return;
+    const current = queryClient.getQueryData<ChannelMessageCache>(cacheKey) ?? EMPTY_MESSAGE_CACHE;
+    const oldestConfirmed = current.messages.find(
+      (m) => m.optimisticStatus !== "pending" && m.optimisticStatus !== "failed",
+    );
+    if (!oldestConfirmed) return;
+
+    setIsLoadingOlder(true);
+    try {
+      const page = await listMessages(workspaceId, channel.id, {
+        before: oldestConfirmed.id,
+        limit: 50,
+      });
+      queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
+        mergePage(prev, page.messages, { hasMore: page.hasMore }),
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to load older messages", "error");
+    } finally {
+      setIsLoadingOlder(false);
+    }
+  };
+
+  const handleSaveEdit = async (messageId: string, newBody: string) => {
+    try {
+      const updated = await editMessage(workspaceId, channel.id, messageId, newBody);
+      queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
+        applyServerEvent(prev, { type: "message.updated", data: updated }, currentUserId),
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to save edit", "error");
+      throw err;
+    }
+  };
+
+  const handleDeleteMessage = async (messageId: string) => {
+    try {
+      await deleteMessage(workspaceId, channel.id, messageId);
+      queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
+        applyServerEvent(
+          prev,
+          {
+            type: "message.deleted",
+            data: { id: messageId, deletedAt: new Date().toISOString() },
+          },
+          currentUserId,
+        ),
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to delete message", "error");
+      throw err;
+    }
+  };
+
+  const handleToggleReaction = async (
+    messageId: string,
+    emoji: string,
+    currentlyReacted: boolean,
+  ) => {
+    const add = !currentlyReacted;
+    const snapshot = queryClient.getQueryData<ChannelMessageCache>(cacheKey);
+    queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
+      toggleOptimisticReaction(prev, messageId, emoji, add),
+    );
+    try {
+      if (add) {
+        await addReaction(workspaceId, channel.id, messageId, emoji);
+      } else {
+        await removeReaction(workspaceId, channel.id, messageId, emoji);
+      }
+    } catch (err) {
+      queryClient.setQueryData<ChannelMessageCache>(cacheKey, snapshot);
+      showToast(err instanceof Error ? err.message : "Failed to update reaction", "error");
+    }
+  };
+
+  const handleJoinChannel = async () => {
+    if (isJoining) return;
+    setIsJoining(true);
+    try {
+      await joinChannel(workspaceId, channel.id);
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.channels(workspaceId) });
+      await queryClient.invalidateQueries({
+        queryKey: workspaceKeys.channelDetail(workspaceId, channel.id),
+      });
+      await runCatchUp();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to join channel", "error");
+    } finally {
+      setIsJoining(false);
+    }
+  };
+
+  const messageState = messagesQuery.data ?? EMPTY_MESSAGE_CACHE;
 
   return (
     <main id="main-content" className="flex-1 flex flex-col min-w-0 bg-background">
@@ -252,16 +501,66 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         </div>
       </header>
 
-      {/* Main Message Feed Placeholder (Messages UI arrives in DC-3) */}
-      <div className="flex-1 overflow-y-auto p-6 flex flex-col justify-center items-center text-center">
-        <div className="h-12 w-12 rounded-full bg-surface border border-border flex items-center justify-center text-primary mb-3">
-          <MessageSquare className="h-6 w-6" />
+      {/* Realtime status banners */}
+      {realtimeStatus === "reconnecting" && (
+        <div
+          role="status"
+          className="px-4 py-1 text-xs bg-surface/60 border-b border-border text-muted flex items-center gap-1.5"
+        >
+          <Loader2 className="h-3 w-3 animate-spin" />
+          Reconnecting...
         </div>
-        <h2 className="text-lg font-medium text-text mb-1">
-          {isDm ? `Conversation with ${displayName}` : `#${displayName}`}
-        </h2>
-        <p className="text-sm text-muted max-w-sm">Messages arrive in DC-3</p>
-      </div>
+      )}
+      {realtimeStatus === "closed_elsewhere" && (
+        <div
+          role="alert"
+          className="px-4 py-1.5 text-xs bg-danger/10 border-b border-danger/20 text-text flex items-center justify-between gap-2"
+        >
+          <span>Connected in another tab/window</span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={manualReconnectRealtime}
+            className="h-6 text-xs"
+          >
+            Reconnect
+          </Button>
+        </div>
+      )}
+
+      {/* Main Message List */}
+      <MessageList
+        key={`list-${channel.id}`}
+        messages={messageState.messages}
+        hasMore={messageState.hasMore}
+        isLoading={messagesQuery.isLoading}
+        isError={messagesQuery.isError}
+        isLoadingOlder={isLoadingOlder}
+        currentUserId={currentUserId}
+        myRole={myRole}
+        isArchived={isArchived}
+        onRetryLoad={() => void messagesQuery.refetch()}
+        onLoadOlder={handleLoadOlder}
+        onRetrySend={handleRetrySend}
+        onDiscardPending={handleDiscardPending}
+        onSaveEdit={handleSaveEdit}
+        onDeleteMessage={handleDeleteMessage}
+        onToggleReaction={(id, emoji, currentlyReacted) => {
+          void handleToggleReaction(id, emoji, currentlyReacted);
+        }}
+      />
+
+      {/* Message Composer */}
+      <MessageComposer
+        key={`composer-${channel.id}`}
+        channelName={displayName}
+        isArchived={isArchived}
+        isMember={channel.isMember}
+        isJoining={isJoining}
+        members={membersQuery.data ?? []}
+        onJoinChannel={handleJoinChannel}
+        onSendMessage={handleSendMessage}
+      />
 
       {/* Archive / Unarchive Confirm Dialog */}
       <Dialog open={archiveConfirmOpen} onOpenChange={setArchiveConfirmOpen}>

@@ -8,7 +8,9 @@ import { ProtectedRoute, GuestRoute } from "./components/route-guards";
 import { useAuthStore } from "./stores/auth";
 import { useUiStore } from "./stores/ui";
 import { clearLastWorkspaceId } from "./lib/workspace-api";
+import { clearAllMessageCaches } from "./lib/message-cache";
 import { queryClient } from "./lib/query-client";
+import { disconnectRealtime } from "./stores/realtime";
 import { StatusView } from "./views/status-view";
 import { NotFoundView } from "./views/not-found-view";
 import { LoginView } from "./views/login-view";
@@ -39,7 +41,9 @@ export function RootLayout() {
   }, [toast, dismissToast]);
 
   const handleLogout = async () => {
+    disconnectRealtime();
     await logout();
+    clearAllMessageCaches(queryClient);
     clearPendingInviteToken();
     clearLastWorkspaceId();
     dismissToast();
