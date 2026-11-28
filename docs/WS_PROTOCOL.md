@@ -34,7 +34,7 @@
 | `typing.started`                                                                                      | `v: 1`, `type`, `workspaceId`, `channelId`, `ts`, `data: { userId }`                                                | Ephemeral typing broadcast to other channel members (never echoed to sender)                |
 | `presence.changed`                                                                                    | `v: 1`, `type`, `workspaceId`, `ts`, `data: { userId, online }`                                                     | Workspace-wide user online/offline broadcast (channel-less)                                 |
 | `member.status_updated`                                                                               | `v: 1`, `type`, `workspaceId`, `ts`, `data: { userId, customStatusText, customStatusEmoji, customStatusExpiresAt }` | Workspace-wide member custom status broadcast (channel-less)                                |
-| `member.status_updated`                                                                               | `v: 1`, `type`, `workspaceId`, `ts`, `data: { userId, customStatusText, customStatusEmoji, customStatusExpiresAt }` | Workspace-wide member custom status broadcast (channel-less) |
+| `member.status_updated`                                                                               | `v: 1`, `type`, `workspaceId`, `ts`, `data: { userId, customStatusText, customStatusEmoji, customStatusExpiresAt }` | Workspace-wide member custom status broadcast (channel-less)                                |
 
 ## Close Codes
 
