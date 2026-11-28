@@ -35,11 +35,12 @@ export function ChannelMembersDrawer({ workspaceId, channel, onClose }: ChannelM
   const workspaceMembersQuery = useQuery({
     queryKey: workspaceKeys.members(workspaceId),
     queryFn: () => listWorkspaceMembers(workspaceId),
-    enabled: channel.type === "private",
+    retry: false,
   });
 
   const channelMembers = channelMembersQuery.data ?? [];
   const memberIdSet = new Set(channelMembers.map((m) => m.userId));
+  const workspaceMemberById = new Map((workspaceMembersQuery.data ?? []).map((wm) => [wm.id, wm]));
 
   const addableWorkspaceMembers =
     channel.type === "private"
@@ -137,25 +138,39 @@ export function ChannelMembersDrawer({ workspaceId, channel, onClose }: ChannelM
           </div>
         ) : (
           <ul className="space-y-2">
-            {channelMembers.map((member) => (
-              <li
-                key={member.userId}
-                className="flex items-center justify-between gap-2 p-2 rounded-lg bg-background border border-border/60"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-text truncate">
-                    <PresenceDot online={Boolean(presenceMap?.[member.userId])} />
-                    <span className="truncate">{member.displayName}</span>
+            {channelMembers.map((member) => {
+              const wsMeta = workspaceMemberById.get(member.userId);
+              const statusEmoji = member.customStatusEmoji ?? wsMeta?.customStatusEmoji ?? null;
+              const statusText = member.customStatusText ?? wsMeta?.customStatusText ?? null;
+              return (
+                <li
+                  key={member.userId}
+                  className="flex items-center justify-between gap-2 p-2 rounded-lg bg-background border border-border/60"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-text truncate">
+                      <PresenceDot online={Boolean(presenceMap?.[member.userId])} />
+                      <span className="truncate">{member.displayName}</span>
+                      {(statusEmoji || statusText) && (
+                        <span
+                          title={statusText ?? undefined}
+                          aria-label={statusText ?? "Custom status"}
+                          className="shrink-0"
+                        >
+                          {statusEmoji ?? "💬"}
+                        </span>
+                      )}
+                    </div>
+                    {member.email && (
+                      <div className="text-[11px] text-muted truncate">{member.email}</div>
+                    )}
                   </div>
-                  {member.email && (
-                    <div className="text-[11px] text-muted truncate">{member.email}</div>
-                  )}
-                </div>
-                <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-surface border border-border text-muted shrink-0">
-                  {member.role}
-                </span>
-              </li>
-            ))}
+                  <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-surface border border-border text-muted shrink-0">
+                    {member.role}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

@@ -1,4 +1,9 @@
-import type { GitHubIntegrationStatusDto, WorkspaceRole } from "@empulz/shared";
+import type {
+  GitHubIntegrationStatusDto,
+  GoogleCalendarIntegrationStatusDto,
+  UpdateMemberStatusInput,
+  WorkspaceRole,
+} from "@empulz/shared";
 import { apiClient } from "./api-client";
 import { clearWorkspaceMessageCaches } from "./message-cache";
 import { queryClient } from "./query-client";
@@ -18,6 +23,9 @@ export interface WorkspaceMemberDto {
   role: WorkspaceRole;
   joinedAt: string;
   email?: string;
+  customStatusText?: string | null;
+  customStatusEmoji?: string | null;
+  customStatusExpiresAt?: string | null;
 }
 
 export interface WorkspaceInviteDto {
@@ -84,6 +92,9 @@ export interface ChannelMemberDto {
   email?: string;
   role: WorkspaceRole;
   joinedAt: string;
+  customStatusText?: string | null;
+  customStatusEmoji?: string | null;
+  customStatusExpiresAt?: string | null;
 }
 
 export const LAST_WORKSPACE_KEY = "empulz.lastWorkspaceId";
@@ -181,6 +192,8 @@ export const workspaceKeys = {
     ["workspace", workspaceId, "channel", channelId, "members"] as const,
   githubStatus: (workspaceId: string) =>
     ["workspace", workspaceId, "integrations", "github", "status"] as const,
+  googleCalendarStatus: (workspaceId: string) =>
+    ["workspace", workspaceId, "integrations", "google", "status"] as const,
 };
 
 // API Calls
@@ -375,4 +388,52 @@ export async function disconnectGitHub(workspaceId: string): Promise<{ disconnec
   return apiClient<{ disconnected: boolean }>(`/workspaces/${workspaceId}/integrations/github`, {
     method: "DELETE",
   });
+}
+
+export type { GoogleCalendarIntegrationStatusDto };
+
+export async function getGoogleCalendarStatus(
+  workspaceId: string,
+): Promise<GoogleCalendarIntegrationStatusDto> {
+  return apiClient<GoogleCalendarIntegrationStatusDto>(
+    `/workspaces/${workspaceId}/integrations/google/status`,
+  );
+}
+
+export async function connectGoogleCalendar(
+  workspaceId: string,
+): Promise<{ authorizeUrl: string }> {
+  return apiClient<{ authorizeUrl: string }>(
+    `/workspaces/${workspaceId}/integrations/google/connect`,
+    { method: "POST" },
+  );
+}
+
+export async function disconnectGoogleCalendar(
+  workspaceId: string,
+): Promise<{ disconnected: boolean }> {
+  return apiClient<{ disconnected: boolean }>(`/workspaces/${workspaceId}/integrations/google`, {
+    method: "DELETE",
+  });
+}
+
+export interface MemberStatusDto {
+  userId: string;
+  customStatusText: string | null;
+  customStatusEmoji: string | null;
+  customStatusExpiresAt: string | null;
+}
+
+export async function updateCustomStatus(
+  workspaceId: string,
+  input: UpdateMemberStatusInput,
+): Promise<MemberStatusDto> {
+  const data = await apiClient<{ status: MemberStatusDto }>(
+    `/workspaces/${workspaceId}/members/me/status`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    },
+  );
+  return data.status;
 }

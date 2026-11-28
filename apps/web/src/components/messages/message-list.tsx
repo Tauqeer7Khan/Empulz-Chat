@@ -129,6 +129,8 @@ export function MessageList({
     hasUnread: hasInitialUnread,
   }));
 
+  const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
+
   const mentionTargets = useMemo<MentionTarget[]>(
     () => members.map((m) => ({ userId: m.id, displayName: m.displayName })),
     [members],
@@ -391,19 +393,34 @@ export function MessageList({
                       )}
 
                       <div className="flex-1 min-w-0">
-                        {!grouped && (
-                          <div className="flex items-baseline gap-2 mb-0.5">
-                            <span className="text-sm font-semibold text-text">
-                              {msg.author.displayName}
-                            </span>
-                            <span className="text-[11px] text-muted">
-                              {formatMessageTime(msg.createdAt)}
-                            </span>
-                            {isPending && (
-                              <span className="text-[11px] text-muted">Sending...</span>
-                            )}
-                          </div>
-                        )}
+                        {!grouped &&
+                          (() => {
+                            const authorMeta = memberById.get(msg.authorId);
+                            const statusEmoji = authorMeta?.customStatusEmoji ?? null;
+                            const statusText = authorMeta?.customStatusText ?? null;
+                            return (
+                              <div className="flex items-baseline gap-2 mb-0.5">
+                                <span className="text-sm font-semibold text-text">
+                                  {msg.author.displayName}
+                                </span>
+                                {(statusEmoji || statusText) && (
+                                  <span
+                                    title={statusText ?? undefined}
+                                    aria-label={statusText ?? "Custom status"}
+                                    className="text-xs leading-none"
+                                  >
+                                    {statusEmoji ?? "💬"}
+                                  </span>
+                                )}
+                                <span className="text-[11px] text-muted">
+                                  {formatMessageTime(msg.createdAt)}
+                                </span>
+                                {isPending && (
+                                  <span className="text-[11px] text-muted">Sending...</span>
+                                )}
+                              </div>
+                            );
+                          })()}
 
                         {isDeleted ? (
                           <p className="text-sm italic text-muted">This message was deleted</p>

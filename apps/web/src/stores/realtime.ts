@@ -11,7 +11,13 @@ import {
 import { markChannelRead } from "../lib/messages-api";
 import { queryClient } from "../lib/query-client";
 import { RealtimeClient, type RealtimeIncomingFrame, type RealtimeStatus } from "../lib/realtime";
-import { clearWorkspaceCache, workspaceKeys, type ChannelDto } from "../lib/workspace-api";
+import {
+  clearWorkspaceCache,
+  workspaceKeys,
+  type ChannelDto,
+  type ChannelMemberDto,
+  type WorkspaceMemberDto,
+} from "../lib/workspace-api";
 import { useAuthStore } from "./auth";
 import { useUiStore } from "./ui";
 
@@ -305,6 +311,56 @@ export function handleRealtimeFrame(frame: RealtimeIncomingFrame): void {
           },
         },
       }));
+    }
+    return;
+  }
+
+  if (frame.type === "member.status_updated" && frame.workspaceId) {
+    const payload = frame.data as
+      | {
+          userId?: string;
+          customStatusText?: string | null;
+          customStatusEmoji?: string | null;
+          customStatusExpiresAt?: string | null;
+        }
+      | undefined;
+    if (payload?.userId) {
+      queryClient.setQueryData<WorkspaceMemberDto[]>(
+        workspaceKeys.members(frame.workspaceId),
+        (prev) => {
+          if (!prev) return prev;
+          return prev.map((m) =>
+            m.id === payload.userId
+              ? {
+                  ...m,
+                  customStatusText: payload.customStatusText ?? null,
+                  customStatusEmoji: payload.customStatusEmoji ?? null,
+                  customStatusExpiresAt: payload.customStatusExpiresAt ?? null,
+                }
+              : m,
+          );
+        },
+      );
+
+      queryClient.setQueriesData<ChannelMemberDto[]>(
+        {
+          queryKey: ["workspace", frame.workspaceId, "channel"],
+          predicate: (q) => q.queryKey[4] === "members",
+        },
+        (prev) => {
+          if (!Array.isArray(prev)) return prev;
+          return prev.map((cm) =>
+            cm.userId === payload.userId
+              ? {
+                  ...cm,
+                  customStatusText: payload.customStatusText ?? null,
+                  customStatusEmoji: payload.customStatusEmoji ?? null,
+                  customStatusExpiresAt: payload.customStatusExpiresAt ?? null,
+                }
+              : cm,
+          );
+        },
+      );
     }
     return;
   }

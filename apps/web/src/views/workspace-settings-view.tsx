@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from "react-route
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  Calendar,
   Check,
   Copy,
   GitBranch,
@@ -22,9 +23,12 @@ import {
   buildInviteUrl,
   clearWorkspaceCache,
   connectGitHub,
+  connectGoogleCalendar,
   createWorkspaceInvite,
   disconnectGitHub,
+  disconnectGoogleCalendar,
   getGitHubStatus,
+  getGoogleCalendarStatus,
   getWorkspacePresence,
   listWorkspaceInvites,
   listWorkspaceMembers,
@@ -57,8 +61,14 @@ export function WorkspaceSettingsView() {
       location.search || (typeof window !== "undefined" ? window.location.search : "");
     return new URLSearchParams(searchStr).get("github") === "connected";
   });
-  const handledGitHubReturnRef = useRef(false);
+  const [googleConnectedBanner, setGoogleConnectedBanner] = useState(() => {
+    const searchStr =
+      location.search || (typeof window !== "undefined" ? window.location.search : "");
+    return new URLSearchParams(searchStr).get("google") === "connected";
+  });
+  const handledOAuthReturnRef = useRef(false);
   const [isGitHubPending, setIsGitHubPending] = useState(false);
+  const [isGooglePending, setIsGooglePending] = useState(false);
 
   // Invite form state
   const [maxUsesInput, setMaxUsesInput] = useState("");
@@ -113,17 +123,32 @@ export function WorkspaceSettingsView() {
     retry: false,
   });
 
+  const googleStatusQuery = useQuery({
+    queryKey: workspaceKeys.googleCalendarStatus(workspaceId ?? ""),
+    queryFn: () => getGoogleCalendarStatus(workspaceId!),
+    enabled: Boolean(workspaceId),
+    retry: false,
+  });
+
   useEffect(() => {
-    if (handledGitHubReturnRef.current) return;
+    if (handledOAuthReturnRef.current) return;
     const searchStr =
       location.search || (typeof window !== "undefined" ? window.location.search : "");
     const searchParams = new URLSearchParams(searchStr);
-    if (searchParams.get("github") === "connected") {
-      handledGitHubReturnRef.current = true;
-      showToast("GitHub account connected");
+    const hasGithub = searchParams.get("github") === "connected";
+    const hasGoogle = searchParams.get("google") === "connected";
+    if (hasGithub || hasGoogle) {
+      handledOAuthReturnRef.current = true;
+      if (hasGithub) {
+        showToast("GitHub account connected");
+      }
+      if (hasGoogle) {
+        showToast("Google Calendar connected");
+      }
       if (typeof window !== "undefined") {
         const url = new URL(window.location.href);
         url.searchParams.delete("github");
+        url.searchParams.delete("google");
         window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
       }
     }
@@ -275,6 +300,42 @@ export function WorkspaceSettingsView() {
     }
   };
 
+  const handleConnectGoogle = async () => {
+    if (isGooglePending) return;
+    setActionError(null);
+    setIsGooglePending(true);
+    try {
+      const { authorizeUrl } = await connectGoogleCalendar(workspaceId);
+      const parsed = new URL(authorizeUrl);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+        throw new Error("Invalid Google authorization URL");
+      }
+      window.location.assign(parsed.toString());
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to start Google Calendar setup");
+      setIsGooglePending(false);
+    }
+  };
+
+  const handleDisconnectGoogle = async () => {
+    if (isGooglePending) return;
+    setActionError(null);
+    setIsGooglePending(true);
+    try {
+      await disconnectGoogleCalendar(workspaceId);
+      await queryClient.invalidateQueries({
+        queryKey: workspaceKeys.googleCalendarStatus(workspaceId),
+      });
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.members(workspaceId) });
+      setGoogleConnectedBanner(false);
+      showToast("Google Calendar disconnected");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to disconnect Google Calendar");
+    } finally {
+      setIsGooglePending(false);
+    }
+  };
+
   if (workspacesQuery.isLoading || !activeWorkspace) {
     return (
       <div role="status" className="flex-1 flex items-center justify-center p-6 text-sm text-muted">
@@ -334,10 +395,30 @@ export function WorkspaceSettingsView() {
             </div>
           )}
 
+          {googleConnectedBanner && (
+            <div
+              role="status"
+              className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-sm flex items-center justify-between gap-2"
+            >
+              <span>Google Calendar connected successfully.</span>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setGoogleConnectedBanner(false)}
+                className="text-xs"
+              >
+                Dismiss
+              </Button>
+            </div>
+          )}
+
           {/* Integrations Section */}
           <section aria-label="Integrations" className="space-y-3">
             <h2 className="text-sm font-semibold text-text">Integrations</h2>
-            <div className="bg-surface border border-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+            <div
+              data-testid="integration-github"
+              className="bg-surface border border-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-4"
+            >
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <GitBranch className="h-4 w-4 text-text" />
@@ -403,6 +484,74 @@ export function WorkspaceSettingsView() {
                   >
                     {isGitHubPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                     Connect GitHub
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <div
+              data-testid="integration-google-calendar"
+              className="bg-surface border border-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-4"
+            >
+              <div className="space-y-1 max-w-xl">
+                <div className="flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-text" />
+                  <span className="text-sm font-semibold text-text">Google Calendar</span>
+                  {googleStatusQuery.data && !googleStatusQuery.data.configured ? (
+                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-background border border-border text-muted">
+                      Not configured on server
+                    </span>
+                  ) : googleStatusQuery.data?.connected ? (
+                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-medium">
+                      Connected as {googleStatusQuery.data.accountEmail ?? "Google account"}
+                    </span>
+                  ) : googleStatusQuery.isSuccess ? (
+                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-background border border-border text-muted">
+                      Not connected
+                    </span>
+                  ) : null}
+                </div>
+
+                {googleStatusQuery.isLoading ? (
+                  <p className="text-xs text-muted">Checking Google Calendar status...</p>
+                ) : googleStatusQuery.data && !googleStatusQuery.data.configured ? (
+                  <p className="text-xs text-muted">
+                    Google Calendar OAuth is not configured on this server. Ask an operator to set
+                    Google OAuth credentials.
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted">
+                    Automatically sets your status to 📅 &apos;In a meeting&apos; during scheduled
+                    Google Calendar events without overriding your manual status.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {googleStatusQuery.data?.connected ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={isGooglePending}
+                    onClick={() => void handleDisconnectGoogle()}
+                    className="gap-1.5"
+                  >
+                    {isGooglePending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Disconnect
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    disabled={
+                      isGooglePending ||
+                      googleStatusQuery.isLoading ||
+                      googleStatusQuery.data?.configured === false
+                    }
+                    onClick={() => void handleConnectGoogle()}
+                    className="gap-1.5"
+                  >
+                    {isGooglePending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Connect Google Calendar
                   </Button>
                 )}
               </div>

@@ -28,8 +28,10 @@ import {
   type WorkspaceDto,
 } from "../../lib/workspace-api";
 import { useUiStore } from "../../stores/ui";
+import { useAuthStore } from "../../stores/auth";
 import { useRealtimeStore } from "../../stores/realtime";
 import { PresenceDot } from "./presence-dot";
+import { StatusModal } from "./status-modal";
 
 interface ChannelSidebarProps {
   workspace: WorkspaceDto;
@@ -47,6 +49,7 @@ export function ChannelSidebar({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
+  const currentUser = useAuthStore((s) => s.user);
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen);
   const showToast = useUiStore((s) => s.showToast);
@@ -55,6 +58,7 @@ export function ChannelSidebar({
   const [createOpen, setCreateOpen] = useState(false);
   const [browseOpen, setBrowseOpen] = useState(false);
   const [dmOpen, setDmOpen] = useState(false);
+  const [statusModalOpen, setStatusModalOpen] = useState(false);
 
   // Create channel form state
   const [chanName, setChanName] = useState("");
@@ -72,8 +76,13 @@ export function ChannelSidebar({
   const membersQuery = useQuery({
     queryKey: workspaceKeys.members(workspace.id),
     queryFn: () => listWorkspaceMembers(workspace.id),
-    enabled: dmOpen,
+    enabled: Boolean(workspace.id),
+    retry: false,
   });
+
+  const selfMember = currentUser?.id
+    ? (membersQuery.data ?? []).find((m) => m.id === currentUser.id)
+    : undefined;
 
   // Derived lists from single GET /channels response (archived channels hidden)
   const joinedChannels = channels.filter(
@@ -528,6 +537,48 @@ export function ChannelSidebar({
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Sidebar User Status Footer */}
+      {currentUser && (
+        <div className="border-t border-border p-2.5 bg-surface/50">
+          <button
+            type="button"
+            onClick={() => setStatusModalOpen(true)}
+            aria-label="Set custom status"
+            className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-surface transition-colors text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+          >
+            <div className="min-w-0 flex items-center gap-2">
+              <PresenceDot online={Boolean(presenceMap?.[currentUser.id])} />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-text truncate flex items-center gap-1">
+                  <span className="truncate">{currentUser.displayName}</span>
+                  {selfMember?.customStatusEmoji && (
+                    <span
+                      title={selfMember.customStatusText ?? undefined}
+                      aria-label={selfMember.customStatusText ?? "Custom status"}
+                    >
+                      {selfMember.customStatusEmoji}
+                    </span>
+                  )}
+                </div>
+                <div className="text-[11px] text-muted truncate">
+                  {selfMember?.customStatusText ? selfMember.customStatusText : "Set a status"}
+                </div>
+              </div>
+            </div>
+          </button>
+
+          <StatusModal
+            key={`${currentUser.id}-${selfMember?.customStatusEmoji ?? ""}-${selfMember?.customStatusText ?? ""}`}
+            open={statusModalOpen}
+            onOpenChange={setStatusModalOpen}
+            workspaceId={workspace.id}
+            currentUserId={currentUser.id}
+            initialEmoji={selfMember?.customStatusEmoji}
+            initialText={selfMember?.customStatusText}
+          />
+        </div>
+      )}
     </aside>
   );
 }
