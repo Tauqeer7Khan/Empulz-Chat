@@ -3,6 +3,7 @@ import type { FastifyPluginAsync } from "fastify";
 import type { Pool } from "pg";
 import {
   auditLogQuerySchema,
+  createWorkspaceInviteSchema,
   createWorkspaceSchema,
   createInviteSchema,
   redeemInviteSchema,
@@ -24,7 +25,10 @@ import {
 } from "../authz/index.js";
 import { withTenantContext, withInviteLookup } from "../security/rls-context.js";
 import {
+  acceptInviteResponseSchema,
   genericOkSchema,
+  inspectInviteResponseSchema,
+  inviteTokenParamSchema,
   openApiDoc,
   workspaceAuditLogsResponseSchema,
   workspaceDtoSchema,
@@ -447,15 +451,16 @@ export const workspaceRoutes: FastifyPluginAsync<{
   );
 
   // POST /workspaces/:workspaceId/invites (admin+; returns raw token ONCE)
+  // POST /workspaces/:workspaceId/invites
   fastify.post(
     "/workspaces/:workspaceId/invites",
     {
       ...openApiDoc({
         tags: ["Workspaces"],
-        summary: "Create workspace invite",
+        summary: "Create workspace email invite or shareable invite link",
         bearerAuth: true,
         params: workspaceIdParamSchema,
-        body: createInviteSchema,
+        body: z.union([createWorkspaceInviteSchema, createInviteSchema]),
         response: { 201: genericOkSchema },
       }),
       preHandler: [requireAuth, requireWorkspaceMember, requireRole("admin")],
@@ -463,7 +468,136 @@ export const workspaceRoutes: FastifyPluginAsync<{
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const principal = request.principal!;
-      const body = createInviteSchema.parse(request.body ?? {});
+      const rawBody = request.body;
+
+      // Branch 1: Email invitation (Phase 2.1)
+      if (rawBody && typeof rawBody === "object" && "email" in rawBody) {
+        const emailBody = createWorkspaceInviteSchema.parse(rawBody);
+        const rawToken = crypto.randomBytes(32).toString("hex");
+        const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+        const expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+
+        const txResult = await withTenantContext(
+          pool,
+          { workspaceId, userId: principal.userId },
+          async (_tx, client) => {
+            const existingRes = await client.query<{ user_id: string }>(
+              `SELECT wm.user_id
+               FROM workspace_members wm
+               INNER JOIN users u ON u.id = wm.user_id
+               WHERE wm.workspace_id = $1
+                 AND LOWER(u.email) = $2
+                 AND u.deleted_at IS NULL
+               LIMIT 1`,
+              [workspaceId, emailBody.email],
+            );
+            if (existingRes.rows.length > 0) {
+              return { error: "ALREADY_MEMBER" as const };
+            }
+
+            const ctxRes = await client.query<{ workspace_name: string; inviter_name: string }>(
+              `SELECT w.name AS workspace_name, u.display_name AS inviter_name
+               FROM workspaces w
+               JOIN users u ON u.id = $2
+               WHERE w.id = $1`,
+              [workspaceId, principal.userId],
+            );
+            const ctxRow = ctxRes.rows[0];
+            if (!ctxRow) {
+              return { error: "WORKSPACE_NOT_FOUND" as const };
+            }
+
+            const invRes = await client.query<{
+              id: string;
+              email: string;
+              role: "admin" | "member";
+              expires_at: Date;
+            }>(
+              `INSERT INTO workspace_invites (
+                 workspace_id,
+                 token_hash,
+                 email,
+                 role,
+                 created_by,
+                 expires_at,
+                 max_uses,
+                 use_count,
+                 created_at
+               ) VALUES ($1, $2, $3, $4, $5, $6, 1, 0, now())
+               RETURNING id, email, role, expires_at`,
+              [
+                workspaceId,
+                tokenHash,
+                emailBody.email,
+                emailBody.role,
+                principal.userId,
+                expiresAt,
+              ],
+            );
+
+            const row = invRes.rows[0]!;
+            await recordTenantAuditLog(client, {
+              workspaceId,
+              actorId: principal.userId,
+              actorType: "user",
+              action: "workspace.invite_created",
+              metadata: {
+                inviteId: row.id,
+                role: row.role,
+                expiresAt: row.expires_at,
+              },
+              ipAddress: request.ip,
+              userAgent: request.headers["user-agent"],
+            });
+
+            return {
+              ok: true as const,
+              invite: row,
+              workspaceName: ctxRow.workspace_name,
+              inviterName: ctxRow.inviter_name,
+            };
+          },
+        );
+
+        if ("error" in txResult) {
+          if (txResult.error === "ALREADY_MEMBER") {
+            return reply.status(400).send({
+              error: {
+                code: "ALREADY_MEMBER",
+                message: "User is already a member of this workspace",
+                requestId: request.id,
+              },
+            });
+          }
+          return reply.status(404).send({
+            error: { code: "NOT_FOUND", message: "Workspace not found", requestId: request.id },
+          });
+        }
+
+        const inviteUrl = `${config.WEB_ORIGIN}/invite/${rawToken}`;
+        await deps.emailDispatcher?.enqueue({
+          type: "workspace_invite",
+          email: txResult.invite.email,
+          workspaceName: txResult.workspaceName,
+          inviterName: txResult.inviterName,
+          role: txResult.invite.role,
+          token: rawToken,
+          inviteUrl,
+        });
+
+        return reply.status(201).send({
+          ok: true,
+          invite: {
+            id: txResult.invite.id,
+            email: txResult.invite.email,
+            role: txResult.invite.role,
+            expiresAt: txResult.invite.expires_at,
+          },
+        });
+      }
+
+      // Branch 2: Shareable link invitation (DC-2a)
+      const body = createInviteSchema.parse(rawBody ?? {});
 
       const rawToken = crypto.randomBytes(32).toString("hex");
       const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
@@ -545,7 +679,7 @@ export const workspaceRoutes: FastifyPluginAsync<{
         { workspaceId, userId: request.principal!.userId },
         async (_tx, client) => {
           return client.query(
-            `SELECT id, created_by, expires_at, max_uses, use_count, revoked_at, created_at
+            `SELECT id, email, role, created_by, expires_at, max_uses, use_count, accepted_at, revoked_at, created_at
              FROM workspace_invites
              WHERE workspace_id = $1
              ORDER BY created_at DESC`,
@@ -558,18 +692,24 @@ export const workspaceRoutes: FastifyPluginAsync<{
         invites: res.rows.map(
           (r: {
             id: string;
+            email: string | null;
+            role: string;
             created_by: string;
             expires_at: Date;
             max_uses: number | null;
             use_count: number;
+            accepted_at: Date | null;
             revoked_at: Date | null;
             created_at: Date;
           }) => ({
             id: r.id,
+            email: r.email,
+            role: r.role,
             createdBy: r.created_by,
             expiresAt: r.expires_at,
             maxUses: r.max_uses,
             useCount: r.use_count,
+            acceptedAt: r.accepted_at,
             revokedAt: r.revoked_at,
             createdAt: r.created_at,
           }),
@@ -843,6 +983,382 @@ export const workspaceRoutes: FastifyPluginAsync<{
       return reply.status(200).send({
         status: "ok",
         workspaceId: result.workspaceId,
+      });
+    },
+  );
+
+  // GET /invites/:token (public invite preview for /invite/:token flow)
+  fastify.get(
+    "/invites/:token",
+    openApiDoc({
+      tags: ["Workspaces"],
+      summary: "Inspect a pending workspace invitation by token (public)",
+      params: inviteTokenParamSchema,
+      response: { 200: inspectInviteResponseSchema },
+    }),
+    async (request, reply) => {
+      const { token } = inviteTokenParamSchema.parse(request.params);
+      const tokenHash = crypto.createHash("sha256").update(token.trim()).digest("hex");
+
+      const lookup = await withInviteLookup(pool, tokenHash, async (_tx, client) => {
+        const res = await client.query<{
+          id: string;
+          workspace_id: string;
+          email: string | null;
+          role: string;
+          created_by: string;
+          expires_at: Date;
+          max_uses: number | null;
+          use_count: number;
+          accepted_at: Date | null;
+          revoked_at: Date | null;
+        }>(
+          `SELECT id, workspace_id, email, role, created_by, expires_at, max_uses, use_count, accepted_at, revoked_at
+           FROM workspace_invites
+           WHERE token_hash = $1`,
+          [tokenHash],
+        );
+        return res.rows[0];
+      });
+
+      const nowDate = new Date();
+      if (
+        !lookup ||
+        lookup.revoked_at !== null ||
+        lookup.accepted_at !== null ||
+        lookup.expires_at <= nowDate ||
+        (lookup.max_uses !== null && lookup.use_count >= lookup.max_uses)
+      ) {
+        return reply.status(404).send({
+          error: {
+            code: "NOT_FOUND",
+            message: "Invite not found, expired, or already accepted",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const meta = await withTenantContext(
+        pool,
+        { workspaceId: lookup.workspace_id, userId: lookup.created_by },
+        async (_tx, client) => {
+          const res = await client.query<{
+            id: string;
+            name: string;
+            slug: string;
+            inviter_name: string;
+          }>(
+            `SELECT w.id, w.name, w.slug, u.display_name AS inviter_name
+             FROM workspaces w
+             JOIN users u ON u.id = $2
+             WHERE w.id = $1`,
+            [lookup.workspace_id, lookup.created_by],
+          );
+          return res.rows[0];
+        },
+      );
+
+      if (!meta) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Invite not found", requestId: request.id },
+        });
+      }
+
+      return reply.status(200).send({
+        workspace: {
+          id: meta.id,
+          name: meta.name,
+          slug: meta.slug,
+        },
+        inviter: {
+          displayName: meta.inviter_name,
+        },
+        role: lookup.role,
+        email: lookup.email,
+      });
+    },
+  );
+
+  // POST /invites/:token/accept
+  fastify.post(
+    "/invites/:token/accept",
+    {
+      ...openApiDoc({
+        tags: ["Workspaces"],
+        summary: "Accept a workspace email invitation and join default channels",
+        bearerAuth: true,
+        params: inviteTokenParamSchema,
+        response: { 200: acceptInviteResponseSchema },
+      }),
+      preHandler: [requireAuth, redeemRateLimiter],
+    },
+    async (request, reply) => {
+      const principal = request.principal!;
+      const { token } = inviteTokenParamSchema.parse(request.params);
+      const tokenHash = crypto.createHash("sha256").update(token.trim()).digest("hex");
+
+      const lookup = await withInviteLookup(pool, tokenHash, async (_tx, client) => {
+        const res = await client.query<{ id: string; workspace_id: string }>(
+          `SELECT id, workspace_id
+           FROM workspace_invites
+           WHERE token_hash = $1`,
+          [tokenHash],
+        );
+        return res.rows[0];
+      });
+
+      if (!lookup) {
+        return reply.status(404).send({
+          error: {
+            code: "NOT_FOUND",
+            message: "Invite not found or invalid",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const txResult = await withTenantContext(
+        pool,
+        { workspaceId: lookup.workspace_id, userId: principal.userId },
+        async (_tx, client) => {
+          const invRes = await client.query<{
+            id: string;
+            workspace_id: string;
+            email: string | null;
+            role: "admin" | "member";
+            expires_at: Date;
+            max_uses: number | null;
+            use_count: number;
+            accepted_at: Date | null;
+            revoked_at: Date | null;
+          }>(
+            `SELECT id, workspace_id, email, role, expires_at, max_uses, use_count, accepted_at, revoked_at
+             FROM workspace_invites
+             WHERE id = $1
+             FOR UPDATE`,
+            [lookup.id],
+          );
+          const invite = invRes.rows[0];
+          if (!invite) {
+            return { error: "NOT_FOUND" as const };
+          }
+          if (invite.accepted_at !== null) {
+            return { error: "ALREADY_ACCEPTED" as const };
+          }
+          const nowDate = new Date();
+          if (
+            invite.revoked_at !== null ||
+            invite.expires_at <= nowDate ||
+            (invite.max_uses !== null && invite.use_count >= invite.max_uses)
+          ) {
+            return { error: "NOT_FOUND" as const };
+          }
+
+          const userRes = await client.query<{
+            email: string;
+            display_name: string;
+            avatar_url: string | null;
+          }>(
+            `SELECT email, display_name, avatar_url
+             FROM users
+             WHERE id = $1 AND deleted_at IS NULL`,
+            [principal.userId],
+          );
+          const userRow = userRes.rows[0];
+          if (!userRow) {
+            return { error: "UNAUTHORIZED" as const };
+          }
+
+          if (
+            invite.email &&
+            userRow.email.trim().toLowerCase() !== invite.email.trim().toLowerCase()
+          ) {
+            return { error: "EMAIL_MISMATCH" as const };
+          }
+
+          const existingMember = await client.query(
+            `SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`,
+            [invite.workspace_id, principal.userId],
+          );
+          if (existingMember.rows.length > 0) {
+            return { error: "ALREADY_MEMBER" as const };
+          }
+
+          const assignedRole = invite.role === "admin" ? "admin" : "member";
+          await client.query(
+            `INSERT INTO workspace_members (workspace_id, user_id, role, joined_at)
+             VALUES ($1, $2, $3, now())
+             ON CONFLICT (workspace_id, user_id) DO NOTHING`,
+            [invite.workspace_id, principal.userId, assignedRole],
+          );
+
+          // Auto-join default public channels (#general, #random)
+          const defaultChannelsRes = await client.query<{ id: string }>(
+            `SELECT id
+             FROM channels
+             WHERE workspace_id = $1
+               AND type = 'public'
+               AND archived_at IS NULL
+               AND name IN ('general', 'random')`,
+            [invite.workspace_id],
+          );
+
+          const joinedEvents: Array<{ channelId: string; message: unknown }> = [];
+          for (const ch of defaultChannelsRes.rows) {
+            const memInsert = await client.query(
+              `INSERT INTO channel_members (channel_id, workspace_id, user_id, last_read_message_id)
+               SELECT c.id, $2, $3, c.last_message_id
+               FROM channels c
+               WHERE c.id = $1
+               ON CONFLICT (channel_id, user_id) DO NOTHING
+               RETURNING user_id`,
+              [ch.id, invite.workspace_id, principal.userId],
+            );
+            if (memInsert.rows.length > 0) {
+              const msg = await channelEvents.onMemberJoined(client, {
+                workspaceId: invite.workspace_id,
+                channelId: ch.id,
+                userId: principal.userId,
+              });
+              joinedEvents.push({ channelId: ch.id, message: msg });
+              await recordTenantAuditLog(client, {
+                workspaceId: invite.workspace_id,
+                actorId: principal.userId,
+                actorType: "user",
+                action: "channel.joined",
+                metadata: { channelId: ch.id },
+                ipAddress: request.ip,
+                userAgent: request.headers["user-agent"],
+              });
+            }
+          }
+
+          await client.query(
+            `UPDATE workspace_invites
+             SET accepted_at = now(), use_count = use_count + 1
+             WHERE id = $1`,
+            [invite.id],
+          );
+
+          const wsRes = await client.query<{ slug: string }>(
+            `SELECT slug FROM workspaces WHERE id = $1`,
+            [invite.workspace_id],
+          );
+          const workspaceSlug = wsRes.rows[0]?.slug ?? invite.workspace_id;
+
+          await recordTenantAuditLog(client, {
+            workspaceId: invite.workspace_id,
+            actorId: principal.userId,
+            actorType: "user",
+            action: "workspace.invite_accepted",
+            metadata: { inviteId: invite.id, role: assignedRole },
+            ipAddress: request.ip,
+            userAgent: request.headers["user-agent"],
+          });
+
+          return {
+            ok: true as const,
+            workspaceId: invite.workspace_id,
+            workspaceSlug,
+            role: assignedRole,
+            user: {
+              id: principal.userId,
+              displayName: userRow.display_name,
+              avatarUrl: userRow.avatar_url,
+            },
+            joinedEvents,
+          };
+        },
+      );
+
+      if ("error" in txResult) {
+        if (txResult.error === "ALREADY_ACCEPTED") {
+          return reply.status(400).send({
+            error: {
+              code: "INVITE_ALREADY_ACCEPTED",
+              message: "This invitation has already been accepted",
+              requestId: request.id,
+            },
+          });
+        }
+        if (txResult.error === "ALREADY_MEMBER") {
+          return reply.status(400).send({
+            error: {
+              code: "ALREADY_MEMBER",
+              message: "You are already a member of this workspace",
+              requestId: request.id,
+            },
+          });
+        }
+        if (txResult.error === "EMAIL_MISMATCH") {
+          return reply.status(403).send({
+            error: {
+              code: "EMAIL_MISMATCH",
+              message: "This invitation was sent to a different email address",
+              requestId: request.id,
+            },
+          });
+        }
+        if (txResult.error === "UNAUTHORIZED") {
+          return reply.status(401).send({
+            error: { code: "UNAUTHORIZED", message: "Unauthorized", requestId: request.id },
+          });
+        }
+        return reply.status(404).send({
+          error: {
+            code: "NOT_FOUND",
+            message: "Invite not found, expired, or invalid",
+            requestId: request.id,
+          },
+        });
+      }
+
+      for (const joined of txResult.joinedEvents) {
+        await publishControlEvent(
+          valkey,
+          CTRL_MEMBERSHIP_CHANNEL,
+          {
+            type: "channel.member_added",
+            workspaceId: txResult.workspaceId,
+            channelId: joined.channelId,
+            userId: principal.userId,
+          },
+          request.log,
+        );
+        if (joined.message) {
+          await publishWorkspaceEvent(
+            valkey,
+            {
+              type: "message.created",
+              workspaceId: txResult.workspaceId,
+              channelId: joined.channelId,
+              data: joined.message,
+            },
+            request.log,
+          );
+        }
+      }
+
+      await publishWorkspaceEvent(
+        valkey,
+        {
+          type: "workspace.member_added",
+          workspaceId: txResult.workspaceId,
+          data: {
+            workspaceId: txResult.workspaceId,
+            userId: txResult.user.id,
+            displayName: txResult.user.displayName,
+            avatarUrl: txResult.user.avatarUrl,
+            role: txResult.role,
+          },
+        },
+        request.log,
+      );
+
+      return reply.status(200).send({
+        ok: true,
+        workspaceId: txResult.workspaceId,
+        workspaceSlug: txResult.workspaceSlug,
       });
     },
   );

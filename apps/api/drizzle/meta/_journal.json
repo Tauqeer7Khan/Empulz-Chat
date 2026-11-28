@@ -99,6 +99,13 @@
       "when": 1795778300000,
       "tag": "0013_password_reset_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795778400000,
+      "tag": "0014_workspace_email_invites",
+      "breakpoints": true
     }
   ]
 }

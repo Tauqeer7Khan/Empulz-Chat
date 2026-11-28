@@ -144,6 +144,62 @@ export function renderPasswordResetEmail(params: {
   return { subject, text, html };
 }
 
+export function renderWorkspaceInviteEmail(params: {
+  workspaceName: string;
+  inviterName: string;
+  role: string;
+  inviteUrl: string;
+  brandName?: string;
+}): { subject: string; text: string; html: string } {
+  const brand = params.brandName ?? BRAND_NAME;
+  const subject = `${params.inviterName} invited you to join ${params.workspaceName} on ${brand}`;
+  const text = [
+    `Hi,`,
+    "",
+    `${params.inviterName} has invited you to join the "${params.workspaceName}" workspace on ${brand} as ${params.role}.`,
+    "",
+    "Accept Invitation:",
+    params.inviteUrl,
+    "",
+    "This invitation expires in 7 days.",
+    "If you were not expecting this invitation, you can safely ignore this email.",
+  ].join("\n");
+
+  const safeBrand = escapeHtml(brand);
+  const safeWorkspace = escapeHtml(params.workspaceName);
+  const safeInviter = escapeHtml(params.inviterName);
+  const safeRole = escapeHtml(params.role);
+  const safeUrl = escapeHtml(params.inviteUrl);
+
+  const html = `<!doctype html>
+<html lang="en">
+  <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #111827; background: #f9fafb; padding: 24px;">
+    <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 24px;">
+      <h1 style="margin: 0 0 12px; font-size: 20px; color: #111827;">${safeBrand}</h1>
+      <p style="margin: 0 0 16px; font-size: 14px; line-height: 1.5;">
+        <strong>${safeInviter}</strong> has invited you to join <strong>${safeWorkspace}</strong> as <strong>${safeRole}</strong>.
+      </p>
+      <p style="margin: 0 0 20px;">
+        <a href="${safeUrl}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 10px 18px; border-radius: 8px;">
+          Accept Invitation
+        </a>
+      </p>
+      <p style="margin: 0 0 12px; font-size: 12px; color: #6b7280; word-break: break-all;">
+        Or paste this link into your browser: ${safeUrl}
+      </p>
+      <p style="margin: 0 0 8px; font-size: 12px; color: #6b7280;">
+        This invitation expires in 7 days.
+      </p>
+      <p style="margin: 0; font-size: 12px; color: #6b7280;">
+        If you were not expecting this invitation, you can safely ignore this email.
+      </p>
+    </div>
+  </body>
+</html>`;
+
+  return { subject, text, html };
+}
+
 export async function processEmailDeliveryJob(
   rawPayload: EmailDeliveryJobPayload,
   deps: { transport: EmailMailTransport; emailFrom: string; logger?: EmailWorkerLogger },
@@ -178,6 +234,24 @@ export async function processEmailDeliveryJob(
       html: emailContent.html,
     });
     deps.logger?.info?.({ type: payload.type }, "Processed password reset email job");
+    return { delivered: true };
+  }
+
+  if (payload.type === "workspace_invite") {
+    const emailContent = renderWorkspaceInviteEmail({
+      workspaceName: payload.workspaceName,
+      inviterName: payload.inviterName,
+      role: payload.role,
+      inviteUrl: payload.inviteUrl,
+    });
+    await deps.transport.sendMail({
+      from: deps.emailFrom,
+      to: payload.email,
+      subject: emailContent.subject,
+      text: emailContent.text,
+      html: emailContent.html,
+    });
+    deps.logger?.info?.({ type: payload.type }, "Processed workspace invite email job");
     return { delivered: true };
   }
 

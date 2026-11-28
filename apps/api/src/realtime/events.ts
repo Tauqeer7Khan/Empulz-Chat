@@ -10,7 +10,8 @@ export type WorkspaceEventType =
   | "reaction.removed"
   | "typing.started"
   | "presence.changed"
-  | "member.status_updated";
+  | "member.status_updated"
+  | "workspace.member_added";
 
 export interface WorkspaceEvent<T = unknown> {
   v: 1;

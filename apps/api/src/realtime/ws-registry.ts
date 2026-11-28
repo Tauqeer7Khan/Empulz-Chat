@@ -254,7 +254,11 @@ export class WsRegistry {
     const snapshot = Array.from(subscribers);
 
     if (!event.channelId) {
-      if (event.type !== "presence.changed" && event.type !== "member.status_updated") {
+      if (
+        event.type !== "presence.changed" &&
+        event.type !== "member.status_updated" &&
+        event.type !== "workspace.member_added"
+      ) {
         return;
       }
       for (const entry of snapshot) {

@@ -13,12 +13,15 @@ export const workspaceInvites = pgTable(
       .references(() => workspaces.id, { onDelete: "cascade" })
       .notNull(),
     tokenHash: text("token_hash").notNull().unique(),
+    email: text("email"),
+    role: text("role").default("member").notNull(),
     createdBy: uuid("created_by")
       .references(() => users.id, { onDelete: "cascade" })
       .notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
     maxUses: integer("max_uses"),
     useCount: integer("use_count").default(0).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true, mode: "date" }),
     revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "date" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },

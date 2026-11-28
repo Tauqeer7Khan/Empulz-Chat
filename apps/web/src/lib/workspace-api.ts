@@ -32,12 +32,44 @@ export interface WorkspaceMemberDto {
 
 export interface WorkspaceInviteDto {
   id: string;
+  email?: string | null;
+  role?: string;
   createdBy: string;
   expiresAt: string;
   maxUses: number | null;
   useCount: number;
+  acceptedAt?: string | null;
   revokedAt: string | null;
   createdAt: string;
+}
+
+export interface EmailInviteResponseDto {
+  ok: boolean;
+  invite: {
+    id: string;
+    email: string;
+    role: "admin" | "member";
+    expiresAt: string;
+  };
+}
+
+export interface InspectInviteDto {
+  workspace: {
+    id: string;
+    name: string;
+    slug: string;
+  };
+  inviter: {
+    displayName: string;
+  };
+  role: string;
+  email: string | null;
+}
+
+export interface AcceptInviteResponseDto {
+  ok: boolean;
+  workspaceId: string;
+  workspaceSlug: string;
 }
 
 export interface CreatedInviteDto {
@@ -266,6 +298,28 @@ export async function redeemInviteToken(
   return apiClient<{ status: string; workspaceId: string }>("/invites/redeem", {
     method: "POST",
     body: JSON.stringify({ token }),
+  });
+}
+
+export async function sendWorkspaceEmailInvite(
+  workspaceId: string,
+  input: { email: string; role: "admin" | "member" },
+): Promise<EmailInviteResponseDto> {
+  return apiClient<EmailInviteResponseDto>(`/workspaces/${workspaceId}/invites`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function inspectInviteToken(token: string): Promise<InspectInviteDto> {
+  return apiClient<InspectInviteDto>(`/invites/${encodeURIComponent(token)}`, {
+    method: "GET",
+  });
+}
+
+export async function acceptInviteToken(token: string): Promise<AcceptInviteResponseDto> {
+  return apiClient<AcceptInviteResponseDto>(`/invites/${encodeURIComponent(token)}/accept`, {
+    method: "POST",
   });
 }
 

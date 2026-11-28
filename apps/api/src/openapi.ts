@@ -124,6 +124,36 @@ export const workspaceInviteParamSchema = z.object({
   inviteId: z.string().uuid(),
 });
 
+export const inviteTokenParamSchema = z.object({
+  token: z.string().min(16).max(128),
+});
+
+export const emailInviteSummarySchema = z.object({
+  id: z.string().uuid(),
+  email: z.string().email(),
+  role: z.enum(["admin", "member"]),
+  expiresAt: z.string(),
+});
+
+export const inspectInviteResponseSchema = z.object({
+  workspace: z.object({
+    id: z.string().uuid(),
+    name: z.string(),
+    slug: z.string(),
+  }),
+  inviter: z.object({
+    displayName: z.string(),
+  }),
+  role: z.string(),
+  email: z.string().nullable(),
+});
+
+export const acceptInviteResponseSchema = z.object({
+  ok: z.boolean(),
+  workspaceId: z.string().uuid(),
+  workspaceSlug: z.string(),
+});
+
 export const workspaceUserParamSchema = z.object({
   workspaceId: z.string().uuid(),
   userId: z.string().uuid(),

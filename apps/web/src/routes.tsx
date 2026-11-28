@@ -23,6 +23,7 @@ import { ProfileView } from "./views/profile-view";
 import { RootRedirectView } from "./views/root-redirect-view";
 import { OnboardingView } from "./views/onboarding-view";
 import { InviteView } from "./views/invite-view";
+import { AcceptInviteView } from "./views/accept-invite-view";
 import { VerifyEmailView } from "./views/verify-email-view";
 import { WorkspaceShell } from "./views/workspace-shell";
 import { WorkspaceSettingsView } from "./views/workspace-settings-view";
@@ -230,6 +231,7 @@ export function AppRoutes() {
       <Route element={<RootLayout />}>
         {/* Invite link handler strips URL fragment token before auth redirect */}
         <Route path="/invite" element={<InviteView />} />
+        <Route path="/invite/:token" element={<AcceptInviteView />} />
 
         {/* Protected routes */}
         <Route element={<ProtectedRoute />}>

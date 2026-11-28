@@ -10,6 +10,7 @@ import {
   Link2,
   Loader2,
   LogOut,
+  Mail,
   ScrollText,
   ShieldAlert,
   Trash2,
@@ -39,6 +40,7 @@ import {
   postGitHubRepoFeed,
   removeWorkspaceMember,
   revokeWorkspaceInvite,
+  sendWorkspaceEmailInvite,
   updateWorkspaceMemberRole,
   workspaceKeys,
 } from "../lib/workspace-api";
@@ -83,6 +85,9 @@ export function WorkspaceSettingsView() {
   const [feedErrorMessage, setFeedErrorMessage] = useState<string | null>(null);
 
   // Invite form state
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<"member" | "admin">("member");
+  const [isSendingEmailInvite, setIsSendingEmailInvite] = useState(false);
   const [maxUsesInput, setMaxUsesInput] = useState("");
   const [expiresHoursInput, setExpiresHoursInput] = useState("168");
   const [isCreatingInvite, setIsCreatingInvite] = useState(false);
@@ -236,6 +241,27 @@ export function WorkspaceSettingsView() {
       navigate("/", { replace: true });
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Could not leave workspace");
+    }
+  };
+
+  const handleSendEmailInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSendingEmailInvite || !inviteEmail.trim()) return;
+    setActionError(null);
+    setIsSendingEmailInvite(true);
+    try {
+      await sendWorkspaceEmailInvite(workspaceId, {
+        email: inviteEmail.trim(),
+        role: inviteRole,
+      });
+      setInviteEmail("");
+      setInviteRole("member");
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.invites(workspaceId) });
+      showToast("Invitation email sent");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to send invitation email");
+    } finally {
+      setIsSendingEmailInvite(false);
     }
   };
 
@@ -858,6 +884,54 @@ export function WorkspaceSettingsView() {
           {activeTab === "invites" && canManageInvites && (
             <section aria-label="Invites" className="space-y-6">
               <form
+                onSubmit={handleSendEmailInvite}
+                className="bg-surface border border-border rounded-xl p-5 space-y-4"
+              >
+                <div className="flex items-center gap-2">
+                  <Mail className="h-4 w-4 text-primary" aria-hidden="true" />
+                  <h2 className="text-sm font-semibold text-text">Invite by Email</h2>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="space-y-1 sm:col-span-2">
+                    <label htmlFor="invite-email" className="block text-xs font-medium text-text">
+                      Email address
+                    </label>
+                    <input
+                      id="invite-email"
+                      type="email"
+                      required
+                      value={inviteEmail}
+                      onChange={(e) => setInviteEmail(e.target.value)}
+                      placeholder="teammate@company.com"
+                      className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm text-text"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="invite-role" className="block text-xs font-medium text-text">
+                      Role
+                    </label>
+                    <select
+                      id="invite-role"
+                      value={inviteRole}
+                      onChange={(e) => setInviteRole(e.target.value as "member" | "admin")}
+                      className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm text-text"
+                    >
+                      <option value="member">Member</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                  </div>
+                </div>
+                <Button
+                  type="submit"
+                  disabled={isSendingEmailInvite || !inviteEmail.trim()}
+                  className="gap-1.5"
+                >
+                  {isSendingEmailInvite && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Send Invite
+                </Button>
+              </form>
+
+              <form
                 onSubmit={handleCreateInvite}
                 className="bg-surface border border-border rounded-xl p-5 space-y-4"
               >
@@ -942,9 +1016,10 @@ export function WorkspaceSettingsView() {
                   <div className="bg-surface border border-border rounded-xl divide-y divide-border">
                     {invites.map((inv) => {
                       const isRevoked = Boolean(inv.revokedAt);
+                      const isAccepted = Boolean(inv.acceptedAt);
                       const isExpired = new Date(inv.expiresAt) <= new Date();
                       const isExhausted = inv.maxUses !== null && inv.useCount >= inv.maxUses;
-                      const isActive = !isRevoked && !isExpired && !isExhausted;
+                      const isActive = !isRevoked && !isAccepted && !isExpired && !isExhausted;
 
                       return (
                         <div
@@ -952,22 +1027,33 @@ export function WorkspaceSettingsView() {
                           className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs"
                         >
                           <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-text">{inv.id.slice(0, 8)}...</span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-text">
+                                {inv.email || `${inv.id.slice(0, 8)}...`}
+                              </span>
+                              {inv.role && (
+                                <span className="px-2 py-0.5 rounded bg-background border border-border text-muted uppercase">
+                                  {inv.role}
+                                </span>
+                              )}
                               <span
                                 className={`px-2 py-0.5 rounded font-medium ${
                                   isActive
                                     ? "bg-primary/10 text-primary"
-                                    : "bg-danger/10 text-danger"
+                                    : isAccepted
+                                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                      : "bg-danger/10 text-danger"
                                 }`}
                               >
-                                {isRevoked
-                                  ? "Revoked"
-                                  : isExpired
-                                    ? "Expired"
-                                    : isExhausted
-                                      ? "Exhausted"
-                                      : "Active"}
+                                {isAccepted
+                                  ? "Accepted"
+                                  : isRevoked
+                                    ? "Revoked"
+                                    : isExpired
+                                      ? "Expired"
+                                      : isExhausted
+                                        ? "Exhausted"
+                                        : "Active"}
                               </span>
                             </div>
                             <p className="text-muted">

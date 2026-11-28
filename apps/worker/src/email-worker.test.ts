@@ -6,6 +6,7 @@ import {
   processEmailDeliveryJob,
   renderPasswordResetEmail,
   renderVerificationEmail,
+  renderWorkspaceInviteEmail,
 } from "./email-worker.js";
 
 describe("Mailpit Email Delivery Worker", () => {
@@ -102,6 +103,46 @@ describe("Mailpit Email Delivery Worker", () => {
       from: "noreply@empulz.local",
       to: "bob@example.com",
       subject: "Reset your Empulz Chat password",
+    });
+  });
+
+  it("renders and delivers workspace_invite emails with HTML escaping and 7-day expiry notice", async () => {
+    const rendered = renderWorkspaceInviteEmail({
+      workspaceName: "Acme <Labs>",
+      inviterName: "Alice & Co",
+      role: "admin",
+      inviteUrl: "http://localhost:5173/invite/tok999",
+    });
+
+    expect(rendered.subject).toContain("Alice & Co invited you to join Acme <Labs>");
+    expect(rendered.text).toContain("7 days");
+    expect(rendered.html).toContain("Acme &lt;Labs&gt;");
+    expect(rendered.html).toContain("Alice &amp; Co");
+    expect(rendered.html).toContain("Accept Invitation");
+    expect(rendered.html).toContain("http://localhost:5173/invite/tok999");
+
+    const sendMail = vi.fn().mockResolvedValue({ messageId: "msg-invite-1" });
+    const res = await processEmailDeliveryJob(
+      {
+        type: "workspace_invite",
+        email: "invitee@example.com",
+        workspaceName: "Acme Labs",
+        inviterName: "Alice",
+        role: "admin",
+        token: "w".repeat(64),
+        inviteUrl: `http://localhost:5173/invite/${"w".repeat(64)}`,
+      },
+      {
+        transport: { sendMail },
+        emailFrom: "noreply@empulz.local",
+      },
+    );
+
+    expect(res).toEqual({ delivered: true });
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendMail.mock.calls[0]?.[0]).toMatchObject({
+      from: "noreply@empulz.local",
+      to: "invitee@example.com",
     });
   });
 });

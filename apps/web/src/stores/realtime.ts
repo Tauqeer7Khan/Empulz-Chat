@@ -365,6 +365,11 @@ export function handleRealtimeFrame(frame: RealtimeIncomingFrame): void {
     return;
   }
 
+  if (frame.type === "workspace.member_added" && frame.workspaceId) {
+    void queryClient.invalidateQueries({ queryKey: workspaceKeys.members(frame.workspaceId) });
+    return;
+  }
+
   if (MESSAGE_EVENT_TYPES.has(frame.type) && frame.workspaceId && frame.channelId) {
     const key = messageKeys.channel(frame.workspaceId, frame.channelId);
     const currentUserId = useAuthStore.getState().user?.id ?? "";

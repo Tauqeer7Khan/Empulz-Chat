@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { workspaceInviteJobSchema } from "../workspaces/schemas.js";
 
 function hasControlCharacters(str: string): boolean {
   for (let i = 0; i < str.length; i++) {
@@ -144,6 +145,7 @@ export type ResetPasswordJobPayload = z.infer<typeof resetPasswordJobSchema>;
 export const emailDeliveryJobSchema = z.discriminatedUnion("type", [
   verifyEmailJobSchema,
   resetPasswordJobSchema,
+  workspaceInviteJobSchema,
 ]);
 
 export type EmailDeliveryJobPayload = z.infer<typeof emailDeliveryJobSchema>;

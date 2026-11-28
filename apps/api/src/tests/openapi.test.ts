@@ -119,6 +119,8 @@ describe("Phase 0.7 OpenAPI 3.1 & Swagger UI", () => {
       expect(spec.paths["/api/v1/workspaces/{workspaceId}/audit-logs"]?.get?.tags).toContain(
         "Workspaces",
       );
+      expect(spec.paths["/api/v1/invites/{token}"]?.get?.tags).toContain("Workspaces");
+      expect(spec.paths["/api/v1/invites/{token}/accept"]?.post?.tags).toContain("Workspaces");
       expect(spec.paths["/api/v1/workspaces"]?.post?.tags).toContain("Workspaces");
       expect(spec.paths["/api/v1/workspaces/{workspaceId}/channels"]?.get?.tags).toContain(
         "Channels",

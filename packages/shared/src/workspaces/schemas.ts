@@ -22,6 +22,26 @@ export const createInviteSchema = z
   })
   .strict();
 
+export const createWorkspaceInviteSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().max(254).email("Invalid email address"),
+    role: z.enum(["admin", "member"]).default("member"),
+    workspaceId: z.string().optional(), // Client-supplied workspaceId must be ignored
+  })
+  .strict();
+
+export const workspaceInviteJobSchema = z
+  .object({
+    type: z.literal("workspace_invite"),
+    email: z.string().trim().toLowerCase().email(),
+    workspaceName: z.string().min(1).max(128),
+    inviterName: z.string().min(1).max(128),
+    role: z.string().min(1).max(32),
+    token: z.string().min(16).max(128),
+    inviteUrl: z.string().url(),
+  })
+  .strict();
+
 export const redeemInviteSchema = z
   .object({
     token: z.string().trim().min(1, "Invite token is required"),
@@ -54,6 +74,8 @@ export const updateMemberStatusSchema = z
 
 export type CreateWorkspaceInput = z.infer<typeof createWorkspaceSchema>;
 export type CreateInviteInput = z.infer<typeof createInviteSchema>;
+export type CreateWorkspaceInviteInput = z.infer<typeof createWorkspaceInviteSchema>;
+export type WorkspaceInviteJobPayload = z.infer<typeof workspaceInviteJobSchema>;
 export type RedeemInviteInput = z.infer<typeof redeemInviteSchema>;
 export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleSchema>;
 export type UpdateMemberStatusInput = z.infer<typeof updateMemberStatusSchema>;

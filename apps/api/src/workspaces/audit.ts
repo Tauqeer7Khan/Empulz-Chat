@@ -7,6 +7,8 @@ export interface TenantAuditParams {
     | "invite.created"
     | "invite.revoked"
     | "invite.redeemed"
+    | "workspace.invite_created"
+    | "workspace.invite_accepted"
     | "member.removed"
     | "member.left"
     | "member.role_changed"

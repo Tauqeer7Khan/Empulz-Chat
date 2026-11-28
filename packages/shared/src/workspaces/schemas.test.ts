@@ -1,9 +1,11 @@
 import { describe, it, expect } from "vitest";
 import {
+  createWorkspaceInviteSchema,
   createWorkspaceSchema,
   createInviteSchema,
   redeemInviteSchema,
   updateMemberRoleSchema,
+  workspaceInviteJobSchema,
 } from "./schemas.js";
 
 describe("Workspace Schemas", () => {
@@ -36,5 +38,25 @@ describe("Workspace Schemas", () => {
     expect(updateMemberRoleSchema.safeParse({ role: "member" }).success).toBe(true);
     expect(updateMemberRoleSchema.safeParse({ role: "superadmin" }).success).toBe(false);
     expect(updateMemberRoleSchema.safeParse({ role: "admin", extra: true }).success).toBe(false);
+  });
+
+  it("validates createWorkspaceInviteSchema and workspaceInviteJobSchema", () => {
+    const parsed = createWorkspaceInviteSchema.parse({ email: " Invitee@Acme.Test " });
+    expect(parsed).toEqual({ email: "invitee@acme.test", role: "member" });
+    expect(createWorkspaceInviteSchema.parse({ email: "a@b.com", role: "admin" }).role).toBe(
+      "admin",
+    );
+    expect(() => createWorkspaceInviteSchema.parse({ email: "a@b.com", role: "owner" })).toThrow();
+
+    const job = workspaceInviteJobSchema.parse({
+      type: "workspace_invite",
+      email: "User@Acme.Test",
+      workspaceName: "Acme",
+      inviterName: "Alice",
+      role: "admin",
+      token: "t".repeat(64),
+      inviteUrl: `http://localhost:5173/invite/${"t".repeat(64)}`,
+    });
+    expect(job.email).toBe("user@acme.test");
   });
 });
