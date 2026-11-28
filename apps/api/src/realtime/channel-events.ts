@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import type { PoolClient } from "pg";
 
-import type { MessageUnfurlDto } from "@empulz/shared";
+import type { AttachmentDto, MessageUnfurlDto } from "@empulz/shared";
 
 export interface MemberJoinedEventPayload {
   workspaceId: string;
@@ -24,6 +24,7 @@ export interface PublicMessageDto {
   reactions: Array<{ emoji: string; count: number; reactedByMe: boolean }>;
   mentions: string[];
   unfurls?: MessageUnfurlDto[];
+  attachments?: AttachmentDto[];
 }
 
 export interface MessageDto extends PublicMessageDto {
@@ -78,6 +79,7 @@ export const channelEvents = {
       reactions: [],
       mentions: [],
       unfurls: [],
+      attachments: [],
     };
   },
 };

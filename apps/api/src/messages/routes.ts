@@ -10,6 +10,7 @@ import {
   MAX_DISTINCT_REACTIONS_PER_MESSAGE,
   WS_PROTOCOL_VERSION,
   z,
+  type AttachmentDto,
   type MessageUnfurlDto,
   type SearchMessageItemDto,
 } from "@empulz/shared";
@@ -31,6 +32,16 @@ import {
   publishWorkspaceEvent,
 } from "../realtime/events.js";
 import type { MessageDto, PublicMessageDto } from "../realtime/channel-events.js";
+import { buildAttachmentUrl } from "../storage/storage-service.js";
+
+interface RawHydratedAttachment {
+  id: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
+  storageKey: string;
+  createdAt: Date | string;
+}
 
 interface HydratedMessageRow {
   id: string;
@@ -46,6 +57,19 @@ interface HydratedMessageRow {
   reactions: Array<{ emoji: string; count: number; reactedByMe: boolean }> | null;
   mentions: string[] | null;
   unfurls: MessageUnfurlDto[] | null;
+  attachments: RawHydratedAttachment[] | null;
+}
+
+function mapAttachmentRows(rows: RawHydratedAttachment[] | null | undefined): AttachmentDto[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((a) => ({
+    id: a.id,
+    fileName: a.fileName,
+    fileSize: a.fileSize,
+    mimeType: a.mimeType,
+    url: buildAttachmentUrl(a.storageKey),
+    createdAt: a.createdAt,
+  }));
 }
 
 /**
@@ -111,6 +135,22 @@ const MESSAGE_LATERAL_JOINS = `
     FROM link_unfurls lu
     WHERE lu.message_id = p.id
   ) uf ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT json_agg(
+      json_build_object(
+        'id', att.id,
+        'fileName', att.file_name,
+        'fileSize', att.file_size,
+        'mimeType', att.mime_type,
+        'storageKey', att.storage_key,
+        'createdAt', att.created_at
+      )
+      ORDER BY att.created_at ASC, att.id ASC
+    ) AS attachments
+    FROM attachments att
+    WHERE att.message_id = p.id
+      AND att.status = 'ready'
+  ) atch ON TRUE
 `;
 
 function toPublicDto(row: HydratedMessageRow): PublicMessageDto {
@@ -127,6 +167,7 @@ function toPublicDto(row: HydratedMessageRow): PublicMessageDto {
     reactions: Array.isArray(row.reactions) ? row.reactions : [],
     mentions: Array.isArray(row.mentions) ? row.mentions : [],
     unfurls: row.deleted_at ? [] : Array.isArray(row.unfurls) ? row.unfurls : [],
+    attachments: row.deleted_at ? [] : mapAttachmentRows(row.attachments),
   };
 }
 
@@ -172,7 +213,8 @@ async function fetchHydratedMessageById(
       u.display_name AS author_display_name,
       COALESCE(r.reactions, '[]'::json) AS reactions,
       COALESCE(mn.mentions, '[]'::json) AS mentions,
-      COALESCE(uf.unfurls, '[]'::json) AS unfurls
+      COALESCE(uf.unfurls, '[]'::json) AS unfurls,
+      COALESCE(atch.attachments, '[]'::json) AS attachments
     FROM p
     ${MESSAGE_LATERAL_JOINS.replace("$viewerId::uuid", "$3::uuid")}
   `;
@@ -247,6 +289,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
 
       const body = sendMessageSchema.parse(request.body);
       const uniqueMentions = Array.from(new Set(body.mentions ?? []));
+      const uniqueAttachmentIds = Array.from(new Set(body.attachmentIds ?? []));
 
       const result = await withTenantContext(
         pool,
@@ -260,6 +303,33 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           );
           if (!access.allowed) {
             return { denial: access.reason ?? "NOT_FOUND" };
+          }
+
+          // Pre-check idempotency & validate attachments BEFORE inserting so bad/hijacked attachmentIds fail atomically
+          if (uniqueAttachmentIds.length > 0) {
+            const existingCheck = await client.query<{ id: string }>(
+              `SELECT id
+               FROM messages
+               WHERE channel_id = $1 AND author_id = $2 AND client_msg_id = $3`,
+              [channelId, principal.userId, body.clientMsgId],
+            );
+
+            if (existingCheck.rows.length === 0) {
+              const attRes = await client.query<{ id: string }>(
+                `SELECT id
+                 FROM attachments
+                 WHERE workspace_id = $1
+                   AND uploader_id = $2
+                   AND status = 'ready'
+                   AND message_id IS NULL
+                   AND id = ANY($3::uuid[])
+                 FOR UPDATE`,
+                [workspaceId, principal.userId, uniqueAttachmentIds],
+              );
+              if (attRes.rows.length !== uniqueAttachmentIds.length) {
+                return { error: "INVALID_ATTACHMENTS" as const };
+              }
+            }
           }
 
           // Persist-first with idempotency key (channel_id, author_id, client_msg_id)
@@ -277,6 +347,19 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           if (isNew) {
             messageId = insertRes.rows[0]!.id;
             const createdAt = insertRes.rows[0]!.created_at;
+
+            if (uniqueAttachmentIds.length > 0) {
+              await client.query(
+                `UPDATE attachments
+                 SET message_id = $1
+                 WHERE workspace_id = $2
+                   AND uploader_id = $3
+                   AND status = 'ready'
+                   AND message_id IS NULL
+                   AND id = ANY($4::uuid[])`,
+                [messageId, workspaceId, principal.userId, uniqueAttachmentIds],
+              );
+            }
 
             // Update channel latest user message pointer forward-only
             await advanceChannelLastMessage(client, channelId, messageId, createdAt);
@@ -367,6 +450,28 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
         const mapped = mapChannelAccessDenial(result.denial);
         return reply.status(mapped.status).send({
           error: { code: mapped.code, message: mapped.message, requestId: request.id },
+        });
+      }
+
+      if ("error" in result) {
+        return reply.status(400).send({
+          error: {
+            code: "INVALID_ATTACHMENTS",
+            message:
+              "One or more attachments are missing, unready, already attached, or unauthorized",
+            requestId: request.id,
+          },
+        });
+      }
+
+      if ("error" in result) {
+        return reply.status(400).send({
+          error: {
+            code: "INVALID_ATTACHMENTS",
+            message:
+              "One or more attachments are missing, unready, already attached, or unauthorized",
+            requestId: request.id,
+          },
         });
       }
 
@@ -503,7 +608,8 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               u.display_name AS author_display_name,
               COALESCE(r.reactions, '[]'::json) AS reactions,
               COALESCE(mn.mentions, '[]'::json) AS mentions,
-              COALESCE(uf.unfurls, '[]'::json) AS unfurls
+              COALESCE(uf.unfurls, '[]'::json) AS unfurls,
+              COALESCE(atch.attachments, '[]'::json) AS attachments
             FROM p
             ${MESSAGE_LATERAL_JOINS.replace("$viewerId::uuid", viewerParam)}
             ${outerOrder}
@@ -1109,6 +1215,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
         body: string;
         created_at: Date;
         edited_at: Date | null;
+        attachments: RawHydratedAttachment[] | null;
       }
 
       const data = await withTenantContext(
@@ -1127,7 +1234,8 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                u.avatar_url AS author_avatar_url,
                m.body,
                m.created_at,
-               m.edited_at
+               m.edited_at,
+               COALESCE(atch.attachments, '[]'::json) AS attachments
              FROM messages m
              INNER JOIN channel_members cm
                ON cm.channel_id = m.channel_id
@@ -1137,6 +1245,22 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               AND c.workspace_id = $2::uuid
              LEFT JOIN users u
                ON u.id = m.author_id
+             LEFT JOIN LATERAL (
+               SELECT json_agg(
+                 json_build_object(
+                   'id', att.id,
+                   'fileName', att.file_name,
+                   'fileSize', att.file_size,
+                   'mimeType', att.mime_type,
+                   'storageKey', att.storage_key,
+                   'createdAt', att.created_at
+                 )
+                 ORDER BY att.created_at ASC, att.id ASC
+               ) AS attachments
+               FROM attachments att
+               WHERE att.message_id = m.id
+                 AND att.status = 'ready'
+             ) atch ON TRUE
              WHERE m.workspace_id = $2::uuid
                AND m.deleted_at IS NULL
                AND m.kind = 'user'
@@ -1174,6 +1298,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             body: row.body,
             createdAt: row.created_at,
             editedAt: row.edited_at,
+            attachments: mapAttachmentRows(row.attachments),
           }));
 
           return { items, nextCursor };

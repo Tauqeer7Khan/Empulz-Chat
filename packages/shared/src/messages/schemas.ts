@@ -16,6 +16,20 @@ export const MAX_MESSAGE_BODY_LENGTH = 4000;
 export const MAX_MESSAGE_MENTIONS = 20;
 export const MAX_EMOJI_BYTES = 32;
 export const MAX_DISTINCT_REACTIONS_PER_MESSAGE = 20;
+export const MAX_ATTACHMENT_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_ATTACHMENTS_PER_MESSAGE = 5;
+export const ALLOWED_ATTACHMENT_MIME_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "application/pdf",
+  "text/plain",
+  "application/zip",
+  "application/json",
+] as const;
+
+export type AllowedAttachmentMimeType = (typeof ALLOWED_ATTACHMENT_MIME_TYPES)[number];
 
 export function isValidReactionEmoji(value: string): boolean {
   if (typeof value !== "string" || value.length === 0) {
@@ -65,6 +79,28 @@ export const sendMessageSchema = z
       .array(z.string().uuid("Invalid mentioned userId"))
       .max(MAX_MESSAGE_MENTIONS)
       .optional(),
+    attachmentIds: z
+      .array(z.string().uuid("Invalid attachmentId"))
+      .max(MAX_ATTACHMENTS_PER_MESSAGE)
+      .optional(),
+  })
+  .strict();
+
+export const createMessageSchema = sendMessageSchema;
+
+export const presignAttachmentSchema = z
+  .object({
+    fileName: z
+      .string()
+      .trim()
+      .min(1, "File name is required")
+      .max(255, "File name must be at most 255 characters")
+      .refine(
+        (val) => !DISALLOWED_CONTROL_CHARS.test(val),
+        "File name contains disallowed control characters",
+      ),
+    fileSize: z.number().int().min(1).max(MAX_ATTACHMENT_SIZE_BYTES),
+    mimeType: z.enum(ALLOWED_ATTACHMENT_MIME_TYPES),
   })
   .strict();
 
@@ -102,10 +138,21 @@ export const searchMessagesQuerySchema = z
   .strict();
 
 export type SendMessageInput = z.infer<typeof sendMessageSchema>;
+export type CreateMessageInput = z.infer<typeof createMessageSchema>;
+export type PresignAttachmentInput = z.infer<typeof presignAttachmentSchema>;
 export type EditMessageInput = z.infer<typeof editMessageSchema>;
 export type MarkChannelReadInput = z.infer<typeof markChannelReadSchema>;
 export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;
 export type SearchMessagesQuery = z.infer<typeof searchMessagesQuerySchema>;
+
+export interface AttachmentDto {
+  id: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
+  url: string;
+  createdAt: Date | string;
+}
 
 export interface SearchMessageItemDto {
   id: string;
@@ -120,6 +167,7 @@ export interface SearchMessageItemDto {
   body: string;
   createdAt: Date | string;
   editedAt: Date | string | null;
+  attachments?: AttachmentDto[];
 }
 
 export interface SearchMessagesResponseDto {

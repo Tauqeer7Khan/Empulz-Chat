@@ -12,6 +12,8 @@ import { channelRoutes } from "./channels/routes.js";
 import { messageRoutes } from "./messages/routes.js";
 import { githubIntegrationRoutes } from "./integrations/github-routes.js";
 import { googleIntegrationRoutes } from "./integrations/google-routes.js";
+import { storageRoutes } from "./storage/routes.js";
+import type { StorageService } from "./storage/storage-service.js";
 import {
   createBullMqCalendarSyncScheduler,
   type CalendarSyncScheduler,
@@ -88,6 +90,8 @@ export interface AppDependencies {
   githubOAuth?: GitHubOAuthClient;
   googleOAuth?: GoogleOAuthClient;
   fetchImpl?: typeof fetch;
+  storageDir?: string;
+  storageService?: StorageService;
 }
 
 export interface BuildAppOptions {
@@ -347,6 +351,7 @@ export async function buildApp(
   await app.register(messageRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(githubIntegrationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(googleIntegrationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(storageRoutes, { prefix: "/api/v1", deps: effectiveDeps });
 
   // WebSocket gateway + dedicated per-process Valkey subscriber
   const wsController = createWsGatewayController(

@@ -2,9 +2,13 @@ import { describe, it, expect } from "vitest";
 import {
   isValidReactionEmoji,
   sendMessageSchema,
+  createMessageSchema,
+  presignAttachmentSchema,
   editMessageSchema,
   listMessagesQuerySchema,
   searchMessagesQuerySchema,
+  MAX_ATTACHMENT_SIZE_BYTES,
+  ALLOWED_ATTACHMENT_MIME_TYPES,
 } from "./schemas.js";
 
 describe("Message & Emoji Schemas", () => {
@@ -140,6 +144,75 @@ describe("Message & Emoji Schemas", () => {
       expect(searchMessagesQuerySchema.safeParse({ q: "test", limit: 0 }).success).toBe(false);
       expect(searchMessagesQuerySchema.safeParse({ q: "test", limit: 51 }).success).toBe(false);
       expect(searchMessagesQuerySchema.safeParse({ q: "test", offset: 10 }).success).toBe(false);
+    });
+  });
+
+  describe("presignAttachmentSchema and attachmentIds", () => {
+    it("accepts all allowlisted MIME types and valid size up to 10MB", () => {
+      for (const mimeType of ALLOWED_ATTACHMENT_MIME_TYPES) {
+        const res = presignAttachmentSchema.parse({
+          fileName: "report.png",
+          fileSize: 1024,
+          mimeType,
+        });
+        expect(res.mimeType).toBe(mimeType);
+      }
+
+      const maxRes = presignAttachmentSchema.parse({
+        fileName: "archive.zip",
+        fileSize: MAX_ATTACHMENT_SIZE_BYTES,
+        mimeType: "application/zip",
+      });
+      expect(maxRes.fileSize).toBe(MAX_ATTACHMENT_SIZE_BYTES);
+
+      const withAttachments = createMessageSchema.parse({
+        clientMsgId: "550e8400-e29b-41d4-a716-446655440000",
+        body: "See attached",
+        attachmentIds: ["01936b8e-7c00-7000-8000-000000000001"],
+      });
+      expect(withAttachments.attachmentIds).toHaveLength(1);
+    });
+
+    it("rejects disallowed MIME types, empty/oversized files, bad filenames, and >5 attachmentIds", () => {
+      expect(
+        presignAttachmentSchema.safeParse({
+          fileName: "malware.exe",
+          fileSize: 100,
+          mimeType: "application/x-msdownload",
+        }).success,
+      ).toBe(false);
+      expect(
+        presignAttachmentSchema.safeParse({
+          fileName: "empty.txt",
+          fileSize: 0,
+          mimeType: "text/plain",
+        }).success,
+      ).toBe(false);
+      expect(
+        presignAttachmentSchema.safeParse({
+          fileName: "huge.bin",
+          fileSize: MAX_ATTACHMENT_SIZE_BYTES + 1,
+          mimeType: "application/zip",
+        }).success,
+      ).toBe(false);
+      expect(
+        presignAttachmentSchema.safeParse({
+          fileName: "   ",
+          fileSize: 10,
+          mimeType: "text/plain",
+        }).success,
+      ).toBe(false);
+
+      expect(
+        sendMessageSchema.safeParse({
+          clientMsgId: "550e8400-e29b-41d4-a716-446655440000",
+          body: "Too many",
+          attachmentIds: Array.from(
+            { length: 6 },
+            (_, i) => `01936b8e-7c00-7000-8000-${String(i).padStart(12, "0")}`,
+          ),
+        }).success,
+      ).toBe(false);
     });
   });
 });

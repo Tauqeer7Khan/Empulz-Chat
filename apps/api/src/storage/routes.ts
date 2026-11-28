@@ -1,0 +1,271 @@
+import crypto from "node:crypto";
+import path from "node:path";
+import type { FastifyPluginAsync } from "fastify";
+import type { Pool } from "pg";
+import type { Redis } from "ioredis";
+import { type AttachmentDto, presignAttachmentSchema, z } from "@empulz/shared";
+import type { AppDependencies } from "../app.js";
+import { createRequireAuth } from "../auth/middleware.js";
+import { createRequireWorkspaceMember } from "../authz/index.js";
+import { withTenantContext } from "../security/rls-context.js";
+import {
+  buildAttachmentUrl,
+  createLocalStorageService,
+  createSafeStorageKey,
+  StorageEmptyPayloadError,
+  StoragePayloadTooLargeError,
+} from "./storage-service.js";
+import type { Readable } from "node:stream";
+
+function parseUuidParam(value: string | undefined): string | null {
+  if (!value || !z.string().uuid().safeParse(value).success) {
+    return null;
+  }
+  return value;
+}
+
+function sanitizeHeaderFilename(fileName: string): string {
+  const base = path.basename(fileName).replace(/["\r\n\\]/g, "_");
+  return base || "download";
+}
+
+export const storageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
+  fastify,
+  opts,
+) => {
+  const { deps } = opts;
+  const { db, config } = deps;
+  const pool = db as unknown as Pool;
+  const valkey = deps.valkey as unknown as Redis;
+
+  const storageService =
+    deps.storageService ??
+    createLocalStorageService({
+      storageDir: deps.storageDir,
+      valkey,
+    });
+
+  const requireAuth = createRequireAuth(db, config.JWT_ACCESS_SECRET);
+  const requireWorkspaceMember = createRequireWorkspaceMember(pool);
+
+  // POST /workspaces/:workspaceId/attachments/presign
+  fastify.post(
+    "/workspaces/:workspaceId/attachments/presign",
+    { preHandler: [requireAuth, requireWorkspaceMember] },
+    async (request, reply) => {
+      const { workspaceId } = request.membership!;
+      const principal = request.principal!;
+      const body = presignAttachmentSchema.parse(request.body);
+
+      const storageKey = createSafeStorageKey(workspaceId, crypto.randomUUID(), body.fileName);
+
+      const inserted = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const res = await client.query<{ id: string }>(
+            `INSERT INTO attachments (
+               workspace_id, uploader_id, file_name, file_size, mime_type, storage_key, status
+             ) VALUES ($1, $2, $3, $4, $5, $6, 'pending')
+             RETURNING id`,
+            [
+              workspaceId,
+              principal.userId,
+              body.fileName,
+              body.fileSize,
+              body.mimeType,
+              storageKey,
+            ],
+          );
+          return res.rows[0]!;
+        },
+      );
+
+      const { uploadUrl } = await storageService.createPresignedUpload({
+        attachmentId: inserted.id,
+        workspaceId,
+        uploaderId: principal.userId,
+        storageKey,
+        fileName: body.fileName,
+        fileSize: body.fileSize,
+        mimeType: body.mimeType,
+      });
+
+      return reply.status(201).send({
+        data: {
+          uploadUrl,
+          attachmentId: inserted.id,
+          storageKey,
+        },
+      });
+    },
+  );
+
+  // POST /workspaces/:workspaceId/attachments/:attachmentId/complete
+  fastify.post(
+    "/workspaces/:workspaceId/attachments/:attachmentId/complete",
+    { preHandler: [requireAuth, requireWorkspaceMember] },
+    async (request, reply) => {
+      const { workspaceId } = request.membership!;
+      const principal = request.principal!;
+      const attachmentId = parseUuidParam(
+        (request.params as { attachmentId?: string }).attachmentId,
+      );
+      if (!attachmentId) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Attachment not found", requestId: request.id },
+        });
+      }
+
+      const existing = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const res = await client.query<{
+            id: string;
+            uploader_id: string;
+            file_name: string;
+            file_size: number;
+            mime_type: string;
+            storage_key: string;
+            status: "pending" | "ready";
+            created_at: Date;
+          }>(
+            `SELECT id, uploader_id, file_name, file_size, mime_type, storage_key, status, created_at
+             FROM attachments
+             WHERE id = $1 AND workspace_id = $2`,
+            [attachmentId, workspaceId],
+          );
+          return res.rows[0] ?? null;
+        },
+      );
+
+      if (!existing || existing.uploader_id !== principal.userId) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Attachment not found", requestId: request.id },
+        });
+      }
+
+      const existsOnDisk = await storageService.fileExists(existing.storage_key);
+      if (!existsOnDisk) {
+        return reply.status(400).send({
+          error: {
+            code: "ATTACHMENT_NOT_UPLOADED",
+            message: "Attachment file has not been uploaded to storage yet",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const completed = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const res = await client.query<{
+            id: string;
+            file_name: string;
+            file_size: number;
+            mime_type: string;
+            storage_key: string;
+            created_at: Date;
+          }>(
+            `UPDATE attachments
+             SET status = 'ready'
+             WHERE id = $1 AND workspace_id = $2 AND uploader_id = $3
+             RETURNING id, file_name, file_size, mime_type, storage_key, created_at`,
+            [attachmentId, workspaceId, principal.userId],
+          );
+          return res.rows[0]!;
+        },
+      );
+
+      const dto: AttachmentDto = {
+        id: completed.id,
+        fileName: completed.file_name,
+        fileSize: completed.file_size,
+        mimeType: completed.mime_type,
+        url: buildAttachmentUrl(completed.storage_key),
+        createdAt: completed.created_at,
+      };
+
+      return reply.status(200).send({ data: { attachment: dto } });
+    },
+  );
+
+  // Encapsulated streaming PUT plugin so Fastify never buffers upload payloads into memory
+  await fastify.register(async (uploadScope) => {
+    uploadScope.addContentTypeParser("*", (_req, payload, done) => {
+      done(null, payload);
+    });
+
+    uploadScope.put("/storage/upload/:uploadToken", async (request, reply) => {
+      const uploadToken = (request.params as { uploadToken?: string }).uploadToken ?? "";
+      const tokenPayload = await storageService.consumeUploadToken(uploadToken);
+      if (!tokenPayload) {
+        // Drain stream cleanly before responding
+        (request.body as Readable | undefined)?.resume?.();
+        return reply.status(404).send({
+          error: {
+            code: "INVALID_UPLOAD_TOKEN",
+            message: "Upload token is invalid or expired",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const stream = request.body as Readable;
+      try {
+        const { bytesWritten } = await storageService.writeUploadStream(tokenPayload, stream);
+        return reply.status(200).send({
+          data: {
+            storageKey: tokenPayload.storageKey,
+            bytesWritten,
+          },
+        });
+      } catch (err) {
+        if (err instanceof StoragePayloadTooLargeError) {
+          return reply.status(413).send({
+            error: { code: err.code, message: err.message, requestId: request.id },
+          });
+        }
+        if (err instanceof StorageEmptyPayloadError) {
+          return reply.status(400).send({
+            error: { code: err.code, message: err.message, requestId: request.id },
+          });
+        }
+        throw err;
+      }
+    });
+  });
+
+  // GET /storage/files/:storageKey
+  fastify.get("/storage/files/:storageKey", async (request, reply) => {
+    const rawKey = (request.params as { storageKey?: string }).storageKey ?? "";
+    let decodedKey: string;
+    try {
+      decodedKey = decodeURIComponent(rawKey);
+    } catch {
+      return reply.status(404).send({
+        error: { code: "NOT_FOUND", message: "File not found", requestId: request.id },
+      });
+    }
+
+    const download = await storageService.openDownload(decodedKey);
+    if (!download) {
+      return reply.status(404).send({
+        error: { code: "NOT_FOUND", message: "File not found", requestId: request.id },
+      });
+    }
+
+    const safeFileName = sanitizeHeaderFilename(download.fileName);
+    const disposition = download.mimeType === "application/zip" ? "attachment" : "inline";
+
+    reply.header("Content-Type", download.mimeType);
+    reply.header("Content-Length", String(download.size));
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("Content-Disposition", `${disposition}; filename="${safeFileName}"`);
+    reply.header("Cache-Control", "private, max-age=3600");
+
+    return reply.send(download.stream);
+  });
+};
