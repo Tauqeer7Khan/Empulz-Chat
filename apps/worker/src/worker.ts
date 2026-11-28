@@ -12,6 +12,7 @@ import { processGitHubUnfurlJob, syncMemberGoogleCalendar } from "@empulz/api/in
 export {
   createEmailDeliveryWorker,
   processEmailDeliveryJob,
+  renderPasswordResetEmail,
   renderVerificationEmail,
   type CreateEmailWorkerOptions,
   type EmailMailTransport,

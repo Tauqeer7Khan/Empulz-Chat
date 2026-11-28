@@ -8,7 +8,9 @@ export interface AccountAuditParams {
     | "auth.logout"
     | "auth.refresh_reuse_detected"
     | "auth.verify_email_requested"
-    | "auth.email_verified";
+    | "auth.email_verified"
+    | "auth.password_reset_requested"
+    | "auth.password_reset_completed";
   actorId?: string | null;
   actorType?: "user" | "system";
   metadata?: Record<string, unknown>;

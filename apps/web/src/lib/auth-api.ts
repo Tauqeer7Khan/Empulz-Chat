@@ -20,3 +20,20 @@ export async function confirmEmailVerification(token: string): Promise<Verificat
     body: JSON.stringify({ token }),
   });
 }
+
+export async function requestPasswordReset(email: string): Promise<VerificationActionResponse> {
+  return apiClient<VerificationActionResponse>("/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function confirmPasswordReset(
+  token: string,
+  newPassword: string,
+): Promise<VerificationActionResponse> {
+  return apiClient<VerificationActionResponse>("/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({ token, newPassword }),
+  });
+}

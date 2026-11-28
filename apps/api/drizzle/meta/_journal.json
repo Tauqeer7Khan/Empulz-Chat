@@ -92,6 +92,13 @@
       "when": 1795778200000,
       "tag": "0012_auth_verification_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795778300000,
+      "tag": "0013_password_reset_tokens",
+      "breakpoints": true
     }
   ]
 }

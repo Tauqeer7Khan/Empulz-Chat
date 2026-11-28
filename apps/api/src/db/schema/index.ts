@@ -1,6 +1,7 @@
 export * from "./workspaces.js";
 export * from "./users.js";
 export * from "./email-verification-tokens.js";
+export * from "./password-reset-tokens.js";
 export * from "./workspace-members.js";
 export * from "./audit-logs.js";
 export * from "./sessions.js";

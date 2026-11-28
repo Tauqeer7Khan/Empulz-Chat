@@ -4,8 +4,8 @@ import type { Redis } from "ioredis";
 import {
   BRAND_NAME,
   EMAIL_DELIVERY_QUEUE_NAME,
-  verifyEmailJobSchema,
-  type VerifyEmailJobPayload,
+  emailDeliveryJobSchema,
+  type EmailDeliveryJobPayload,
 } from "@empulz/shared";
 
 export interface EmailWorkerLogger {
@@ -93,11 +93,62 @@ export function renderVerificationEmail(params: {
   return { subject, text, html };
 }
 
+export function renderPasswordResetEmail(params: {
+  displayName: string;
+  resetUrl: string;
+  brandName?: string;
+}): { subject: string; text: string; html: string } {
+  const brand = params.brandName ?? BRAND_NAME;
+  const subject = `Reset your ${brand} password`;
+  const text = [
+    `Hi ${params.displayName},`,
+    "",
+    `We received a request to reset your ${brand} password. Choose a new password using the link below:`,
+    params.resetUrl,
+    "",
+    "This reset token expires in 1 hour.",
+    "If you did not request this password reset, please ignore this email or contact support.",
+  ].join("\n");
+
+  const safeBrand = escapeHtml(brand);
+  const safeName = escapeHtml(params.displayName);
+  const safeUrl = escapeHtml(params.resetUrl);
+
+  const html = `<!doctype html>
+<html lang="en">
+  <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #111827; background: #f9fafb; padding: 24px;">
+    <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 24px;">
+      <h1 style="margin: 0 0 12px; font-size: 20px; color: #111827;">${safeBrand}</h1>
+      <p style="margin: 0 0 16px; font-size: 14px; line-height: 1.5;">Hi ${safeName},</p>
+      <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.5;">
+        We received a request to reset your password. Click the button below to choose a new password:
+      </p>
+      <p style="margin: 0 0 20px;">
+        <a href="${safeUrl}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; padding: 10px 18px; border-radius: 8px;">
+          Reset Password
+        </a>
+      </p>
+      <p style="margin: 0 0 12px; font-size: 12px; color: #6b7280; word-break: break-all;">
+        Or paste this link into your browser: ${safeUrl}
+      </p>
+      <p style="margin: 0 0 8px; font-size: 12px; color: #6b7280;">
+        This reset token expires in 1 hour.
+      </p>
+      <p style="margin: 0; font-size: 12px; color: #6b7280;">
+        If you did not request this password reset, please ignore this email or contact support.
+      </p>
+    </div>
+  </body>
+</html>`;
+
+  return { subject, text, html };
+}
+
 export async function processEmailDeliveryJob(
-  rawPayload: VerifyEmailJobPayload,
+  rawPayload: EmailDeliveryJobPayload,
   deps: { transport: EmailMailTransport; emailFrom: string; logger?: EmailWorkerLogger },
 ): Promise<{ delivered: boolean }> {
-  const payload = verifyEmailJobSchema.parse(rawPayload);
+  const payload = emailDeliveryJobSchema.parse(rawPayload);
   if (payload.type === "verify_email") {
     const emailContent = renderVerificationEmail({
       displayName: payload.displayName,
@@ -113,15 +164,32 @@ export async function processEmailDeliveryJob(
     deps.logger?.info?.({ type: payload.type }, "Processed verification email job");
     return { delivered: true };
   }
+
+  if (payload.type === "reset_password") {
+    const emailContent = renderPasswordResetEmail({
+      displayName: payload.displayName,
+      resetUrl: payload.resetUrl,
+    });
+    await deps.transport.sendMail({
+      from: deps.emailFrom,
+      to: payload.email,
+      subject: emailContent.subject,
+      text: emailContent.text,
+      html: emailContent.html,
+    });
+    deps.logger?.info?.({ type: payload.type }, "Processed password reset email job");
+    return { delivered: true };
+  }
+
   return { delivered: false };
 }
 
 /**
- * Builds the BullMQ worker that sends verification emails over Mailpit SMTP.
+ * Builds the BullMQ worker that sends verification and password-reset emails over Mailpit SMTP.
  */
 export function createEmailDeliveryWorker(
   options: CreateEmailWorkerOptions,
-): Worker<VerifyEmailJobPayload> {
+): Worker<EmailDeliveryJobPayload> {
   const host = options.mailpitHost ?? process.env.MAILPIT_HOST ?? "127.0.0.1";
   const port = options.mailpitPort ?? (Number(process.env.MAILPIT_SMTP_PORT) || 1025);
   const emailFrom = options.emailFrom ?? process.env.EMAIL_FROM ?? "noreply@empulz.local";
@@ -134,9 +202,9 @@ export function createEmailDeliveryWorker(
       secure: false,
     });
 
-  const worker = new Worker<VerifyEmailJobPayload>(
+  const worker = new Worker<EmailDeliveryJobPayload>(
     EMAIL_DELIVERY_QUEUE_NAME,
-    async (job: Job<VerifyEmailJobPayload>) => {
+    async (job: Job<EmailDeliveryJobPayload>) => {
       return processEmailDeliveryJob(job.data, {
         transport,
         emailFrom,

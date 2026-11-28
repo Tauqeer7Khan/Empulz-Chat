@@ -17,6 +17,8 @@ import { StatusView } from "./views/status-view";
 import { NotFoundView } from "./views/not-found-view";
 import { LoginView } from "./views/login-view";
 import { SignupView } from "./views/signup-view";
+import { ForgotPasswordView } from "./views/forgot-password-view";
+import { ResetPasswordView } from "./views/reset-password-view";
 import { ProfileView } from "./views/profile-view";
 import { RootRedirectView } from "./views/root-redirect-view";
 import { OnboardingView } from "./views/onboarding-view";
@@ -221,6 +223,8 @@ export function AppRoutes() {
         <Route path="/login" element={<LoginView />} />
         <Route path="/signup" element={<SignupView />} />
       </Route>
+      <Route path="/forgot-password" element={<ForgotPasswordView />} />
+      <Route path="/reset-password" element={<ResetPasswordView />} />
 
       {/* Root layout routes */}
       <Route element={<RootLayout />}>

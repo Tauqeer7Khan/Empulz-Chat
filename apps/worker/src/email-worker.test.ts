@@ -4,6 +4,7 @@ import { EMAIL_DELIVERY_QUEUE_NAME } from "@empulz/shared";
 import {
   createEmailDeliveryWorker,
   processEmailDeliveryJob,
+  renderPasswordResetEmail,
   renderVerificationEmail,
 } from "./email-worker.js";
 
@@ -64,5 +65,43 @@ describe("Mailpit Email Delivery Worker", () => {
     expect(worker).toBeInstanceOf(Worker);
     expect(worker.name).toBe(EMAIL_DELIVERY_QUEUE_NAME);
     await worker.close(true);
+  });
+
+  it("renders and delivers reset_password emails with 1-hour expiry and ignore disclaimer", async () => {
+    const rendered = renderPasswordResetEmail({
+      displayName: "Bob <Owner>",
+      resetUrl: "http://localhost:5173/reset-password?token=reset123",
+    });
+
+    expect(rendered.subject).toContain("Reset your Empulz Chat password");
+    expect(rendered.text).toContain("1 hour");
+    expect(rendered.text).toContain(
+      "If you did not request this password reset, please ignore this email or contact support.",
+    );
+    expect(rendered.html).toContain("Bob &lt;Owner&gt;");
+    expect(rendered.html).toContain("http://localhost:5173/reset-password?token=reset123");
+
+    const sendMail = vi.fn().mockResolvedValue({ messageId: "msg-reset-1" });
+    const res = await processEmailDeliveryJob(
+      {
+        type: "reset_password",
+        email: "bob@example.com",
+        displayName: "Bob",
+        token: "r".repeat(64),
+        resetUrl: `http://localhost:5173/reset-password?token=${"r".repeat(64)}`,
+      },
+      {
+        transport: { sendMail },
+        emailFrom: "noreply@empulz.local",
+      },
+    );
+
+    expect(res).toEqual({ delivered: true });
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(sendMail.mock.calls[0]?.[0]).toMatchObject({
+      from: "noreply@empulz.local",
+      to: "bob@example.com",
+      subject: "Reset your Empulz Chat password",
+    });
   });
 });

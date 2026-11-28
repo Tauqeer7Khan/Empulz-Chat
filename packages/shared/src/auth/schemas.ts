@@ -42,10 +42,15 @@ export const avatarUrlSchema = z
   )
   .nullable();
 
+export const passwordSchema = z
+  .string()
+  .min(10, "Password must be at least 10 characters")
+  .max(128, "Password must be at most 128 characters");
+
 export const signupSchema = z
   .object({
     email: emailSchema,
-    password: z.string().min(10, "Password must be at least 10 characters").max(128),
+    password: passwordSchema,
     displayName: displayNameSchema,
   })
   .strict();
@@ -106,3 +111,39 @@ export const verifyEmailJobSchema = z
   .strict();
 
 export type VerifyEmailJobPayload = z.infer<typeof verifyEmailJobSchema>;
+
+export const forgotPasswordRequestSchema = z
+  .object({
+    email: emailSchema,
+  })
+  .strict();
+
+export type ForgotPasswordRequestInput = z.infer<typeof forgotPasswordRequestSchema>;
+
+export const resetPasswordConfirmSchema = z
+  .object({
+    token: z.string().trim().min(16, "Reset token is invalid").max(128, "Reset token is invalid"),
+    newPassword: passwordSchema,
+  })
+  .strict();
+
+export type ResetPasswordConfirmInput = z.infer<typeof resetPasswordConfirmSchema>;
+
+export const resetPasswordJobSchema = z
+  .object({
+    type: z.literal("reset_password"),
+    email: emailSchema,
+    displayName: z.string().min(1).max(128),
+    token: z.string().min(16).max(128),
+    resetUrl: z.string().url(),
+  })
+  .strict();
+
+export type ResetPasswordJobPayload = z.infer<typeof resetPasswordJobSchema>;
+
+export const emailDeliveryJobSchema = z.discriminatedUnion("type", [
+  verifyEmailJobSchema,
+  resetPasswordJobSchema,
+]);
+
+export type EmailDeliveryJobPayload = z.infer<typeof emailDeliveryJobSchema>;

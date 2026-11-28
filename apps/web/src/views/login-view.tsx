@@ -138,9 +138,17 @@ export function LoginView() {
 
           {/* Password Field */}
           <div className="space-y-1.5">
-            <label htmlFor="password" className="block text-xs font-semibold text-text">
-              Password
-            </label>
+            <div className="flex items-center justify-between">
+              <label htmlFor="password" className="block text-xs font-semibold text-text">
+                Password
+              </label>
+              <Link
+                to="/forgot-password"
+                className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded px-1"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <div className="relative">
               <input
                 ref={passwordRef}

@@ -1,7 +1,9 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import {
-  signupSchema,
+  forgotPasswordRequestSchema,
   loginSchema,
+  resetPasswordConfirmSchema,
+  signupSchema,
   updateMeSchema,
   verifyEmailConfirmSchema,
   verifyEmailRequestSchema,
@@ -75,6 +77,20 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
       const keys = [`ip:${req.ip}`];
       if (req.principal?.userId) {
         keys.push(`user:${req.principal.userId}`);
+      }
+      return keys;
+    },
+  });
+
+  const forgotPasswordRateLimiter = createRateLimiter(rateLimitClient, {
+    prefix: "forgot_password",
+    limit: 3,
+    windowSeconds: 900, // 3 requests per 15 min per IP/email
+    keyExtractor: (req) => {
+      const keys = [`ip:${req.ip}`];
+      const body = req.body as { email?: string } | undefined;
+      if (typeof body?.email === "string" && body.email.trim()) {
+        keys.push(`email:${hashEmail(body.email)}`);
       }
       return keys;
     },
@@ -855,6 +871,150 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
       return reply.status(200).send({
         ok: true,
         message: "Email verified successfully",
+      });
+    },
+  );
+
+  // POST /api/v1/auth/forgot-password
+  fastify.post(
+    "/auth/forgot-password",
+    {
+      ...openApiDoc({
+        tags: ["Auth"],
+        summary: "Request password reset instructions (enumeration-safe, rate limited)",
+        body: forgotPasswordRequestSchema,
+        response: { 200: okMessageResponseSchema },
+      }),
+      preHandler: [forgotPasswordRateLimiter],
+    },
+    async (request, reply) => {
+      const body = forgotPasswordRequestSchema.parse(request.body);
+
+      const userRes = await db.query(
+        `SELECT id, email, display_name
+         FROM users
+         WHERE email = $1 AND deleted_at IS NULL`,
+        [body.email],
+      );
+      const user = userRes.rows?.[0] as
+        { id: string; email: string; display_name: string } | undefined;
+
+      if (user) {
+        const rawToken = generateOpaqueToken();
+        const tokenHash = hashVerificationToken(rawToken);
+
+        await db.query("DELETE FROM password_reset_tokens WHERE user_id = $1", [user.id]);
+        await db.query(
+          `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+           VALUES ($1, $2, now() + interval '1 hour')`,
+          [user.id, tokenHash],
+        );
+
+        const resetUrl = `${config.WEB_ORIGIN}/reset-password?token=${rawToken}`;
+        await deps.emailDispatcher?.enqueue({
+          type: "reset_password",
+          email: user.email,
+          displayName: user.display_name,
+          token: rawToken,
+          resetUrl,
+        });
+
+        await recordAccountAuditLog(db, {
+          action: "auth.password_reset_requested",
+          actorId: user.id,
+          metadata: {},
+          ipAddress: request.ip,
+          userAgent: request.headers["user-agent"],
+        });
+      } else {
+        // Symmetric CPU work + dummy Argon2 digest when email does not exist
+        hashVerificationToken(generateOpaqueToken());
+      }
+
+      return reply.status(200).send({
+        ok: true,
+        message: "If an account exists with that email, a password reset link has been sent.",
+      });
+    },
+  );
+
+  // POST /api/v1/auth/reset-password
+  fastify.post(
+    "/auth/reset-password",
+    openApiDoc({
+      tags: ["Auth"],
+      summary: "Confirm password reset token, update password, and revoke active sessions",
+      body: resetPasswordConfirmSchema,
+      response: { 200: okMessageResponseSchema },
+    }),
+    async (request, reply) => {
+      const body = resetPasswordConfirmSchema.parse(request.body);
+      const tokenHash = hashVerificationToken(body.token);
+
+      const tokenRes = await db.query(
+        `SELECT id, user_id, expires_at
+         FROM password_reset_tokens
+         WHERE token_hash = $1`,
+        [tokenHash],
+      );
+      const tokenRow = tokenRes.rows?.[0] as
+        { id: string; user_id: string; expires_at: Date } | undefined;
+
+      if (!tokenRow || new Date(tokenRow.expires_at) <= new Date()) {
+        if (tokenRow) {
+          await db.query("DELETE FROM password_reset_tokens WHERE id = $1", [tokenRow.id]);
+        }
+        return reply.status(400).send({
+          error: {
+            code: "INVALID_OR_EXPIRED_TOKEN",
+            message: "Password reset link is invalid or has expired",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const newPasswordHash = await hashPassword(body.newPassword);
+
+      await db.query(
+        `UPDATE users
+         SET password_hash = $1
+         WHERE id = $2 AND deleted_at IS NULL`,
+        [newPasswordHash, tokenRow.user_id],
+      );
+
+      await db.query("DELETE FROM password_reset_tokens WHERE user_id = $1", [tokenRow.user_id]);
+
+      const revokedRes = await db.query(
+        `UPDATE sessions
+         SET revoked_at = now()
+         WHERE user_id = $1 AND revoked_at IS NULL
+         RETURNING id`,
+        [tokenRow.user_id],
+      );
+      const revokedRows = (revokedRes.rows ?? []) as Array<{ id: string }>;
+
+      clearRefreshCookie(reply);
+
+      for (const sessionRow of revokedRows) {
+        await publishControlEvent(
+          valkey,
+          CTRL_SESSION_CHANNEL,
+          { type: "session.revoked", sessionId: sessionRow.id, userId: tokenRow.user_id },
+          request.log,
+        );
+      }
+
+      await recordAccountAuditLog(db, {
+        action: "auth.password_reset_completed",
+        actorId: tokenRow.user_id,
+        metadata: {},
+        ipAddress: request.ip,
+        userAgent: request.headers["user-agent"],
+      });
+
+      return reply.status(200).send({
+        ok: true,
+        message: "Password reset successfully. Please log in with your new password.",
       });
     },
   );

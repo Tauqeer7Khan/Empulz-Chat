@@ -3,8 +3,12 @@ import {
   EMAIL_DELIVERY_QUEUE_NAME,
   avatarUrlSchema,
   displayNameSchema,
+  emailDeliveryJobSchema,
   emailSchema,
+  forgotPasswordRequestSchema,
   loginSchema,
+  resetPasswordConfirmSchema,
+  resetPasswordJobSchema,
   signupSchema,
   updateMeSchema,
   verifyEmailConfirmSchema,
@@ -198,6 +202,44 @@ describe("auth schemas validation", () => {
         verificationUrl: `http://localhost:5173/verify-email?token=${"b".repeat(64)}`,
       });
       expect(parsed.email).toBe("alice@example.com");
+    });
+  });
+
+  describe("password reset schemas", () => {
+    it("forgotPasswordRequestSchema normalizes email and rejects unknown keys", () => {
+      expect(forgotPasswordRequestSchema.parse({ email: " Reset@Example.COM " })).toEqual({
+        email: "reset@example.com",
+      });
+      expect(() => forgotPasswordRequestSchema.parse({ email: "bad" })).toThrow();
+      expect(() =>
+        forgotPasswordRequestSchema.parse({ email: "a@b.com", extra: "nope" }),
+      ).toThrow();
+    });
+
+    it("resetPasswordConfirmSchema validates token and password policy", () => {
+      const parsed = resetPasswordConfirmSchema.parse({
+        token: `  ${"c".repeat(64)}  `,
+        newPassword: "NewValidPassword123!",
+      });
+      expect(parsed.token).toBe("c".repeat(64));
+      expect(() =>
+        resetPasswordConfirmSchema.parse({ token: "short", newPassword: "NewValidPassword123!" }),
+      ).toThrow();
+      expect(() =>
+        resetPasswordConfirmSchema.parse({ token: "c".repeat(64), newPassword: "short" }),
+      ).toThrow();
+    });
+
+    it("resetPasswordJobSchema and emailDeliveryJobSchema validate reset_password job", () => {
+      const payload = {
+        type: "reset_password" as const,
+        email: "Alice@Example.com",
+        displayName: "Alice",
+        token: "d".repeat(64),
+        resetUrl: `http://localhost:5173/reset-password?token=${"d".repeat(64)}`,
+      };
+      expect(resetPasswordJobSchema.parse(payload).email).toBe("alice@example.com");
+      expect(emailDeliveryJobSchema.parse(payload).type).toBe("reset_password");
     });
   });
 });
