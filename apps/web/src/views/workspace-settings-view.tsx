@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router";
+import React, { useEffect, useRef, useState } from "react";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Check,
   Copy,
+  GitBranch,
   Link2,
   Loader2,
   LogOut,
@@ -20,7 +21,10 @@ import { ApiError } from "../lib/api-client";
 import {
   buildInviteUrl,
   clearWorkspaceCache,
+  connectGitHub,
   createWorkspaceInvite,
+  disconnectGitHub,
+  getGitHubStatus,
   getWorkspacePresence,
   listWorkspaceInvites,
   listWorkspaceMembers,
@@ -36,6 +40,7 @@ import { useUiStore } from "../stores/ui";
 
 export function WorkspaceSettingsView() {
   const { workspaceId } = useParams<{ workspaceId: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -47,6 +52,13 @@ export function WorkspaceSettingsView() {
 
   const [activeTab, setActiveTab] = useState<"members" | "invites">("members");
   const [actionError, setActionError] = useState<string | null>(null);
+  const [githubConnectedBanner, setGithubConnectedBanner] = useState(() => {
+    const searchStr =
+      location.search || (typeof window !== "undefined" ? window.location.search : "");
+    return new URLSearchParams(searchStr).get("github") === "connected";
+  });
+  const handledGitHubReturnRef = useRef(false);
+  const [isGitHubPending, setIsGitHubPending] = useState(false);
 
   // Invite form state
   const [maxUsesInput, setMaxUsesInput] = useState("");
@@ -93,6 +105,29 @@ export function WorkspaceSettingsView() {
     enabled: Boolean(workspaceId && canManageInvites && activeTab === "invites"),
     retry: false,
   });
+
+  const githubStatusQuery = useQuery({
+    queryKey: workspaceKeys.githubStatus(workspaceId ?? ""),
+    queryFn: () => getGitHubStatus(workspaceId!),
+    enabled: Boolean(workspaceId),
+    retry: false,
+  });
+
+  useEffect(() => {
+    if (handledGitHubReturnRef.current) return;
+    const searchStr =
+      location.search || (typeof window !== "undefined" ? window.location.search : "");
+    const searchParams = new URLSearchParams(searchStr);
+    if (searchParams.get("github") === "connected") {
+      handledGitHubReturnRef.current = true;
+      showToast("GitHub account connected");
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("github");
+        window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+      }
+    }
+  }, [location.search, showToast]);
 
   // Redirect cleanly if 403/404 on workspace
   useEffect(() => {
@@ -207,6 +242,39 @@ export function WorkspaceSettingsView() {
     }
   };
 
+  const handleConnectGitHub = async () => {
+    if (isGitHubPending) return;
+    setActionError(null);
+    setIsGitHubPending(true);
+    try {
+      const { authorizeUrl } = await connectGitHub(workspaceId);
+      const parsed = new URL(authorizeUrl);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+        throw new Error("Invalid GitHub authorization URL");
+      }
+      window.location.assign(parsed.toString());
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to start GitHub connection");
+      setIsGitHubPending(false);
+    }
+  };
+
+  const handleDisconnectGitHub = async () => {
+    if (isGitHubPending) return;
+    setActionError(null);
+    setIsGitHubPending(true);
+    try {
+      await disconnectGitHub(workspaceId);
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.githubStatus(workspaceId) });
+      setGithubConnectedBanner(false);
+      showToast("GitHub account disconnected");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to disconnect GitHub");
+    } finally {
+      setIsGitHubPending(false);
+    }
+  };
+
   if (workspacesQuery.isLoading || !activeWorkspace) {
     return (
       <div role="status" className="flex-1 flex items-center justify-center p-6 text-sm text-muted">
@@ -248,6 +316,98 @@ export function WorkspaceSettingsView() {
               {actionError}
             </div>
           )}
+
+          {githubConnectedBanner && (
+            <div
+              role="status"
+              className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-sm flex items-center justify-between gap-2"
+            >
+              <span>GitHub account connected successfully.</span>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setGithubConnectedBanner(false)}
+                className="text-xs"
+              >
+                Dismiss
+              </Button>
+            </div>
+          )}
+
+          {/* Integrations Section */}
+          <section aria-label="Integrations" className="space-y-3">
+            <h2 className="text-sm font-semibold text-text">Integrations</h2>
+            <div className="bg-surface border border-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <GitBranch className="h-4 w-4 text-text" />
+                  <span className="text-sm font-semibold text-text">GitHub</span>
+                  {githubStatusQuery.data && !githubStatusQuery.data.configured ? (
+                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-background border border-border text-muted">
+                      Not configured on server
+                    </span>
+                  ) : githubStatusQuery.data?.connected ? (
+                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-medium">
+                      Connected as @{githubStatusQuery.data.externalUsername}
+                    </span>
+                  ) : githubStatusQuery.isSuccess ? (
+                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-background border border-border text-muted">
+                      Not connected
+                    </span>
+                  ) : null}
+                </div>
+
+                {githubStatusQuery.isLoading ? (
+                  <p className="text-xs text-muted">Checking GitHub connection status...</p>
+                ) : githubStatusQuery.data && !githubStatusQuery.data.configured ? (
+                  <p className="text-xs text-muted">
+                    GitHub OAuth is not configured on this server. Ask an operator to set GitHub
+                    OAuth credentials.
+                  </p>
+                ) : githubStatusQuery.data?.connected ? (
+                  <p className="text-xs text-muted">
+                    {githubStatusQuery.data.scopes
+                      ? `Scopes: ${githubStatusQuery.data.scopes}`
+                      : "Connected for private issue, PR, and repository link previews."}
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted">
+                    Connect your GitHub account to unfurl private repositories, issues, and pull
+                    requests in chat.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {githubStatusQuery.data?.connected ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={isGitHubPending}
+                    onClick={() => void handleDisconnectGitHub()}
+                    className="gap-1.5"
+                  >
+                    {isGitHubPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Disconnect
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    disabled={
+                      isGitHubPending ||
+                      githubStatusQuery.isLoading ||
+                      githubStatusQuery.data?.configured === false
+                    }
+                    onClick={() => void handleConnectGitHub()}
+                    className="gap-1.5"
+                  >
+                    {isGitHubPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Connect GitHub
+                  </Button>
+                )}
+              </div>
+            </div>
+          </section>
 
           {/* Tabs */}
           <div

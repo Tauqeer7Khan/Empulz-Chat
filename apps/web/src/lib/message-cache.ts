@@ -1,3 +1,4 @@
+import type { MessageUnfurlDto } from "@empulz/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import type { RealtimeIncomingFrame } from "./realtime";
 
@@ -6,6 +7,8 @@ export interface ReactionDto {
   count: number;
   reactedByMe: boolean;
 }
+
+export type { MessageUnfurlDto };
 
 export interface MessageDto {
   id: string;
@@ -22,6 +25,7 @@ export interface MessageDto {
   deletedAt: string | null;
   reactions: ReactionDto[];
   mentions: string[];
+  unfurls?: MessageUnfurlDto[];
 }
 
 export interface CachedMessage extends MessageDto {
@@ -310,9 +314,44 @@ export function applyServerEvent(
               deletedAt: deleted.deletedAt ?? frame.ts ?? new Date().toISOString(),
               body: "",
               reactions: [],
+              unfurls: [],
             }
           : m,
       ),
+    };
+  }
+
+  if (frame.type === "message.unfurl") {
+    const payload = frame.data as
+      { messageId?: string; unfurls?: MessageUnfurlDto[]; unfurl?: MessageUnfurlDto } | undefined;
+    if (!payload) return base;
+
+    const incomingList = Array.isArray(payload.unfurls)
+      ? payload.unfurls
+      : payload.unfurl
+        ? [payload.unfurl]
+        : [];
+    const targetMessageId = payload.messageId ?? incomingList[0]?.messageId;
+    if (!targetMessageId || incomingList.length === 0) return base;
+
+    return {
+      ...base,
+      messages: base.messages.map((m) => {
+        if (m.id !== targetMessageId || m.deletedAt !== null) return m;
+        const merged = [...(m.unfurls ?? [])];
+        for (const item of incomingList) {
+          const existingIdx = merged.findIndex((u) => u.id === item.id || u.url === item.url);
+          if (existingIdx >= 0) {
+            merged[existingIdx] = item;
+          } else {
+            merged.push(item);
+          }
+        }
+        return {
+          ...m,
+          unfurls: merged,
+        };
+      }),
     };
   }
 

@@ -1,4 +1,4 @@
-import type { WorkspaceRole } from "@empulz/shared";
+import type { GitHubIntegrationStatusDto, WorkspaceRole } from "@empulz/shared";
 import { apiClient } from "./api-client";
 import { clearWorkspaceMessageCaches } from "./message-cache";
 import { queryClient } from "./query-client";
@@ -179,6 +179,8 @@ export const workspaceKeys = {
     ["workspace", workspaceId, "channel", channelId] as const,
   channelMembers: (workspaceId: string, channelId: string) =>
     ["workspace", workspaceId, "channel", channelId, "members"] as const,
+  githubStatus: (workspaceId: string) =>
+    ["workspace", workspaceId, "integrations", "github", "status"] as const,
 };
 
 // API Calls
@@ -352,4 +354,25 @@ export async function createOrGetDm(workspaceId: string, userId: string): Promis
 export async function getWorkspacePresence(workspaceId: string): Promise<string[]> {
   const data = await apiClient<{ online: string[] }>(`/workspaces/${workspaceId}/presence`);
   return data.online;
+}
+
+export type { GitHubIntegrationStatusDto };
+
+export async function getGitHubStatus(workspaceId: string): Promise<GitHubIntegrationStatusDto> {
+  return apiClient<GitHubIntegrationStatusDto>(
+    `/workspaces/${workspaceId}/integrations/github/status`,
+  );
+}
+
+export async function connectGitHub(workspaceId: string): Promise<{ authorizeUrl: string }> {
+  return apiClient<{ authorizeUrl: string }>(
+    `/workspaces/${workspaceId}/integrations/github/connect`,
+    { method: "POST" },
+  );
+}
+
+export async function disconnectGitHub(workspaceId: string): Promise<{ disconnected: boolean }> {
+  return apiClient<{ disconnected: boolean }>(`/workspaces/${workspaceId}/integrations/github`, {
+    method: "DELETE",
+  });
 }

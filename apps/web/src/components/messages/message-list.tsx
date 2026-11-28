@@ -8,6 +8,7 @@ import type { MentionTarget } from "../../lib/markdown-lite";
 import type { WorkspaceMemberDto } from "../../lib/workspace-api";
 import { EmojiPicker } from "./emoji-picker";
 import { FormattedBody } from "./formatted-body";
+import { GitHubUnfurlCard } from "./github-unfurl-card";
 
 export const QUICK_REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "👀"] as const;
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
@@ -452,6 +453,14 @@ export function MessageList({
                             {msg.editedAt && (
                               <span className="text-[11px] text-muted">(edited)</span>
                             )}
+                          </div>
+                        )}
+
+                        {!isDeleted && !isOptimistic && msg.unfurls && msg.unfurls.length > 0 && (
+                          <div className="space-y-1.5" aria-label="GitHub link previews">
+                            {msg.unfurls.map((unfurl) => (
+                              <GitHubUnfurlCard key={unfurl.id || unfurl.url} unfurl={unfurl} />
+                            ))}
                           </div>
                         )}
 

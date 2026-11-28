@@ -254,6 +254,7 @@ const MESSAGE_EVENT_TYPES = new Set([
   "message.created",
   "message.updated",
   "message.deleted",
+  "message.unfurl",
   "reaction.added",
   "reaction.removed",
 ]);
