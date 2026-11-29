@@ -366,8 +366,8 @@ describe("Auth Lite Integration Tests (DC-1a)", () => {
     expect(expiredRes.statusCode).toBe(401);
   });
 
-  // Test 7: 429 on 6th login in a minute and on 11th signup, with Retry-After
-  it("Test 7: 429 on 6th login in a minute and on 11th signup, with Retry-After and X-RateLimit-* headers", async () => {
+  // Test 7: 429 on 6th login in a minute and on 6th signup, with Retry-After
+  it("Test 7: 429 on 6th login in a minute and on 6th signup, with Retry-After and X-RateLimit-* headers", async () => {
     // Test login rate limit (5 per min per IP)
     for (let i = 1; i <= 5; i++) {
       const res = await app.inject({
@@ -392,11 +392,11 @@ describe("Auth Lite Integration Tests (DC-1a)", () => {
     expect(Number(blockedLogin.headers["retry-after"])).toBeGreaterThan(0);
     expect(Number(blockedLogin.headers["x-ratelimit-remaining"])).toBe(0);
 
-    // Test signup rate limit (10 per hour per IP)
+    // Test signup rate limit (5 per min per IP)
     const keys = await valkey.keys("rl:signup:*");
     if (keys.length > 0) await valkey.del(...keys);
 
-    for (let i = 1; i <= 10; i++) {
+    for (let i = 1; i <= 5; i++) {
       const res = await app.inject({
         method: "POST",
         url: "/api/v1/auth/signup",
@@ -410,15 +410,15 @@ describe("Auth Lite Integration Tests (DC-1a)", () => {
       expect(res.statusCode).toBe(201);
     }
 
-    // 11th signup must 429
+    // 6th signup must 429
     const blockedSignup = await app.inject({
       method: "POST",
       url: "/api/v1/auth/signup",
       headers: { origin: testConfig.WEB_ORIGIN },
       payload: {
-        email: "signup_rl_11@example.com",
+        email: "signup_rl_6@example.com",
         password: "ValidPassword123!",
-        displayName: "User 11",
+        displayName: "User 6",
       },
     });
     expect(blockedSignup.statusCode).toBe(429);

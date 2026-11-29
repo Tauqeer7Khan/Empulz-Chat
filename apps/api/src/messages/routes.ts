@@ -330,8 +330,15 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
 
   const sendMessageRateLimiter = createRateLimiter(valkey as unknown as ValkeyRateLimitClient, {
     prefix: "msg_write",
-    limit: 10,
+    limit: 30,
     windowSeconds: 10,
+    keyExtractor: (req) => req.principal?.userId ?? null,
+  });
+
+  const searchRateLimiter = createRateLimiter(valkey as unknown as ValkeyRateLimitClient, {
+    prefix: "msg_search",
+    limit: 20,
+    windowSeconds: 60,
     keyExtractor: (req) => req.principal?.userId ?? null,
   });
 
@@ -2082,7 +2089,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
         querystring: searchMessagesQuerySchema,
         response: { 200: searchMessagesResponseSchema },
       }),
-      preHandler: [requireAuth, requireWorkspaceMember],
+      preHandler: [requireAuth, requireWorkspaceMember, searchRateLimiter],
     },
     async (request, reply) => {
       const { workspaceId } = request.membership!;

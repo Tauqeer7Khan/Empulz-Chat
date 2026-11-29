@@ -109,11 +109,41 @@ export const serverEnvSchema = z
     VAPID_PUBLIC_KEY: optionalNonEmptyString,
     VAPID_PRIVATE_KEY: optionalNonEmptyString,
     VAPID_SUBJECT: optionalNonEmptyString,
+    STORAGE_DRIVER: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.enum(["local", "s3"]).optional(),
+    ),
+    S3_ENDPOINT: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.url().optional(),
+    ),
+    S3_REGION: optionalNonEmptyString,
+    S3_BUCKET: optionalNonEmptyString,
+    S3_ACCESS_KEY_ID: optionalNonEmptyString,
+    S3_SECRET_ACCESS_KEY: optionalNonEmptyString,
+    TRUST_PROXY: z.preprocess((val) => {
+      if (val === undefined || val === null || val === "") return undefined;
+      if (typeof val === "boolean") return val;
+      if (typeof val === "string") return val.toLowerCase() === "true" || val === "1";
+      return false;
+    }, z.boolean().optional()),
   })
   .refine((data) => !(data.NODE_ENV === "production" && data.AUTO_VERIFY_EMAIL), {
     message: "AUTO_VERIFY_EMAIL cannot be enabled when NODE_ENV is production",
     path: ["AUTO_VERIFY_EMAIL"],
   })
+  .refine(
+    (data) =>
+      data.STORAGE_DRIVER !== "s3" ||
+      (Boolean(data.S3_BUCKET) &&
+        Boolean(data.S3_ACCESS_KEY_ID) &&
+        Boolean(data.S3_SECRET_ACCESS_KEY)),
+    {
+      message:
+        "S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY are required when STORAGE_DRIVER=s3",
+      path: ["STORAGE_DRIVER"],
+    },
+  )
   .refine(
     (data) =>
       data.NODE_ENV !== "production" ||

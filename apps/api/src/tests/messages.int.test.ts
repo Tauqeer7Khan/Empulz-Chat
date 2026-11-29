@@ -859,8 +859,8 @@ describe("Messages Backend Integration Tests (DC-3a)", () => {
   it("rate limit (429 with Retry-After) + removed workspace member cannot read/post (403) + Valkey down on send -> 503", async () => {
     const { owner, member, workspaceId, generalId } = await setupWorkspaceWithUsers();
 
-    // 10 messages succeed; 11th returns 429 with Retry-After
-    for (let i = 1; i <= 10; i += 1) {
+    // 30 messages succeed; 31st returns 429 with Retry-After
+    for (let i = 1; i <= 30; i += 1) {
       const res = await app.inject({
         method: "POST",
         url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/messages`,
@@ -870,14 +870,14 @@ describe("Messages Backend Integration Tests (DC-3a)", () => {
       expect(res.statusCode).toBe(201);
     }
 
-    const res11 = await app.inject({
+    const res31 = await app.inject({
       method: "POST",
       url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/messages`,
       headers: authed(member.token, true),
-      payload: { clientMsgId: crypto.randomUUID(), body: "burst-11" },
+      payload: { clientMsgId: crypto.randomUUID(), body: "burst-31" },
     });
-    expect(res11.statusCode).toBe(429);
-    expect(res11.headers["retry-after"]).toBeDefined();
+    expect(res31.statusCode).toBe(429);
+    expect(res31.headers["retry-after"]).toBeDefined();
 
     // Remove workspace member -> can no longer read or post (403)
     const delMember = await app.inject({

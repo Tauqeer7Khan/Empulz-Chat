@@ -5,7 +5,8 @@ import path from "node:path";
 import { Transform, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { Redis } from "ioredis";
-import { MAX_ATTACHMENT_SIZE_BYTES } from "@empulz/shared";
+import { MAX_ATTACHMENT_SIZE_BYTES, type ServerEnv } from "@empulz/shared";
+import { createS3StorageService } from "./s3-storage.js";
 
 export const STORAGE_UPLOAD_KEY_PREFIX = "storage:upload:";
 export const STORAGE_UPLOAD_TTL_SECONDS = 300;
@@ -71,7 +72,13 @@ interface StoredFileMeta {
 }
 
 export interface StorageService {
-  readonly storageDir: string;
+  readonly driver: "local" | "s3";
+  readonly storageDir?: string;
+  createUploadPresignedUrl(payload: PresignedUploadPayload): Promise<{
+    uploadToken: string;
+    uploadUrl: string;
+  }>;
+  createDownloadPresignedUrl(storageKey: string): Promise<string | null>;
   createPresignedUpload(payload: PresignedUploadPayload): Promise<{
     uploadToken: string;
     uploadUrl: string;
@@ -113,7 +120,17 @@ export function createLocalStorageService(params: {
   }
 
   return {
+    driver: "local",
     storageDir,
+
+    async createUploadPresignedUrl(payload) {
+      return this.createPresignedUpload(payload);
+    },
+
+    async createDownloadPresignedUrl(storageKey) {
+      if (!resolveSafePath(storageKey)) return null;
+      return buildAttachmentUrl(storageKey);
+    },
 
     async createPresignedUpload(payload) {
       const uploadToken = crypto.randomBytes(24).toString("base64url");
@@ -257,4 +274,38 @@ export function createLocalStorageService(params: {
       };
     },
   };
+}
+
+/**
+ * Selects and constructs the configured StorageService (`local` or `s3`).
+ */
+export function createStorageService(params: {
+  config: ServerEnv;
+  storageDir?: string;
+  valkey: Pick<Redis, "set" | "getdel" | "eval">;
+}): StorageService {
+  const driver = params.config.STORAGE_DRIVER ?? "local";
+  if (driver === "s3") {
+    if (
+      !params.config.S3_BUCKET ||
+      !params.config.S3_ACCESS_KEY_ID ||
+      !params.config.S3_SECRET_ACCESS_KEY
+    ) {
+      throw new Error(
+        "S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY are required when STORAGE_DRIVER=s3",
+      );
+    }
+    return createS3StorageService({
+      endpoint: params.config.S3_ENDPOINT,
+      region: params.config.S3_REGION ?? "auto",
+      bucket: params.config.S3_BUCKET,
+      accessKeyId: params.config.S3_ACCESS_KEY_ID,
+      secretAccessKey: params.config.S3_SECRET_ACCESS_KEY,
+    });
+  }
+
+  return createLocalStorageService({
+    storageDir: params.storageDir,
+    valkey: params.valkey,
+  });
 }

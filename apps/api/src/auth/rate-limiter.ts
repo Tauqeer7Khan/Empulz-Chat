@@ -1,8 +1,47 @@
 import crypto from "node:crypto";
+import net from "node:net";
 import type { FastifyRequest, FastifyReply } from "fastify";
 import type { Redis } from "ioredis";
 
 export type ValkeyRateLimitClient = Pick<Redis, "eval">;
+
+function isValidPublicIp(ip: string): boolean {
+  const trimmed = ip.trim();
+  if (!trimmed || net.isIP(trimmed) === 0) return false;
+  if (
+    trimmed === "::1" ||
+    trimmed.startsWith("127.") ||
+    trimmed.startsWith("169.254.") ||
+    trimmed.startsWith("10.") ||
+    trimmed.startsWith("192.168.") ||
+    trimmed.toLowerCase().startsWith("fc") ||
+    trimmed.toLowerCase().startsWith("fd") ||
+    trimmed.toLowerCase().startsWith("fe80:")
+  ) {
+    return false;
+  }
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(trimmed)) return false;
+  return true;
+}
+
+/**
+ * Extracts the real client IP, honoring proxy headers only when TRUST_PROXY is enabled
+ * and the header contains a valid non-private IP address.
+ */
+export function extractClientIp(req: FastifyRequest, trustProxy: boolean): string {
+  if (trustProxy) {
+    const cf = req.headers["cf-connecting-ip"];
+    if (typeof cf === "string" && isValidPublicIp(cf)) return cf.trim();
+
+    const real = req.headers["x-real-ip"];
+    if (typeof real === "string" && isValidPublicIp(real)) return real.trim();
+
+    const fwd = req.headers["x-forwarded-for"];
+    const rawFirst = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(",")[0]?.trim() ?? "";
+    if (isValidPublicIp(rawFirst)) return rawFirst;
+  }
+  return req.socket?.remoteAddress ?? req.ip;
+}
 
 const SLIDING_WINDOW_LUA = `
 local key = KEYS[1]

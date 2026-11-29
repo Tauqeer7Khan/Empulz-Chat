@@ -31,7 +31,7 @@ import {
   hashVerificationToken,
 } from "./tokens.js";
 import { createWsTicket, type ValkeyTicketClient } from "./ws-ticket.js";
-import { createRateLimiter, type ValkeyRateLimitClient } from "./rate-limiter.js";
+import { createRateLimiter, extractClientIp, type ValkeyRateLimitClient } from "./rate-limiter.js";
 import { recordAccountAuditLog } from "./audit.js";
 import { createRequireAuth } from "./middleware.js";
 import { CTRL_SESSION_CHANNEL, publishControlEvent } from "../realtime/events.js";
@@ -45,12 +45,13 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
 
   // Rate limiters
   const rateLimitClient = valkey as unknown as ValkeyRateLimitClient;
+  const trustProxy = config.TRUST_PROXY ?? false;
 
   const signupRateLimiter = createRateLimiter(rateLimitClient, {
     prefix: "signup",
-    limit: 10,
-    windowSeconds: 3600, // 10 per hour per IP
-    keyExtractor: (req) => req.ip,
+    limit: 5,
+    windowSeconds: 60, // 5 per min per IP
+    keyExtractor: (req) => extractClientIp(req, trustProxy),
   });
 
   const loginRateLimiter = createRateLimiter(rateLimitClient, {
@@ -59,7 +60,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
     windowSeconds: 60, // 5 per min per IP and per email
     keyExtractor: (req) => {
       const body = req.body as { email?: string } | undefined;
-      const keys = [`ip:${req.ip}`];
+      const keys = [`ip:${extractClientIp(req, trustProxy)}`];
       if (body?.email) {
         keys.push(`email:${hashEmail(body.email)}`);
       }
@@ -71,7 +72,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
     prefix: "refresh",
     limit: 30,
     windowSeconds: 60, // 30 per min per IP
-    keyExtractor: (req) => req.ip,
+    keyExtractor: (req) => extractClientIp(req, trustProxy),
   });
 
   const verifyEmailRequestRateLimiter = createRateLimiter(rateLimitClient, {
@@ -79,7 +80,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
     limit: 3,
     windowSeconds: 900, // 3 requests per 15 min per user/IP
     keyExtractor: (req) => {
-      const keys = [`ip:${req.ip}`];
+      const keys = [`ip:${extractClientIp(req, trustProxy)}`];
       if (req.principal?.userId) {
         keys.push(`user:${req.principal.userId}`);
       }
@@ -92,7 +93,7 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
     limit: 3,
     windowSeconds: 900, // 3 requests per 15 min per IP/email
     keyExtractor: (req) => {
-      const keys = [`ip:${req.ip}`];
+      const keys = [`ip:${extractClientIp(req, trustProxy)}`];
       const body = req.body as { email?: string } | undefined;
       if (typeof body?.email === "string" && body.email.trim()) {
         keys.push(`email:${hashEmail(body.email)}`);

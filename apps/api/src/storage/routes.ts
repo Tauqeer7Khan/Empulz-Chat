@@ -19,7 +19,7 @@ import {
 } from "../openapi.js";
 import {
   buildAttachmentUrl,
-  createLocalStorageService,
+  createStorageService,
   createSafeStorageKey,
   StorageEmptyPayloadError,
   StoragePayloadTooLargeError,
@@ -49,7 +49,8 @@ export const storageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
 
   const storageService =
     deps.storageService ??
-    createLocalStorageService({
+    createStorageService({
+      config,
       storageDir: deps.storageDir,
       valkey,
     });
@@ -108,7 +109,7 @@ export const storageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
         },
       );
 
-      const { uploadUrl } = await storageService.createPresignedUpload({
+      const { uploadUrl } = await storageService.createUploadPresignedUrl({
         attachmentId: inserted.id,
         workspaceId,
         uploaderId: principal.userId,
@@ -310,6 +311,22 @@ export const storageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
         return reply.status(404).send({
           error: { code: "NOT_FOUND", message: "File not found", requestId: request.id },
         });
+      }
+
+      if (storageService.driver === "s3") {
+        const exists = await storageService.fileExists(decodedKey);
+        if (!exists) {
+          return reply.status(404).send({
+            error: { code: "NOT_FOUND", message: "File not found", requestId: request.id },
+          });
+        }
+        const presignedUrl = await storageService.createDownloadPresignedUrl(decodedKey);
+        if (!presignedUrl) {
+          return reply.status(404).send({
+            error: { code: "NOT_FOUND", message: "File not found", requestId: request.id },
+          });
+        }
+        return reply.redirect(presignedUrl, 302);
       }
 
       const download = await storageService.openDownload(decodedKey);

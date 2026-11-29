@@ -237,6 +237,27 @@ describe("serverEnvSchema", () => {
       "https://chat.example.com/api/v1/integrations/google/callback",
     );
   });
+
+  it("validates STORAGE_DRIVER=s3 requirements and TRUST_PROXY flag", () => {
+    expect(parseEnv(serverEnvSchema, validEnv).STORAGE_DRIVER).toBeUndefined();
+    expect(parseEnv(serverEnvSchema, { ...validEnv, TRUST_PROXY: "true" }).TRUST_PROXY).toBe(true);
+
+    expect(() => parseEnv(serverEnvSchema, { ...validEnv, STORAGE_DRIVER: "s3" })).toThrow(
+      EnvValidationError,
+    );
+
+    const s3Env = parseEnv(serverEnvSchema, {
+      ...validEnv,
+      STORAGE_DRIVER: "s3",
+      S3_ENDPOINT: "https://r2.example.cloudflarestorage.com",
+      S3_REGION: "auto",
+      S3_BUCKET: "empulz-attachments",
+      S3_ACCESS_KEY_ID: "access-123",
+      S3_SECRET_ACCESS_KEY: "secret-456",
+    });
+    expect(s3Env.STORAGE_DRIVER).toBe("s3");
+    expect(s3Env.S3_BUCKET).toBe("empulz-attachments");
+  });
 });
 
 describe(".env.example", () => {
