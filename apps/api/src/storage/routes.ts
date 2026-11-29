@@ -313,6 +313,27 @@ export const storageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
         });
       }
 
+      if (decodedKey.startsWith("export--")) {
+        const exportRes = await db.query(
+          `SELECT id FROM data_export_jobs
+           WHERE storage_key = $1
+             AND status = 'completed'
+             AND expires_at IS NOT NULL
+             AND expires_at > now()
+           LIMIT 1`,
+          [decodedKey],
+        );
+        if (!exportRes.rows || exportRes.rows.length === 0) {
+          return reply.status(404).send({
+            error: {
+              code: "NOT_FOUND",
+              message: "Data export file not found or expired",
+              requestId: request.id,
+            },
+          });
+        }
+      }
+
       if (storageService.driver === "s3") {
         const exists = await storageService.fileExists(decodedKey);
         if (!exists) {
@@ -337,7 +358,10 @@ export const storageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       }
 
       const safeFileName = sanitizeHeaderFilename(download.fileName);
-      const disposition = download.mimeType === "application/zip" ? "attachment" : "inline";
+      const disposition =
+        download.mimeType === "application/zip" || decodedKey.startsWith("export--")
+          ? "attachment"
+          : "inline";
 
       reply.header("Content-Type", download.mimeType);
       reply.header("Content-Length", String(download.size));

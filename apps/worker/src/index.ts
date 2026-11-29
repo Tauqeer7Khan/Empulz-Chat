@@ -3,6 +3,7 @@ import pg from "pg";
 import { Redis } from "ioredis";
 import { getConfig } from "@empulz/api/integrations";
 import {
+  createDataExportWorker,
   createEmailDeliveryWorker,
   createGitHubUnfurlWorker,
   createGoogleCalendarSyncWorker,
@@ -11,6 +12,7 @@ import {
 } from "./worker.js";
 
 export {
+  createDataExportWorker,
   createEmailDeliveryWorker,
   createGitHubUnfurlWorker,
   createGoogleCalendarSyncWorker,
@@ -110,9 +112,21 @@ export async function startWorker() {
     },
   });
 
+  const dataExportWorker = createDataExportWorker({
+    db,
+    valkey,
+    config,
+    connection: queueConnection,
+    logger: {
+      info: (obj, msg) => writeLog("info", msg ?? "", obj),
+      warn: (obj, msg) => writeLog("warn", msg, obj),
+      error: (obj, msg) => writeLog("error", msg, obj),
+    },
+  });
+
   writeLog(
     "info",
-    "Empulz Chat workers started (github-unfurl, gdrive-unfurl, google-calendar-sync, email_delivery, push_notifications).",
+    "Empulz Chat workers started (github-unfurl, gdrive-unfurl, google-calendar-sync, email_delivery, push_notifications, data_export).",
   );
 
   let shuttingDown = false;
@@ -134,6 +148,7 @@ export async function startWorker() {
         calendarWorker.close(),
         emailWorker.close(),
         pushWorker.close(),
+        dataExportWorker.close(),
       ]);
       await queueConnection.quit();
       await valkey.quit();
@@ -154,6 +169,7 @@ export async function startWorker() {
     calendarWorker,
     emailWorker,
     pushWorker,
+    dataExportWorker,
     db,
     valkey,
     queueConnection,

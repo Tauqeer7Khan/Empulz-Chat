@@ -6,8 +6,10 @@ import { useAuthStore, type AuthUser } from "../stores/auth";
 import { apiClient } from "../lib/api-client";
 import { formatAuthErrorMessage, type FormattedAuthError } from "../lib/error-formatter";
 import { ActiveSessionsCard } from "../components/auth/active-sessions-card";
+import { AccountDataExportCard } from "../components/auth/account-data-export-card";
 import { AUTH_LABEL_CLASS, AuthAlertBanner, authInputClass } from "../components/auth/auth-shell";
 import { ChangePasswordCard } from "../components/auth/change-password-card";
+import { DeleteAccountCard } from "../components/auth/delete-account-card";
 import { PushNotificationsCard } from "../components/auth/push-notifications-card";
 
 interface UpdateUserResponse {
@@ -205,6 +207,12 @@ export function ProfileView() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
           <ChangePasswordCard />
           <PushNotificationsCard />
+        </div>
+
+        {/* 4. GDPR Data Export & Danger Zone */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+          <AccountDataExportCard />
+          <DeleteAccountCard />
         </div>
       </div>
     </div>

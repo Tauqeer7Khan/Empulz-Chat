@@ -9,6 +9,8 @@ import {
 } from "@empulz/shared";
 import { processGitHubUnfurlJob, syncMemberGoogleCalendar } from "@empulz/api/integrations";
 
+export { createDataExportWorker, type CreateDataExportWorkerOptions } from "./export-worker.js";
+
 export {
   createEmailDeliveryWorker,
   processEmailDeliveryJob,

@@ -97,6 +97,18 @@ export const revokeOtherSessionsResponseSchema = z.object({
   message: z.string(),
 });
 
+export const dataExportJobSummarySchema = z.object({
+  id: z.string().uuid(),
+  status: z.enum(["pending", "processing", "completed", "failed"]),
+  downloadUrl: z.string().nullable(),
+  expiresAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export const dataExportStatusResponseSchema = z.object({
+  job: dataExportJobSummarySchema.nullable(),
+});
+
 export const auditLogItemSchema = z.object({
   id: z.string().uuid(),
   action: z.string(),

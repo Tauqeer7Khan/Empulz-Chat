@@ -13,7 +13,9 @@ export interface AccountAuditParams {
     | "auth.password_reset_completed"
     | "auth.password_changed"
     | "auth.session_revoked"
-    | "auth.sessions_other_revoked";
+    | "auth.sessions_other_revoked"
+    | "auth.data_export_requested"
+    | "auth.account_deleted";
   actorId?: string | null;
   actorType?: "user" | "system";
   metadata?: Record<string, unknown>;

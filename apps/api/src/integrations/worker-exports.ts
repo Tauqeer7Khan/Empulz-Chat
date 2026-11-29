@@ -7,3 +7,5 @@ export {
   type ProcessGoogleCalendarSyncDeps,
   type SyncMemberOutcome,
 } from "./google-sync.js";
+export { processDataExportJob, type ProcessDataExportDeps } from "../auth/data-export.js";
+export { createStorageService, type StorageService } from "../storage/storage-service.js";

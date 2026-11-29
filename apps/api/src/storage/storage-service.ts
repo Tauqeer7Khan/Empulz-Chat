@@ -59,7 +59,7 @@ export function createSafeStorageKey(
 export function getDefaultStorageDir(): string {
   const cwd = process.cwd();
   const base = path.basename(cwd);
-  if (base === "api" && path.basename(path.dirname(cwd)) === "apps") {
+  if ((base === "api" || base === "worker") && path.basename(path.dirname(cwd)) === "apps") {
     return path.resolve(cwd, "../../.storage");
   }
   return path.resolve(cwd, ".storage");
@@ -88,6 +88,12 @@ export interface StorageService {
     payload: PresignedUploadPayload,
     stream: Readable,
   ): Promise<{ bytesWritten: number }>;
+  writeObject?(params: {
+    storageKey: string;
+    body: Buffer;
+    mimeType: string;
+    fileName: string;
+  }): Promise<{ bytesWritten: number }>;
   fileExists(storageKey: string): Promise<boolean>;
   openDownload(storageKey: string): Promise<{
     stream: fs.ReadStream;
@@ -219,6 +225,29 @@ export function createLocalStorageService(params: {
         };
         await fsp.writeFile(`${targetPath}.meta.json`, JSON.stringify(meta), "utf8");
         return { bytesWritten };
+      } catch (err) {
+        await fsp.unlink(tmpPath).catch(() => undefined);
+        throw err;
+      }
+    },
+
+    async writeObject({ storageKey, body, mimeType, fileName }) {
+      const targetPath = resolveSafePath(storageKey);
+      if (!targetPath) {
+        throw new Error("Invalid storageKey");
+      }
+      await fsp.mkdir(storageDir, { recursive: true });
+      const tmpPath = `${targetPath}.${crypto.randomUUID()}.part`;
+      try {
+        await fsp.writeFile(tmpPath, body);
+        await fsp.rename(tmpPath, targetPath);
+        const meta: StoredFileMeta = {
+          mimeType,
+          fileName,
+          size: body.byteLength,
+        };
+        await fsp.writeFile(`${targetPath}.meta.json`, JSON.stringify(meta), "utf8");
+        return { bytesWritten: body.byteLength };
       } catch (err) {
         await fsp.unlink(tmpPath).catch(() => undefined);
         throw err;

@@ -36,6 +36,10 @@ import {
 } from "./integrations/unfurl-queue.js";
 import { createBullMqEmailDispatcher, type EmailDispatcher } from "./auth/email-queue.js";
 import {
+  createBullMqDataExportDispatcher,
+  type DataExportDispatcher,
+} from "./auth/export-queue.js";
+import {
   createWsGatewayController,
   wsRoutes,
   type WsGatewayOptions,
@@ -100,6 +104,7 @@ export interface AppDependencies {
   dummyVerifyPassword?: (password?: string) => Promise<void>;
   unfurlDispatcher?: UnfurlDispatcher;
   emailDispatcher?: EmailDispatcher;
+  dataExportDispatcher?: DataExportDispatcher;
   pushDispatcher?: PushDispatcher;
   calendarSyncScheduler?: CalendarSyncScheduler;
   githubOAuth?: GitHubOAuthClient;
@@ -412,6 +417,10 @@ export async function buildApp(
     !deps.emailDispatcher && hasRealValkeyClient
       ? createBullMqEmailDispatcher(deps.config.VALKEY_URL)
       : null;
+  const ownedDataExportDispatcher =
+    !deps.dataExportDispatcher && hasRealValkeyClient
+      ? createBullMqDataExportDispatcher(deps.config.VALKEY_URL)
+      : null;
   const ownedPushDispatcher =
     !deps.pushDispatcher && hasRealValkeyClient
       ? createBullMqPushDispatcher(deps.config.VALKEY_URL)
@@ -424,6 +433,7 @@ export async function buildApp(
     ...deps,
     unfurlDispatcher: deps.unfurlDispatcher ?? ownedUnfurlDispatcher ?? undefined,
     emailDispatcher: deps.emailDispatcher ?? ownedEmailDispatcher ?? undefined,
+    dataExportDispatcher: deps.dataExportDispatcher ?? ownedDataExportDispatcher ?? undefined,
     pushDispatcher: deps.pushDispatcher ?? ownedPushDispatcher ?? undefined,
     calendarSyncScheduler: deps.calendarSyncScheduler ?? ownedCalendarSyncScheduler ?? undefined,
   };
@@ -471,6 +481,7 @@ export async function buildApp(
     await wsController.closeSubscriber();
     await ownedUnfurlDispatcher?.close?.();
     await ownedEmailDispatcher?.close?.();
+    await ownedDataExportDispatcher?.close?.();
     await ownedPushDispatcher?.close?.();
     await ownedCalendarSyncScheduler?.close?.();
   });

@@ -82,3 +82,35 @@ export async function changePassword(input: {
     body: JSON.stringify(input),
   });
 }
+
+export interface DataExportJobDto {
+  id: string;
+  status: "pending" | "processing" | "completed" | "failed";
+  downloadUrl: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export async function requestDataExport(): Promise<DataExportJobDto | null> {
+  const data = await apiClient<{ job?: DataExportJobDto | null }>("/auth/export-data", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+  return data.job ?? null;
+}
+
+export async function fetchDataExportStatus(): Promise<DataExportJobDto | null> {
+  const data = await apiClient<{ job?: DataExportJobDto | null }>("/auth/export-data/status", {
+    method: "GET",
+  });
+  return data.job ?? null;
+}
+
+export async function deleteAccount(input: {
+  currentPassword: string;
+}): Promise<VerificationActionResponse> {
+  return apiClient<VerificationActionResponse>("/auth/delete-account", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}

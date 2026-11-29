@@ -128,6 +128,22 @@ export function createS3StorageService(
       throw new Error("Direct API stream upload is disabled when STORAGE_DRIVER=s3");
     },
 
+    async writeObject({ storageKey, body, mimeType }) {
+      if (!isValidStorageKey(storageKey)) {
+        throw new Error("Invalid storageKey");
+      }
+      await client.send(
+        new PutObjectCommand({
+          Bucket: config.bucket,
+          Key: storageKey,
+          Body: body,
+          ContentType: mimeType,
+          ContentLength: body.byteLength,
+        }),
+      );
+      return { bytesWritten: body.byteLength };
+    },
+
     async fileExists(storageKey: string) {
       if (!isValidStorageKey(storageKey)) {
         return false;

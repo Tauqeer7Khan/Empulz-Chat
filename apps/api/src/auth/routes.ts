@@ -1,6 +1,8 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
+import type { Pool } from "pg";
 import {
   changePasswordSchema,
+  deleteAccountSchema,
   forgotPasswordRequestSchema,
   loginSchema,
   resetPasswordConfirmSchema,
@@ -15,6 +17,7 @@ import {
   activeSessionsResponseSchema,
   apiErrorSchema,
   authSessionResponseSchema,
+  dataExportStatusResponseSchema,
   genericOkSchema,
   okMessageResponseSchema,
   openApiDoc,
@@ -22,6 +25,7 @@ import {
   sessionIdParamSchema,
   userSummarySchema,
 } from "../openapi.js";
+import { withTenantContext } from "../security/rls-context.js";
 import { hashPassword, verifyPassword, dummyVerifyPassword } from "./argon2.js";
 import { signAccessToken, verifyAccessToken } from "./jwt.js";
 import {
@@ -86,6 +90,16 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
       }
       return keys;
     },
+  });
+
+  const exportDataRateLimiter = createRateLimiter(rateLimitClient, {
+    prefix: "data_export",
+    limit: 1,
+    windowSeconds: 3600, // 1 GDPR export per hour per user
+    keyExtractor: (req) =>
+      req.principal?.userId
+        ? [`user:${req.principal.userId}`]
+        : [`ip:${extractClientIp(req, trustProxy)}`],
   });
 
   const forgotPasswordRateLimiter = createRateLimiter(rateLimitClient, {
@@ -1289,6 +1303,240 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
       return reply.status(200).send({
         ok: true,
         message: "Password updated successfully",
+      });
+    },
+  );
+
+  interface DataExportJobRow {
+    id: string;
+    status: "pending" | "processing" | "completed" | "failed";
+    download_url: string | null;
+    expires_at: Date | null;
+    created_at: Date;
+  }
+
+  function serializeExportJob(row: DataExportJobRow) {
+    return {
+      id: row.id,
+      status: row.status,
+      downloadUrl: row.download_url,
+      expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null,
+      createdAt: new Date(row.created_at).toISOString(),
+    };
+  }
+
+  // POST /api/v1/auth/export-data
+  fastify.post(
+    "/auth/export-data",
+    {
+      ...openApiDoc({
+        tags: ["Auth"],
+        summary: "Request an asynchronous GDPR archive export of the user's account data",
+        bearerAuth: true,
+        response: { 202: dataExportStatusResponseSchema },
+      }),
+      preHandler: [requireAuth, exportDataRateLimiter],
+    },
+    async (request, reply) => {
+      const principal = request.principal!;
+
+      const jobRes = await db.query(
+        `INSERT INTO data_export_jobs (user_id, status)
+         VALUES ($1, 'pending')
+         RETURNING id, status, download_url, expires_at, created_at`,
+        [principal.userId],
+      );
+      const job = (jobRes.rows ?? [])[0] as DataExportJobRow;
+
+      try {
+        await deps.dataExportDispatcher?.enqueue({
+          jobId: job.id,
+          userId: principal.userId,
+        });
+      } catch (err) {
+        await db
+          .query(`UPDATE data_export_jobs SET status = 'failed' WHERE id = $1`, [job.id])
+          .catch(() => undefined);
+        throw err;
+      }
+
+      await recordAccountAuditLog(db, {
+        action: "auth.data_export_requested",
+        actorId: principal.userId,
+        metadata: { jobId: job.id },
+        ipAddress: request.ip,
+        userAgent: request.headers["user-agent"],
+      });
+
+      return reply.status(202).send({
+        job: serializeExportJob(job),
+      });
+    },
+  );
+
+  // GET /api/v1/auth/export-data/status
+  fastify.get(
+    "/auth/export-data/status",
+    {
+      ...openApiDoc({
+        tags: ["Auth"],
+        summary: "Retrieve the latest GDPR data export job status and download URL",
+        bearerAuth: true,
+        response: { 200: dataExportStatusResponseSchema },
+      }),
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const principal = request.principal!;
+      const jobRes = await db.query(
+        `SELECT id, status, download_url, expires_at, created_at
+         FROM data_export_jobs
+         WHERE user_id = $1
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [principal.userId],
+      );
+      const job = (jobRes.rows ?? [])[0] as DataExportJobRow | undefined;
+
+      return reply.status(200).send({
+        job: job ? serializeExportJob(job) : null,
+      });
+    },
+  );
+
+  // POST /api/v1/auth/delete-account
+  fastify.post(
+    "/auth/delete-account",
+    {
+      ...openApiDoc({
+        tags: ["Auth"],
+        summary:
+          "Permanently delete and anonymize authenticated account, remove memberships, and revoke all sessions",
+        bearerAuth: true,
+        body: deleteAccountSchema,
+        response: { 200: okMessageResponseSchema },
+      }),
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const principal = request.principal!;
+      const body = deleteAccountSchema.parse(request.body);
+
+      const userRes = await db.query(
+        `SELECT id, password_hash
+         FROM users
+         WHERE id = $1 AND deleted_at IS NULL`,
+        [principal.userId],
+      );
+      const user = (userRes.rows ?? [])[0] as
+        { id: string; password_hash: string | null } | undefined;
+
+      if (!user) {
+        return reply.status(401).send({
+          error: {
+            code: "UNAUTHORIZED",
+            message: "User account not found",
+            requestId: request.id,
+          },
+        });
+      }
+
+      if (!user.password_hash) {
+        return reply.status(400).send({
+          error: {
+            code: "INVALID_CREDENTIALS",
+            message: "Account password verification failed",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const validPassword = await verifyPassword(user.password_hash, body.currentPassword);
+      if (!validPassword) {
+        return reply.status(400).send({
+          error: {
+            code: "INVALID_CREDENTIALS",
+            message: "Current password is incorrect",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const pool = db as unknown as Pool;
+      const membershipRes = await withTenantContext(
+        pool,
+        { userId: principal.userId },
+        async (_tx, client) =>
+          client.query<{ workspace_id: string }>(
+            `SELECT workspace_id FROM workspace_members WHERE user_id = $1`,
+            [principal.userId],
+          ),
+      );
+      const workspaceIds = membershipRes.rows.map((r) => r.workspace_id);
+
+      for (const workspaceId of workspaceIds) {
+        await withTenantContext(
+          pool,
+          { workspaceId, userId: principal.userId },
+          async (_tx, client) => {
+            await client.query(
+              `DELETE FROM channel_members WHERE workspace_id = $1 AND user_id = $2`,
+              [workspaceId, principal.userId],
+            );
+            await client.query(
+              `DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`,
+              [workspaceId, principal.userId],
+            );
+          },
+        );
+      }
+
+      const anonymizedEmail = `deleted-${principal.userId}@anonymized.local`;
+      await db.query(
+        `UPDATE users
+         SET display_name = 'Deleted User',
+             email = $1,
+             avatar_url = NULL,
+             password_hash = NULL,
+             deleted_at = now()
+         WHERE id = $2 AND deleted_at IS NULL`,
+        [anonymizedEmail, principal.userId],
+      );
+
+      const revokedRes = await db.query(
+        `UPDATE sessions
+         SET revoked_at = now()
+         WHERE user_id = $1 AND revoked_at IS NULL
+         RETURNING id`,
+        [principal.userId],
+      );
+      const revokedRows = (revokedRes.rows ?? []) as Array<{ id: string }>;
+
+      for (const sessionRow of revokedRows) {
+        await publishControlEvent(
+          valkey,
+          CTRL_SESSION_CHANNEL,
+          { type: "session.revoked", sessionId: sessionRow.id, userId: principal.userId },
+          request.log,
+        );
+      }
+
+      clearRefreshCookie(reply);
+
+      await recordAccountAuditLog(db, {
+        action: "auth.account_deleted",
+        actorId: principal.userId,
+        metadata: {
+          deletedWorkspaceMemberships: workspaceIds.length,
+          revokedSessionsCount: revokedRows.length,
+        },
+        ipAddress: request.ip,
+        userAgent: request.headers["user-agent"],
+      });
+
+      return reply.status(200).send({
+        ok: true,
+        message: "Your account has been permanently deleted and anonymized.",
       });
     },
   );

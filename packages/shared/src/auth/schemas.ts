@@ -178,3 +178,25 @@ export const auditLogQuerySchema = z
   .strict();
 
 export type AuditLogQueryInput = z.infer<typeof auditLogQuerySchema>;
+
+export const DATA_EXPORT_QUEUE_NAME = "data_export" as const;
+
+export const dataExportJobStatusEnum = z.enum(["pending", "processing", "completed", "failed"]);
+export type DataExportJobStatus = z.infer<typeof dataExportJobStatusEnum>;
+
+export const dataExportJobPayloadSchema = z
+  .object({
+    jobId: z.string().uuid(),
+    userId: z.string().uuid(),
+  })
+  .strict();
+
+export type DataExportJobPayload = z.infer<typeof dataExportJobPayloadSchema>;
+
+export const deleteAccountSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Current password is required").max(128),
+  })
+  .strict();
+
+export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;

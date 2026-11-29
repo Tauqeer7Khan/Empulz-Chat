@@ -1,0 +1,46 @@
+import { Queue, type JobsOptions } from "bullmq";
+import { Redis } from "ioredis";
+import { DATA_EXPORT_QUEUE_NAME, type DataExportJobPayload } from "@empulz/shared";
+
+export const DEFAULT_DATA_EXPORT_JOB_OPTIONS: JobsOptions = {
+  attempts: 3,
+  backoff: {
+    type: "exponential",
+    delay: 2_000,
+  },
+  removeOnComplete: true,
+  removeOnFail: 100,
+};
+
+export interface DataExportDispatcher {
+  enqueue(payload: DataExportJobPayload): Promise<void>;
+  close?: () => Promise<void>;
+}
+
+/**
+ * Creates a BullMQ Queue and dispatcher for background GDPR account data exports.
+ */
+export function createBullMqDataExportDispatcher(valkeyUrl: string): DataExportDispatcher {
+  const connection = new Redis(valkeyUrl, {
+    maxRetriesPerRequest: null,
+    enableReadyCheck: true,
+    lazyConnect: false,
+  });
+
+  const queue = new Queue<DataExportJobPayload>(DATA_EXPORT_QUEUE_NAME, {
+    connection,
+    defaultJobOptions: DEFAULT_DATA_EXPORT_JOB_OPTIONS,
+  });
+
+  return {
+    async enqueue(payload: DataExportJobPayload): Promise<void> {
+      await queue.add("account-data-export", payload, {
+        jobId: `data-export:${payload.jobId}`,
+      });
+    },
+    async close(): Promise<void> {
+      await queue.close();
+      await connection.quit();
+    },
+  };
+}

@@ -148,6 +148,13 @@
       "when": 1795779000000,
       "tag": "0020_gdrive_link_unfurls",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795865400000,
+      "tag": "0021_account_lifecycle",
+      "breakpoints": true
     }
   ]
 }

@@ -16,3 +16,4 @@ export * from "./oauth-connections.js";
 export * from "./link-unfurls.js";
 export * from "./attachments.js";
 export * from "./push-subscriptions.js";
+export * from "./data-export-jobs.js";

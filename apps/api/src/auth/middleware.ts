@@ -48,13 +48,16 @@ export function createRequireAuth(db: DatabaseDependency, jwtSecret: string) {
       });
     }
 
-    // Verify in database that session exists, is not revoked, and is not expired
+    // Verify in database that session exists, is not revoked/expired, and user is not deleted
     const sessionRes = await db.query(
       `SELECT id, user_id FROM sessions
        WHERE id = $1
          AND user_id = $2
          AND revoked_at IS NULL
-         AND expires_at > now()`,
+         AND expires_at > now()
+         AND EXISTS (
+           SELECT 1 FROM users WHERE id = sessions.user_id AND deleted_at IS NULL
+         )`,
       [principal.sessionId, principal.userId],
     );
 
