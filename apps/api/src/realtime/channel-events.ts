@@ -1,7 +1,12 @@
 import crypto from "node:crypto";
 import type { PoolClient } from "pg";
 
-import type { AttachmentDto, MessageUnfurlDto } from "@empulz/shared";
+import type {
+  AttachmentDto,
+  MessageUnfurlDto,
+  ParsedMentionDto,
+  SpecialMention,
+} from "@empulz/shared";
 
 export interface MemberJoinedEventPayload {
   workspaceId: string;
@@ -29,6 +34,8 @@ export interface PublicMessageDto {
   deletedAt: Date | string | null;
   reactions: Array<{ emoji: string; count: number; reactedByMe: boolean }>;
   mentions: string[];
+  specialMentions?: SpecialMention[];
+  parsedMentions?: ParsedMentionDto[];
   unfurls?: MessageUnfurlDto[];
   attachments?: AttachmentDto[];
 }

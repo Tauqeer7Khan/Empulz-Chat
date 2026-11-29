@@ -1,4 +1,9 @@
-import type { AttachmentDto, MessageUnfurlDto } from "@empulz/shared";
+import type {
+  AttachmentDto,
+  MessageUnfurlDto,
+  ParsedMentionDto,
+  SpecialMention,
+} from "@empulz/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import type { RealtimeIncomingFrame } from "./realtime";
 
@@ -8,7 +13,7 @@ export interface ReactionDto {
   reactedByMe: boolean;
 }
 
-export type { AttachmentDto, MessageUnfurlDto };
+export type { AttachmentDto, MessageUnfurlDto, ParsedMentionDto, SpecialMention };
 
 export interface MessageDto {
   id: string;
@@ -31,6 +36,8 @@ export interface MessageDto {
   deletedAt: string | null;
   reactions: ReactionDto[];
   mentions: string[];
+  specialMentions?: SpecialMention[];
+  parsedMentions?: ParsedMentionDto[];
   attachments?: AttachmentDto[];
   unfurls?: MessageUnfurlDto[];
 }

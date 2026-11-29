@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
+import type { Redis } from "ioredis";
 import type { Pool, PoolClient } from "pg";
 import {
   sendMessageSchema,
@@ -9,12 +10,15 @@ import {
   pinnedMessagesResponseSchema,
   searchMessagesQuerySchema,
   threadMessagesResponseSchema,
+  extractSpecialMentions,
   reactionEmojiSchema,
   MAX_DISTINCT_REACTIONS_PER_MESSAGE,
+  WS_PRESENCE_SNAPSHOT_LIMIT,
   WS_PROTOCOL_VERSION,
   z,
   type AttachmentDto,
   type MessageUnfurlDto,
+  type ParsedMentionDto,
   type SearchMessageItemDto,
 } from "@empulz/shared";
 import type { AppDependencies } from "../app.js";
@@ -35,6 +39,7 @@ import {
   publishControlEvent,
   publishWorkspaceEvent,
 } from "../realtime/events.js";
+import { getWorkspaceOnlineUsers } from "../realtime/presence.js";
 import type { MessageDto, PublicMessageDto } from "../realtime/channel-events.js";
 import { buildAttachmentUrl } from "../storage/storage-service.js";
 import {
@@ -78,6 +83,7 @@ interface HydratedMessageRow {
   author_display_name: string;
   reactions: Array<{ emoji: string; count: number; reactedByMe: boolean }> | null;
   mentions: string[] | null;
+  user_mentions: Array<{ type: "user"; id: string; name: string }> | null;
   unfurls: MessageUnfurlDto[] | null;
   attachments: RawHydratedAttachment[] | null;
 }
@@ -136,8 +142,14 @@ const MESSAGE_LATERAL_JOINS = `
     ) agg
   ) r ON TRUE
   LEFT JOIN LATERAL (
-    SELECT json_agg(mm.user_id ORDER BY mm.user_id ASC) AS mentions
+    SELECT
+      json_agg(mm.user_id ORDER BY mm.user_id ASC) AS mentions,
+      json_agg(
+        json_build_object('type', 'user', 'id', mm.user_id, 'name', mu.display_name)
+        ORDER BY mm.user_id ASC
+      ) AS user_mentions
     FROM message_mentions mm
+    JOIN users mu ON mu.id = mm.user_id
     WHERE mm.message_id = p.id
   ) mn ON TRUE
   LEFT JOIN LATERAL (
@@ -177,6 +189,13 @@ const MESSAGE_LATERAL_JOINS = `
 `;
 
 function toPublicDto(row: HydratedMessageRow): PublicMessageDto {
+  const specialMentions = row.deleted_at ? [] : extractSpecialMentions(row.body);
+  const userMentions = row.deleted_at || !Array.isArray(row.user_mentions) ? [] : row.user_mentions;
+  const parsedMentions: ParsedMentionDto[] = [
+    ...userMentions,
+    ...specialMentions.map((handle) => ({ type: "broadcast" as const, handle })),
+  ];
+
   return {
     id: row.id,
     channelId: row.channel_id,
@@ -195,6 +214,8 @@ function toPublicDto(row: HydratedMessageRow): PublicMessageDto {
     deletedAt: row.deleted_at,
     reactions: Array.isArray(row.reactions) ? row.reactions : [],
     mentions: Array.isArray(row.mentions) ? row.mentions : [],
+    specialMentions,
+    parsedMentions,
     unfurls: row.deleted_at ? [] : Array.isArray(row.unfurls) ? row.unfurls : [],
     attachments: row.deleted_at ? [] : mapAttachmentRows(row.attachments),
   };
@@ -253,6 +274,7 @@ async function fetchHydratedMessageById(
       u.display_name AS author_display_name,
       COALESCE(r.reactions, '[]'::json) AS reactions,
       COALESCE(mn.mentions, '[]'::json) AS mentions,
+      COALESCE(mn.user_mentions, '[]'::json) AS user_mentions,
       COALESCE(uf.unfurls, '[]'::json) AS unfurls,
       COALESCE(atch.attachments, '[]'::json) AS attachments
     FROM p
@@ -467,7 +489,10 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               );
             }
 
-            // Resolve mentions if provided (silently drop invalid/ineligible users)
+            // Resolve direct user mentions + broadcast mentions (@channel, @everyone, @here)
+            const specialMentions = extractSpecialMentions(body.body);
+            const directRecipientIds: string[] = [];
+
             if (uniqueMentions.length > 0) {
               const chRes = await client.query<{ type: string }>(
                 `SELECT type FROM channels WHERE id = $1`,
@@ -505,16 +530,61 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                 insertedMentions = mnRes.rows;
               }
 
-              const targetMentionUserIds = insertedMentions
-                .map((r) => r.user_id)
-                .filter((uid) => uid !== principal.userId);
-              if (!body.parentId && targetMentionUserIds.length > 0) {
+              for (const r of insertedMentions) {
+                if (r.user_id !== principal.userId) {
+                  directRecipientIds.push(r.user_id);
+                }
+              }
+            }
+
+            if (!body.parentId) {
+              const usersToIncrement = new Set<string>(directRecipientIds);
+              const hasChannelBroadcast =
+                specialMentions.includes("channel") || specialMentions.includes("everyone");
+              const hasHereBroadcast = !hasChannelBroadcast && specialMentions.includes("here");
+
+              if (hasChannelBroadcast || hasHereBroadcast) {
+                const chMembersRes = await client.query<{ user_id: string }>(
+                  `SELECT user_id
+                   FROM channel_members
+                   WHERE channel_id = $1 AND user_id <> $2`,
+                  [channelId, principal.userId],
+                );
+                const otherMemberIds = chMembersRes.rows.map((r) => r.user_id);
+
+                if (hasChannelBroadcast) {
+                  for (const uid of otherMemberIds) {
+                    usersToIncrement.add(uid);
+                  }
+                } else if (hasHereBroadcast && otherMemberIds.length > 0) {
+                  try {
+                    for (
+                      let idx = 0;
+                      idx < otherMemberIds.length;
+                      idx += WS_PRESENCE_SNAPSHOT_LIMIT
+                    ) {
+                      const chunk = otherMemberIds.slice(idx, idx + WS_PRESENCE_SNAPSHOT_LIMIT);
+                      const onlineIds = await getWorkspaceOnlineUsers(
+                        valkey as unknown as Redis,
+                        chunk,
+                      );
+                      for (const uid of onlineIds) {
+                        usersToIncrement.add(uid);
+                      }
+                    }
+                  } catch (err) {
+                    request.log.warn({ err, channelId }, "Failed to resolve @here online presence");
+                  }
+                }
+              }
+
+              if (usersToIncrement.size > 0) {
                 await client.query(
                   `UPDATE channel_members
                    SET unread_mention_count = unread_mention_count + 1
                    WHERE channel_id = $1
                      AND user_id = ANY($2::uuid[])`,
-                  [channelId, targetMentionUserIds],
+                  [channelId, Array.from(usersToIncrement)],
                 );
               }
             }
@@ -754,6 +824,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               u.display_name AS author_display_name,
               COALESCE(r.reactions, '[]'::json) AS reactions,
               COALESCE(mn.mentions, '[]'::json) AS mentions,
+              COALESCE(mn.user_mentions, '[]'::json) AS user_mentions,
               COALESCE(uf.unfurls, '[]'::json) AS unfurls,
               COALESCE(atch.attachments, '[]'::json) AS attachments
             FROM p
@@ -892,6 +963,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               u.display_name AS author_display_name,
               COALESCE(r.reactions, '[]'::json) AS reactions,
               COALESCE(mn.mentions, '[]'::json) AS mentions,
+              COALESCE(mn.user_mentions, '[]'::json) AS user_mentions,
               COALESCE(uf.unfurls, '[]'::json) AS unfurls,
               COALESCE(atch.attachments, '[]'::json) AS attachments
             FROM p
@@ -1890,6 +1962,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               u.display_name AS author_display_name,
               COALESCE(r.reactions, '[]'::json) AS reactions,
               COALESCE(mn.mentions, '[]'::json) AS mentions,
+              COALESCE(mn.user_mentions, '[]'::json) AS user_mentions,
               COALESCE(uf.unfurls, '[]'::json) AS unfurls,
               COALESCE(atch.attachments, '[]'::json) AS attachments
             FROM p

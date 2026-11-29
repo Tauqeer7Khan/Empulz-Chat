@@ -777,6 +777,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
       {/* Main Message List */}
       <MessageList
         key={`list-${channel.id}`}
+        workspaceId={workspaceId}
         messages={messageState.messages}
         hasMore={messageState.hasMore}
         isLoading={messagesQuery.isLoading}

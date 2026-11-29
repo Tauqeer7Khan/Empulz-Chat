@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
   isValidReactionEmoji,
+  extractSpecialMentions,
+  parseMessageMentions,
   sendMessageSchema,
   createMessageSchema,
   presignAttachmentSchema,
@@ -256,6 +258,42 @@ describe("Message & Emoji Schemas", () => {
           ),
         }).success,
       ).toBe(false);
+    });
+  });
+
+  describe("ReDoS-safe mention parser (Phase 3.3)", () => {
+    it("extracts @channel, @here, @everyone and user mentions while ignoring code and emails", () => {
+      const members = [
+        { id: "01936b8e-7c00-7000-8000-000000000001", displayName: "Alice" },
+        { id: "01936b8e-7c00-7000-8000-000000000002", displayName: "Alice Cooper" },
+      ];
+      const body =
+        "Hey @Alice Cooper and @channel! Check @here and `@everyone` and user@channel.com";
+      const parsed = parseMessageMentions(body, members);
+
+      expect(parsed.specialMentions).toEqual(["channel", "here"]);
+      expect(parsed.userMentions).toEqual([
+        { id: "01936b8e-7c00-7000-8000-000000000002", name: "Alice Cooper" },
+      ]);
+      expect(parsed.parsedMentions).toEqual([
+        { type: "user", id: "01936b8e-7c00-7000-8000-000000000002", name: "Alice Cooper" },
+        { type: "broadcast", handle: "channel" },
+        { type: "broadcast", handle: "here" },
+      ]);
+
+      expect(extractSpecialMentions("```js\n@channel\n```\nHello @everyone!")).toEqual([
+        "everyone",
+      ]);
+    });
+
+    it("handles pathological adversarial inputs in linear time without ReDoS", () => {
+      const evilInput = `${"@".repeat(20_000)}channel_not ${"a".repeat(20_000)} @here`;
+      const start = performance.now();
+      const result = extractSpecialMentions(evilInput);
+      const elapsedMs = performance.now() - start;
+
+      expect(result).toEqual(["here"]);
+      expect(elapsedMs).toBeLessThan(50);
     });
   });
 });

@@ -20,6 +20,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import type { AttachmentDto, CachedMessage } from "../../lib/message-cache";
 import type { MentionTarget } from "../../lib/markdown-lite";
 import type { WorkspaceMemberDto } from "../../lib/workspace-api";
+import { useRealtimeStore } from "../../stores/realtime";
+import { PresenceDot } from "../workspace/presence-dot";
 import { EmojiPicker } from "./emoji-picker";
 import { FormattedBody } from "./formatted-body";
 import { GitHubUnfurlCard } from "./github-unfurl-card";
@@ -28,6 +30,7 @@ export const QUICK_REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "👀"] 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
 interface MessageListProps {
+  workspaceId?: string;
   messages: CachedMessage[];
   hasMore: boolean;
   isLoading: boolean;
@@ -120,7 +123,7 @@ function formatDateDivider(iso: string, nowDate = new Date()): string {
   }).format(date);
 }
 
-function getInitials(name: string): string {
+export function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
   if (parts.length >= 2) {
     return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
@@ -144,6 +147,7 @@ function isGroupedWithPrevious(
 }
 
 export function MessageList({
+  workspaceId,
   messages,
   hasMore,
   isLoading,
@@ -181,12 +185,19 @@ export function MessageList({
   const [isDeleting, setIsDeleting] = useState(false);
   const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(null);
   const [lightboxAttachment, setLightboxAttachment] = useState<AttachmentDto | null>(null);
+  const [mentionProfileUserId, setMentionProfileUserId] = useState<string | null>(null);
+  const presenceMap = useRealtimeStore((s) =>
+    workspaceId ? s.presenceByWorkspace[workspaceId] : undefined,
+  );
   const [entrySnapshot] = useState(() => ({
     lastReadId: initialLastReadId,
     hasUnread: hasInitialUnread,
   }));
 
   const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
+  const mentionProfileMember = mentionProfileUserId
+    ? (memberById.get(mentionProfileUserId) ?? null)
+    : null;
 
   const mentionTargets = useMemo<MentionTarget[]>(
     () => members.map((m) => ({ userId: m.id, displayName: m.displayName })),
@@ -532,6 +543,7 @@ export function MessageList({
                               body={msg.body ?? ""}
                               mentionTargets={mentionTargets}
                               currentUserId={currentUserId}
+                              onMentionClick={(uid) => setMentionProfileUserId(uid)}
                             />
                             {msg.editedAt && (
                               <span className="text-[11px] text-muted">(edited)</span>
@@ -914,6 +926,50 @@ export function MessageList({
                 </a>
               </div>
             </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(mentionProfileMember)}
+        onOpenChange={(open) => {
+          if (!open) setMentionProfileUserId(null);
+        }}
+      >
+        <DialogContent className="max-w-sm">
+          {mentionProfileMember && (
+            <>
+              <DialogHeader>
+                <div className="flex items-center gap-3">
+                  <div className="h-11 w-11 rounded-lg bg-primary/15 text-primary flex items-center justify-center text-sm font-semibold shrink-0">
+                    {getInitials(mentionProfileMember.displayName)}
+                  </div>
+                  <div className="min-w-0">
+                    <DialogTitle className="flex items-center gap-2 truncate">
+                      <span className="truncate">{mentionProfileMember.displayName}</span>
+                      <PresenceDot online={Boolean(presenceMap?.[mentionProfileMember.id])} />
+                    </DialogTitle>
+                    <DialogDescription className="flex items-center gap-2 mt-0.5">
+                      <span>{presenceMap?.[mentionProfileMember.id] ? "Online" : "Offline"}</span>
+                      <span className="rounded bg-surface border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-text">
+                        {mentionProfileMember.role}
+                      </span>
+                    </DialogDescription>
+                  </div>
+                </div>
+              </DialogHeader>
+              {(mentionProfileMember.customStatusEmoji ||
+                mentionProfileMember.customStatusText) && (
+                <div className="rounded-md border border-border bg-surface/40 px-3 py-2 text-xs text-text flex items-center gap-1.5">
+                  {mentionProfileMember.customStatusEmoji && (
+                    <span>{mentionProfileMember.customStatusEmoji}</span>
+                  )}
+                  {mentionProfileMember.customStatusText && (
+                    <span>{mentionProfileMember.customStatusText}</span>
+                  )}
+                </div>
+              )}
+            </>
           )}
         </DialogContent>
       </Dialog>

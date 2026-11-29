@@ -12,7 +12,23 @@ import { AlertCircle, Check, FileText, Loader2, Paperclip, Send, Smile, X } from
 import { Button } from "../ui/button";
 import { completeAttachment, presignAttachment, uploadFileDirect } from "../../lib/messages-api";
 import type { WorkspaceMemberDto } from "../../lib/workspace-api";
+import { useRealtimeStore } from "../../stores/realtime";
+import { PresenceDot } from "../workspace/presence-dot";
 import { EmojiPicker } from "./emoji-picker";
+import { getInitials } from "./message-list";
+
+type MentionOption =
+  | { kind: "broadcast"; handle: "channel" | "here"; description: string }
+  | { kind: "member"; member: WorkspaceMemberDto };
+
+const BROADCAST_MENTION_OPTIONS: Array<{
+  kind: "broadcast";
+  handle: "channel" | "here";
+  description: string;
+}> = [
+  { kind: "broadcast", handle: "channel", description: "Notify everyone in this channel" },
+  { kind: "broadcast", handle: "here", description: "Notify active members in this channel" },
+];
 
 interface MessageComposerProps {
   workspaceId?: string;
@@ -174,18 +190,29 @@ export function MessageComposer({
     };
   }, []);
 
+  const presenceMap = useRealtimeStore((s) =>
+    workspaceId ? s.presenceByWorkspace[workspaceId] : undefined,
+  );
+
   const mentionQuery = useMemo(
     () => (mentionLookupDismissed ? null : findActiveMentionQuery(body, cursorPos)),
     [body, cursorPos, mentionLookupDismissed],
   );
 
-  const filteredMembers = useMemo(() => {
+  const mentionOptions = useMemo<MentionOption[]>(() => {
     if (!mentionQuery) return [];
     const q = mentionQuery.query.toLowerCase();
-    return members.filter((m) => m.displayName.toLowerCase().includes(q)).slice(0, 8);
+    const broadcasts: MentionOption[] = BROADCAST_MENTION_OPTIONS.filter(
+      (b) => !q || b.handle.includes(q),
+    );
+    const matchingMembers: MentionOption[] = members
+      .filter((m) => m.displayName.toLowerCase().includes(q))
+      .slice(0, 8)
+      .map((member) => ({ kind: "member" as const, member }));
+    return [...broadcasts, ...matchingMembers];
   }, [members, mentionQuery]);
 
-  const showMentionsPopup = Boolean(mentionQuery && filteredMembers.length > 0);
+  const showMentionsPopup = Boolean(mentionQuery && mentionOptions.length > 0);
 
   const autoResizeTextarea = () => {
     const el = textareaRef.current;
@@ -381,11 +408,12 @@ export function MessageComposer({
     });
   };
 
-  const insertMention = (member: WorkspaceMemberDto) => {
+  const insertMentionOption = (option: MentionOption) => {
     if (!mentionQuery) return;
     const prefix = body.slice(0, mentionQuery.startIndex);
     const suffix = body.slice(mentionQuery.endIndex);
-    const inserted = `@${member.displayName} `;
+    const label = option.kind === "broadcast" ? option.handle : option.member.displayName;
+    const inserted = `@${label} `;
     const nextBody = `${prefix}${inserted}${suffix}`;
     const nextCursor = prefix.length + inserted.length;
 
@@ -393,10 +421,13 @@ export function MessageComposer({
     setCursorPos(nextCursor);
     setSelectedIndex(0);
     setMentionLookupDismissed(false);
-    setPickedMentions((prev) => {
-      if (prev.some((p) => p.userId === member.id)) return prev;
-      return [...prev, { userId: member.id, displayName: member.displayName }];
-    });
+    if (option.kind === "member") {
+      const pickedMember = option.member;
+      setPickedMentions((prev) => {
+        if (prev.some((p) => p.userId === pickedMember.id)) return prev;
+        return [...prev, { userId: pickedMember.id, displayName: pickedMember.displayName }];
+      });
+    }
 
     requestAnimationFrame(() => {
       const el = textareaRef.current;
@@ -472,19 +503,19 @@ export function MessageComposer({
     if (showMentionsPopup) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        setSelectedIndex((idx) => (idx + 1) % filteredMembers.length);
+        setSelectedIndex((idx) => (idx + 1) % mentionOptions.length);
         return;
       }
       if (e.key === "ArrowUp") {
         e.preventDefault();
-        setSelectedIndex((idx) => (idx - 1 + filteredMembers.length) % filteredMembers.length);
+        setSelectedIndex((idx) => (idx - 1 + mentionOptions.length) % mentionOptions.length);
         return;
       }
       if (e.key === "Enter" || e.key === "Tab") {
-        const picked = filteredMembers[selectedIndex] ?? filteredMembers[0];
+        const picked = mentionOptions[selectedIndex] ?? mentionOptions[0];
         if (picked) {
           e.preventDefault();
-          insertMention(picked);
+          insertMentionOption(picked);
           return;
         }
       }
@@ -507,24 +538,53 @@ export function MessageComposer({
         <div
           role="listbox"
           aria-label="Mention members"
-          className="absolute bottom-full left-4 mb-1 w-64 max-h-48 overflow-y-auto rounded-md border border-border bg-surface shadow-lg z-20 p-1"
+          className="absolute bottom-full left-4 mb-1 w-80 max-h-60 overflow-y-auto rounded-md border border-border bg-surface shadow-lg z-20 p-1"
         >
-          {filteredMembers.map((m, idx) => (
-            <button
-              key={m.id}
-              type="button"
-              role="option"
-              aria-selected={idx === selectedIndex}
-              onClick={() => insertMention(m)}
-              className={`w-full text-left px-2.5 py-1.5 rounded text-xs flex items-center justify-between cursor-pointer ${
-                idx === selectedIndex
-                  ? "bg-primary/15 text-primary font-medium"
-                  : "text-text hover:bg-surface/80"
-              }`}
-            >
-              <span className="truncate">@{m.displayName}</span>
-            </button>
-          ))}
+          {mentionOptions.map((option, idx) => {
+            const isSelected = idx === selectedIndex;
+            const rowClass = `w-full text-left px-2.5 py-1.5 rounded text-xs flex items-center gap-2 cursor-pointer ${
+              isSelected
+                ? "bg-primary/15 text-primary font-medium"
+                : "text-text hover:bg-surface/80"
+            }`;
+            if (option.kind === "broadcast") {
+              return (
+                <button
+                  key={`broadcast-${option.handle}`}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  onClick={() => insertMentionOption(option)}
+                  className={rowClass}
+                >
+                  <span className="h-5 w-5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center text-[11px] font-bold shrink-0">
+                    @
+                  </span>
+                  <span className="font-medium shrink-0">@{option.handle}</span>
+                  <span className="text-[11px] text-muted truncate">{option.description}</span>
+                </button>
+              );
+            }
+            const m = option.member;
+            const online = Boolean(presenceMap?.[m.id]);
+            return (
+              <button
+                key={m.id}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => insertMentionOption(option)}
+                className={rowClass}
+              >
+                <span className="h-5 w-5 rounded bg-primary/15 text-primary flex items-center justify-center text-[10px] font-semibold shrink-0">
+                  {getInitials(m.displayName)}
+                </span>
+                <PresenceDot online={online} />
+                <span className="truncate flex-1">{m.displayName}</span>
+                <span className="text-[11px] text-muted shrink-0">@{m.displayName}</span>
+              </button>
+            );
+          })}
         </div>
       )}
 

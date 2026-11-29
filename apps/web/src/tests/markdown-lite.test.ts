@@ -79,4 +79,27 @@ describe("markdown-lite AST parser and renderer", () => {
     expect(container.textContent).toContain("javascript:alert(1)");
     expect(container.textContent).toContain("data:text/html");
   });
+
+  it("parses @channel, @here, and @everyone broadcast mentions while ignoring email/code tokens", () => {
+    const body =
+      "Heads up @channel and @here and @everyone! Ignore `inside @channel` and mail@channel.com";
+    const ast = parseMarkdownLite(body);
+    const para = ast[0];
+    expect(para?.type).toBe("paragraph");
+    if (para?.type === "paragraph") {
+      const broadcasts = para.inlines.filter((n) => n.type === "broadcast_mention");
+      expect(broadcasts).toEqual([
+        { type: "broadcast_mention", handle: "channel" },
+        { type: "broadcast_mention", handle: "here" },
+        { type: "broadcast_mention", handle: "everyone" },
+      ]);
+    }
+
+    const { container } = render(React.createElement(FormattedBody, { body }));
+    const pills = container.querySelectorAll('[data-testid="broadcast-mention-pill"]');
+    expect(pills).toHaveLength(3);
+    expect(pills[0]?.textContent).toBe("@channel");
+    expect(pills[1]?.textContent).toBe("@here");
+    expect(pills[2]?.textContent).toBe("@everyone");
+  });
 });

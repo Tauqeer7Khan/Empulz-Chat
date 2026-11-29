@@ -10,7 +10,8 @@ export type InlineNode =
   | { type: "strike"; children: InlineNode[] }
   | { type: "inline_code"; value: string }
   | { type: "link"; href: string; label: string }
-  | { type: "mention"; displayName: string; userId?: string };
+  | { type: "mention"; displayName: string; userId?: string }
+  | { type: "broadcast_mention"; handle: "channel" | "here" | "everyone" };
 
 export type BlockNode =
   | { type: "paragraph"; inlines: InlineNode[] }
@@ -172,9 +173,28 @@ export function parseInlineNodes(input: string, options?: ParseMarkdownOptions):
       }
     }
 
-    // 7. Mentions (@DisplayName matched against known member names)
+    // 7. Mentions (@channel/@here/@everyone broadcast mentions and @DisplayName user mentions)
     if (input[i] === "@" && (i === 0 || !isWordChar(input[i - 1]))) {
       const rest = input.slice(i + 1);
+      const broadcastHandle = (["channel", "here", "everyone"] as const).find((handle) => {
+        if (!rest.startsWith(handle)) return false;
+        const nextChar = rest[handle.length];
+        if (!nextChar) return true;
+        if (!/[\s.,!?;:)\]]/.test(nextChar)) return false;
+        if (nextChar === "." && rest[handle.length + 1] && isWordChar(rest[handle.length + 1])) {
+          return false;
+        }
+        return true;
+      });
+      if (broadcastHandle) {
+        nodes.push({
+          type: "broadcast_mention",
+          handle: broadcastHandle,
+        });
+        i += 1 + broadcastHandle.length;
+        continue;
+      }
+
       const matchedTarget = targets.find((target) => {
         if (!rest.startsWith(target.displayName)) return false;
         const nextChar = rest[target.displayName.length];

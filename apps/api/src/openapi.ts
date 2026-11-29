@@ -1,5 +1,5 @@
 import type { FastifySchema } from "fastify";
-import { z } from "@empulz/shared";
+import { parsedMentionDtoSchema, specialMentionSchema, z } from "@empulz/shared";
 
 export interface OpenApiRouteDoc {
   body?: z.ZodType;
@@ -228,6 +228,8 @@ export const messageDtoSchema = z.object({
   editedAt: z.string().nullable(),
   deletedAt: z.string().nullable(),
   mentions: z.array(z.string().uuid()).optional(),
+  specialMentions: z.array(specialMentionSchema).optional(),
+  parsedMentions: z.array(parsedMentionDtoSchema).optional(),
   attachments: z.array(attachmentDtoSchema).optional(),
 });
 

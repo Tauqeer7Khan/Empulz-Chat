@@ -154,7 +154,13 @@ export function applyChannelUnreadUpdate(
   msg: MessageDto,
   currentUserId: string,
 ): void {
-  const hasMention = Array.isArray(msg.mentions) && msg.mentions.includes(currentUserId);
+  const isDirectMention = Array.isArray(msg.mentions) && msg.mentions.includes(currentUserId);
+  const specials = Array.isArray(msg.specialMentions) ? msg.specialMentions : [];
+  const isBroadcastAll = specials.includes("channel") || specials.includes("everyone");
+  const isCurrentUserOnline =
+    useRealtimeStore.getState().presenceByWorkspace[workspaceId]?.[currentUserId] ?? true;
+  const isHereBroadcast = specials.includes("here") && isCurrentUserOnline;
+  const hasMention = isDirectMention || isBroadcastAll || isHereBroadcast;
   queryClient.setQueryData<ChannelDto[]>(workspaceKeys.channels(workspaceId), (prev) => {
     if (!prev) return prev;
     return prev.map((ch) => {

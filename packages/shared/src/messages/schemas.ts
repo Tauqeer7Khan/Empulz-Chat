@@ -14,6 +14,171 @@ const EXTENDED_PICT_GRAPHEME_REGEX =
 
 export const MAX_MESSAGE_BODY_LENGTH = 4000;
 export const MAX_MESSAGE_MENTIONS = 20;
+export const SPECIAL_MENTIONS = ["channel", "here", "everyone"] as const;
+export type SpecialMention = (typeof SPECIAL_MENTIONS)[number];
+export const specialMentionSchema = z.enum(SPECIAL_MENTIONS);
+
+export const parsedMentionDtoSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("user"),
+    id: z.string().uuid(),
+    name: z.string(),
+  }),
+  z.object({
+    type: z.literal("broadcast"),
+    handle: specialMentionSchema,
+  }),
+]);
+export type ParsedMentionDto = z.infer<typeof parsedMentionDtoSchema>;
+
+function isAsciiWordChar(ch: string | undefined): boolean {
+  if (!ch) return false;
+  const code = ch.charCodeAt(0);
+  return (
+    (code >= 48 && code <= 57) || // 0-9
+    (code >= 65 && code <= 90) || // A-Z
+    (code >= 97 && code <= 122) || // a-z
+    code === 95 // _
+  );
+}
+
+function isMentionTerminator(rest: string, matchLen: number): boolean {
+  const nextChar = rest[matchLen];
+  if (nextChar === undefined) return true;
+  if (nextChar === ".") {
+    // Reject email/domain patterns like @channel.com
+    return !isAsciiWordChar(rest[matchLen + 1]);
+  }
+  return !isAsciiWordChar(nextChar) && nextChar !== "@";
+}
+
+/**
+ * ReDoS-safe O(n) scanner for `@channel`, `@here`, and `@everyone` mentions.
+ * Ignores fenced code blocks, inline code spans, and email/domain lookalikes.
+ */
+export function extractSpecialMentions(body: string): SpecialMention[] {
+  const found = new Set<SpecialMention>();
+  let i = 0;
+
+  while (i < body.length) {
+    if (body.startsWith("```", i)) {
+      const endFence = body.indexOf("```", i + 3);
+      if (endFence !== -1) {
+        i = endFence + 3;
+        continue;
+      }
+    }
+
+    if (body[i] === "`") {
+      const endCode = body.indexOf("`", i + 1);
+      if (endCode > i + 1 && !body.slice(i + 1, endCode).includes("\n")) {
+        i = endCode + 1;
+        continue;
+      }
+    }
+
+    if (body[i] === "@" && (i === 0 || !isAsciiWordChar(body[i - 1]))) {
+      const rest = body.slice(i + 1);
+      const lowerRest = rest.slice(0, 9).toLowerCase();
+      for (const handle of SPECIAL_MENTIONS) {
+        if (lowerRest.startsWith(handle) && isMentionTerminator(rest, handle.length)) {
+          found.add(handle);
+          i += 1 + handle.length;
+          break;
+        }
+      }
+      if (found.size === SPECIAL_MENTIONS.length) {
+        break;
+      }
+    }
+
+    i += 1;
+  }
+
+  return Array.from(found);
+}
+
+/**
+ * ReDoS-safe O(n) parser returning deduplicated broadcast (`@channel`, `@here`, `@everyone`)
+ * and known member mentions without regex backtracking.
+ */
+export function parseMessageMentions(
+  body: string,
+  members: Array<{ id: string; displayName: string }> = [],
+): {
+  specialMentions: SpecialMention[];
+  userMentions: Array<{ id: string; name: string }>;
+  parsedMentions: ParsedMentionDto[];
+} {
+  const specialSet = new Set<SpecialMention>();
+  const userMap = new Map<string, string>();
+  const sortedMembers = [...members]
+    .filter((m) => m.displayName.trim().length > 0)
+    .sort((a, b) => b.displayName.length - a.displayName.length);
+
+  let i = 0;
+  while (i < body.length) {
+    if (body.startsWith("```", i)) {
+      const endFence = body.indexOf("```", i + 3);
+      if (endFence !== -1) {
+        i = endFence + 3;
+        continue;
+      }
+    }
+
+    if (body[i] === "`") {
+      const endCode = body.indexOf("`", i + 1);
+      if (endCode > i + 1 && !body.slice(i + 1, endCode).includes("\n")) {
+        i = endCode + 1;
+        continue;
+      }
+    }
+
+    if (body[i] === "@" && (i === 0 || !isAsciiWordChar(body[i - 1]))) {
+      const rest = body.slice(i + 1);
+      const lowerHead = rest.slice(0, 9).toLowerCase();
+      let matched = false;
+
+      for (const handle of SPECIAL_MENTIONS) {
+        if (lowerHead.startsWith(handle) && isMentionTerminator(rest, handle.length)) {
+          specialSet.add(handle);
+          i += 1 + handle.length;
+          matched = true;
+          break;
+        }
+      }
+
+      if (matched) continue;
+
+      for (const member of sortedMembers) {
+        if (
+          rest.startsWith(member.displayName) &&
+          isMentionTerminator(rest, member.displayName.length)
+        ) {
+          if (!userMap.has(member.id) && userMap.size < MAX_MESSAGE_MENTIONS) {
+            userMap.set(member.id, member.displayName);
+          }
+          i += 1 + member.displayName.length;
+          matched = true;
+          break;
+        }
+      }
+
+      if (matched) continue;
+    }
+
+    i += 1;
+  }
+
+  const specialMentions = Array.from(specialSet);
+  const userMentions = Array.from(userMap.entries()).map(([id, name]) => ({ id, name }));
+  const parsedMentions: ParsedMentionDto[] = [
+    ...userMentions.map((u) => ({ type: "user" as const, id: u.id, name: u.name })),
+    ...specialMentions.map((handle) => ({ type: "broadcast" as const, handle })),
+  ];
+
+  return { specialMentions, userMentions, parsedMentions };
+}
 export const MAX_EMOJI_BYTES = 32;
 export const MAX_DISTINCT_REACTIONS_PER_MESSAGE = 20;
 export const MAX_ATTACHMENT_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -192,6 +357,8 @@ export const sharedMessageDtoSchema = z.object({
     )
     .optional(),
   mentions: z.array(z.string().uuid()).optional(),
+  specialMentions: z.array(specialMentionSchema).optional(),
+  parsedMentions: z.array(parsedMentionDtoSchema).optional(),
   attachments: z
     .array(
       z.object({
