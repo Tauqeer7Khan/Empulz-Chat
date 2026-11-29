@@ -8,7 +8,18 @@ import {
   type AllowedAttachmentMimeType,
   type AttachmentDto,
 } from "@empulz/shared";
-import { AlertCircle, Check, FileText, Loader2, Paperclip, Send, Smile, X } from "lucide-react";
+import {
+  AlertCircle,
+  Archive,
+  AtSign,
+  Check,
+  FileText,
+  Loader2,
+  Paperclip,
+  Send,
+  Smile,
+  X,
+} from "lucide-react";
 import { Button } from "../ui/button";
 import { completeAttachment, presignAttachment, uploadFileDirect } from "../../lib/messages-api";
 import type { WorkspaceMemberDto } from "../../lib/workspace-api";
@@ -179,6 +190,7 @@ export function MessageComposer({
   >([]);
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachmentItem[]>([]);
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
+  const [isDragOver, setIsDragOver] = useState(false);
 
   useEffect(() => {
     const urls = previewUrlsRef.current;
@@ -223,27 +235,34 @@ export function MessageComposer({
 
   if (!isMember) {
     return (
-      <div className="border-t border-border px-4 py-3 bg-surface/20 flex items-center justify-between gap-3">
-        <span className="text-sm text-muted">
-          You are previewing #{channelName}. Join to post messages.
-        </span>
-        <Button size="sm" onClick={() => void onJoinChannel()} disabled={isJoining}>
-          {isJoining && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}
-          Join channel to post
-        </Button>
+      <div className="px-4 pb-3 pt-1 shrink-0">
+        <div className="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-indigo-500/35 flex items-center justify-between gap-3">
+          <span className="text-[13px] text-[var(--text-secondary)]">
+            You are previewing{" "}
+            <strong className="text-[var(--text-primary)]">#{channelName}</strong>. Join to post
+            messages.
+          </span>
+          <Button size="sm" onClick={() => void onJoinChannel()} disabled={isJoining}>
+            {isJoining && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}
+            Join channel to post
+          </Button>
+        </div>
       </div>
     );
   }
 
   if (isArchived) {
     return (
-      <div className="border-t border-border px-4 py-3 bg-surface/20">
+      <div className="px-4 pb-3 pt-1 shrink-0">
         <div
           role="status"
           data-testid="archived-channel-banner"
-          className="rounded-md border border-border bg-surface/40 px-3 py-2 text-xs text-muted flex flex-wrap items-center justify-between gap-2"
+          className="p-3.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[13px] text-[var(--text-secondary)] flex flex-wrap items-center justify-between gap-2"
         >
-          <span>This channel is archived. It is read-only.</span>
+          <div className="flex items-center gap-2">
+            <Archive className="h-4 w-4 text-amber-400 shrink-0" />
+            <span>This channel is archived. It is read-only.</span>
+          </div>
           {canUnarchive && onUnarchive && (
             <Button size="sm" variant="outline" onClick={onUnarchive} className="h-7 text-xs">
               Unarchive Channel
@@ -532,20 +551,70 @@ export function MessageComposer({
     }
   };
 
+  const triggerMentionAutocomplete = () => {
+    const start = textareaRef.current?.selectionStart ?? body.length;
+    const needsLeadingSpace = start > 0 && !/\s/.test(body[start - 1] ?? "");
+    const inserted = needsLeadingSpace ? " @" : "@";
+    const nextBody = `${body.slice(0, start)}${inserted}${body.slice(start)}`;
+    const nextCursor = start + inserted.length;
+    setBody(nextBody);
+    setCursorPos(nextCursor);
+    setMentionLookupDismissed(false);
+    setSelectedIndex(0);
+    setEmojiPickerOpen(false);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(nextCursor, nextCursor);
+        autoResizeTextarea();
+      }
+    });
+  };
+
   return (
-    <div className="relative border-t border-border px-4 pt-3 pb-2 bg-background shrink-0">
+    <div className="relative px-4 pb-3 pt-1 bg-[var(--bg-canvas)] shrink-0">
+      {/* Top Typing Indicator & Character Limit Strip */}
+      <div className="flex items-center justify-between gap-2 px-1 pb-1.5 min-h-[20px] font-mono text-[11px] text-[var(--text-muted)]">
+        <div aria-live="polite" className="flex items-center gap-2 min-w-0 truncate">
+          {typingSummary && (
+            <>
+              <span className="inline-flex items-center gap-0.5 shrink-0" aria-hidden="true">
+                <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 typing-dot-1" />
+                <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 typing-dot-2" />
+                <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 typing-dot-3" />
+              </span>
+              <span className="truncate">{typingSummary}</span>
+            </>
+          )}
+        </div>
+        {(trimmedLength > 0 || overLimit) && (
+          <div
+            className={`tabular-nums shrink-0 ${
+              overLimit
+                ? "text-rose-400 font-semibold"
+                : body.length >= NEAR_LIMIT_THRESHOLD
+                  ? "text-amber-400 font-medium"
+                  : "text-[var(--text-muted)]"
+            }`}
+          >
+            {trimmedLength.toLocaleString()} / {MAX_MESSAGE_BODY_LENGTH.toLocaleString()}
+          </div>
+        )}
+      </div>
+
       {showMentionsPopup && (
         <div
           role="listbox"
           aria-label="Mention members"
-          className="absolute bottom-full left-4 mb-1 w-80 max-h-60 overflow-y-auto rounded-md border border-border bg-surface shadow-lg z-20 p-1"
+          className="absolute bottom-full left-4 mb-1.5 w-80 max-h-60 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl z-30 p-1.5"
         >
           {mentionOptions.map((option, idx) => {
             const isSelected = idx === selectedIndex;
-            const rowClass = `w-full text-left px-2.5 py-1.5 rounded text-xs flex items-center gap-2 cursor-pointer ${
+            const rowClass = `w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-2 cursor-pointer transition-colors ${
               isSelected
-                ? "bg-primary/15 text-primary font-medium"
-                : "text-text hover:bg-surface/80"
+                ? "bg-[var(--bg-active)] text-indigo-400 font-medium"
+                : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
             }`;
             if (option.kind === "broadcast") {
               return (
@@ -557,11 +626,13 @@ export function MessageComposer({
                   onClick={() => insertMentionOption(option)}
                   className={rowClass}
                 >
-                  <span className="h-5 w-5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center text-[11px] font-bold shrink-0">
+                  <span className="h-5 w-5 rounded bg-amber-500/20 text-amber-500 dark:text-amber-300 flex items-center justify-center text-[11px] font-bold shrink-0">
                     @
                   </span>
-                  <span className="font-medium shrink-0">@{option.handle}</span>
-                  <span className="text-[11px] text-muted truncate">{option.description}</span>
+                  <span className="font-mono font-semibold shrink-0">@{option.handle}</span>
+                  <span className="text-[11px] text-[var(--text-muted)] truncate">
+                    {option.description}
+                  </span>
                 </button>
               );
             }
@@ -576,12 +647,14 @@ export function MessageComposer({
                 onClick={() => insertMentionOption(option)}
                 className={rowClass}
               >
-                <span className="h-5 w-5 rounded bg-primary/15 text-primary flex items-center justify-center text-[10px] font-semibold shrink-0">
+                <span className="h-5 w-5 rounded bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-[10px] font-semibold shrink-0">
                   {getInitials(m.displayName)}
                 </span>
                 <PresenceDot online={online} />
                 <span className="truncate flex-1">{m.displayName}</span>
-                <span className="text-[11px] text-muted shrink-0">@{m.displayName}</span>
+                <span className="font-mono text-[11px] text-[var(--text-muted)] shrink-0">
+                  @{m.displayName}
+                </span>
               </button>
             );
           })}
@@ -594,77 +667,101 @@ export function MessageComposer({
         </div>
       )}
 
-      {attachmentNotice && (
-        <div className="mb-2 text-[11px] text-danger" role="status">
-          {attachmentNotice}
-        </div>
-      )}
+      {/* Composer Container (with Drag & Drop Support) */}
+      <div
+        onDragOver={(e) => {
+          if (!workspaceId) return;
+          e.preventDefault();
+          setIsDragOver(true);
+        }}
+        onDragLeave={() => setIsDragOver(false)}
+        onDrop={(e) => {
+          if (!workspaceId) return;
+          e.preventDefault();
+          setIsDragOver(false);
+          const files = Array.from(e.dataTransfer.files ?? []);
+          if (files.length > 0) {
+            handleFilesSelected(files);
+          }
+        }}
+        className={`rounded-xl border bg-[var(--bg-elevated)] transition-colors p-2.5 ${
+          isDragOver
+            ? "border-indigo-500 ring-2 ring-indigo-500/25"
+            : "border-[var(--border-subtle)] focus-within:border-indigo-500"
+        }`}
+      >
+        {attachmentNotice && (
+          <div className="mb-2 text-[11px] font-mono text-rose-400" role="status">
+            {attachmentNotice}
+          </div>
+        )}
 
-      {pendingAttachments.length > 0 && (
-        <div
-          className="mb-2 flex flex-wrap gap-2"
-          aria-label="Pending attachments"
-          data-testid="pending-attachments"
-        >
-          {pendingAttachments.map((item) => {
-            const thumbUrl = item.attachment?.url ?? item.previewUrl;
-            const isImage = item.mimeType.startsWith("image/");
-            return (
-              <div
-                key={item.localId}
-                data-testid="pending-attachment-chip"
-                className="flex items-center gap-2 rounded-md border border-border bg-surface/50 px-2.5 py-1.5 text-xs max-w-[240px]"
-              >
-                {isImage && thumbUrl ? (
-                  <img
-                    src={thumbUrl}
-                    alt={item.fileName}
-                    className="h-7 w-7 rounded object-cover shrink-0"
-                  />
-                ) : (
-                  <FileText className="h-4 w-4 text-muted shrink-0" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium text-text">{item.fileName}</div>
-                  <div className="truncate text-[10px] text-muted">
-                    {item.status === "error"
-                      ? (item.error ?? "Upload failed")
-                      : formatBytes(item.fileSize)}
-                  </div>
-                </div>
-                {item.status === "uploading" && (
-                  <Loader2
-                    className="h-3.5 w-3.5 animate-spin text-primary shrink-0"
-                    aria-label={`Uploading ${item.fileName}`}
-                  />
-                )}
-                {item.status === "ready" && (
-                  <Check
-                    className="h-3.5 w-3.5 text-success shrink-0"
-                    aria-label={`${item.fileName} uploaded`}
-                  />
-                )}
-                {item.status === "error" && (
-                  <AlertCircle
-                    className="h-3.5 w-3.5 text-danger shrink-0"
-                    aria-label={`${item.fileName} failed`}
-                  />
-                )}
-                <button
-                  type="button"
-                  aria-label={`Remove ${item.fileName}`}
-                  onClick={() => removeAttachment(item.localId)}
-                  className="rounded p-0.5 text-muted hover:bg-surface hover:text-text cursor-pointer shrink-0"
+        {pendingAttachments.length > 0 && (
+          <div
+            className="mb-2 pb-2 border-b border-[var(--border-hairline)] flex flex-wrap gap-2"
+            aria-label="Pending attachments"
+            data-testid="pending-attachments"
+          >
+            {pendingAttachments.map((item) => {
+              const thumbUrl = item.attachment?.url ?? item.previewUrl;
+              const isImage = item.mimeType.startsWith("image/");
+              return (
+                <div
+                  key={item.localId}
+                  data-testid="pending-attachment-chip"
+                  className="flex items-center gap-2 rounded-lg border border-indigo-500/35 bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs max-w-[240px]"
                 >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
+                  {isImage && thumbUrl ? (
+                    <img
+                      src={thumbUrl}
+                      alt={item.fileName}
+                      className="h-7 w-7 rounded object-cover shrink-0"
+                    />
+                  ) : (
+                    <FileText className="h-4 w-4 text-indigo-400 shrink-0" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-mono text-[11.5px] font-medium text-[var(--text-primary)]">
+                      {item.fileName}
+                    </div>
+                    <div className="truncate font-mono text-[10px] text-[var(--text-muted)]">
+                      {item.status === "error"
+                        ? (item.error ?? "Upload failed")
+                        : formatBytes(item.fileSize)}
+                    </div>
+                  </div>
+                  {item.status === "uploading" && (
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin text-indigo-400 shrink-0"
+                      aria-label={`Uploading ${item.fileName}`}
+                    />
+                  )}
+                  {item.status === "ready" && (
+                    <Check
+                      className="h-3.5 w-3.5 text-emerald-400 shrink-0"
+                      aria-label={`${item.fileName} uploaded`}
+                    />
+                  )}
+                  {item.status === "error" && (
+                    <AlertCircle
+                      className="h-3.5 w-3.5 text-rose-400 shrink-0"
+                      aria-label={`${item.fileName} failed`}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${item.fileName}`}
+                    onClick={() => removeAttachment(item.localId)}
+                    className="rounded p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-rose-400 cursor-pointer shrink-0"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
-      <div className="flex items-end gap-2">
         <input
           ref={fileInputRef}
           type="file"
@@ -681,70 +778,78 @@ export function MessageComposer({
           className="sr-only"
         />
 
-        <Button
-          type="button"
-          size="icon"
-          variant="outline"
-          aria-label="Attach files"
-          title="Attach files"
-          data-testid="attachment-button"
-          disabled={!workspaceId || pendingAttachments.length >= MAX_ATTACHMENTS_PER_MESSAGE}
-          onClick={() => fileInputRef.current?.click()}
-          className="h-9 w-9 shrink-0"
-        >
-          <Paperclip className="h-4 w-4" />
-        </Button>
+        <textarea
+          ref={textareaRef}
+          aria-label={ariaLabel ?? `Message #${channelName}`}
+          placeholder={placeholder ?? `Message #${channelName}`}
+          value={body}
+          onChange={handleChange}
+          onClick={(e) => setCursorPos(e.currentTarget.selectionStart ?? body.length)}
+          onKeyDown={handleKeyDown}
+          rows={1}
+          className="w-full max-h-36 overflow-y-auto resize-none bg-transparent px-1 py-1 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+        />
 
-        <div className="flex-1">
-          <textarea
-            ref={textareaRef}
-            aria-label={ariaLabel ?? `Message #${channelName}`}
-            placeholder={placeholder ?? `Message #${channelName}`}
-            value={body}
-            onChange={handleChange}
-            onClick={(e) => setCursorPos(e.currentTarget.selectionStart ?? body.length)}
-            onKeyDown={handleKeyDown}
-            rows={1}
-            className="w-full max-h-36 overflow-y-auto resize-none rounded-md border border-border bg-surface/20 px-3 py-2 text-sm text-text placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-          />
-          {body.length >= NEAR_LIMIT_THRESHOLD && (
-            <div
-              className={`mt-1 text-right text-[11px] ${
-                overLimit ? "text-danger font-medium" : "text-muted"
-              }`}
+        {/* Composer Bottom Action Toolbar */}
+        <div className="flex items-center justify-between pt-2 mt-1 border-t border-[var(--border-hairline)]">
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Attach files"
+              title="Attach files (max 10MB, up to 5 files)"
+              data-testid="attachment-button"
+              disabled={!workspaceId || pendingAttachments.length >= MAX_ATTACHMENTS_PER_MESSAGE}
+              onClick={() => fileInputRef.current?.click()}
+              className="h-7 px-2 text-xs gap-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
-              {trimmedLength} / {MAX_MESSAGE_BODY_LENGTH}
-            </div>
-          )}
+              <Paperclip className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline font-mono text-[11px]">
+                Attach ({pendingAttachments.length}/{MAX_ATTACHMENTS_PER_MESSAGE})
+              </span>
+            </Button>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label="Mention someone"
+              title="Mention (@user, @channel, @here)"
+              onClick={triggerMentionAutocomplete}
+              className="h-7 w-7"
+            >
+              <AtSign className="h-4 w-4" />
+            </Button>
+
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label="Insert emoji"
+              title="Insert emoji"
+              onClick={() => setEmojiPickerOpen((o) => !o)}
+              className="h-7 w-7"
+            >
+              <Smile className="h-4 w-4" />
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              aria-label="Send message"
+              disabled={!canSend}
+              isLoading={hasUploadingAttachment}
+              onClick={handleSubmit}
+              className="gap-1.5 h-7 px-3 text-xs"
+            >
+              {!hasUploadingAttachment && <Send className="h-3.5 w-3.5" />}
+              <span>Send</span>
+            </Button>
+          </div>
         </div>
-
-        <Button
-          type="button"
-          size="icon"
-          variant="outline"
-          aria-label="Insert emoji"
-          title="Insert emoji"
-          onClick={() => setEmojiPickerOpen((o) => !o)}
-          className="h-9 w-9 shrink-0"
-        >
-          <Smile className="h-4 w-4" />
-        </Button>
-
-        <Button
-          type="button"
-          size="sm"
-          aria-label="Send message"
-          disabled={!canSend}
-          onClick={handleSubmit}
-          className="gap-1.5 h-9"
-        >
-          <Send className="h-3.5 w-3.5" />
-          Send
-        </Button>
-      </div>
-
-      <div aria-live="polite" className="min-h-4 mt-1 text-[11px] text-muted truncate">
-        {typingSummary}
       </div>
     </div>
   );

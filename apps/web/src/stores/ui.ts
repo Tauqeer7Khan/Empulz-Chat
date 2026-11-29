@@ -17,6 +17,7 @@ export interface UiState {
   quickSwitcherOpen: boolean;
   statusModalOpen: boolean;
   mainNavFilter: MainNavFilter;
+  highlightedMessageId: string | null;
   toast: ToastMessage | null;
   /**
    * Pending invite token held in memory ONLY so unauthenticated users arriving at
@@ -39,6 +40,7 @@ export interface UiState {
   toggleQuickSwitcher: () => void;
   setStatusModalOpen: (open: boolean) => void;
   setMainNavFilter: (filter: MainNavFilter) => void;
+  triggerJumpHighlight: (messageId: string | null) => void;
   showToast: (message: string, variant?: "info" | "error") => void;
   dismissToast: () => void;
   setPendingInviteToken: (token: string | null) => void;
@@ -56,6 +58,7 @@ export const useUiStore = create<UiState>((set) => ({
   quickSwitcherOpen: false,
   statusModalOpen: false,
   mainNavFilter: "channel",
+  highlightedMessageId: null,
   toast: null,
   pendingInviteToken: null,
 
@@ -100,6 +103,7 @@ export const useUiStore = create<UiState>((set) => ({
   toggleQuickSwitcher: () => set((s) => ({ quickSwitcherOpen: !s.quickSwitcherOpen })),
   setStatusModalOpen: (open) => set({ statusModalOpen: open }),
   setMainNavFilter: (filter) => set({ mainNavFilter: filter }),
+  triggerJumpHighlight: (messageId) => set({ highlightedMessageId: messageId }),
 
   showToast: (message, variant = "info") =>
     set({

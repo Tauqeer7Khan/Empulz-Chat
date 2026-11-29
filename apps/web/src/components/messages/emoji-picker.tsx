@@ -139,11 +139,11 @@ export function EmojiPicker({ onSelect, onClose, align = "right" }: EmojiPickerP
           onClose();
         }
       }}
-      className={`w-64 rounded-lg border border-border bg-surface shadow-lg p-2 z-30 ${
+      className={`w-72 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl p-2.5 z-30 ${
         align === "right" ? "right-0" : "left-0"
       }`}
     >
-      <div className="flex items-center gap-1 mb-1.5 border-b border-border pb-1">
+      <div className="flex items-center gap-1 mb-2 border-b border-[var(--border-hairline)] pb-1.5">
         {(
           [
             ["all", "All"],
@@ -159,10 +159,10 @@ export function EmojiPicker({ onSelect, onClose, align = "right" }: EmojiPickerP
               setCategory(catKey);
               setFocusedIndex(0);
             }}
-            className={`px-2 py-0.5 rounded text-[11px] font-medium cursor-pointer ${
+            className={`px-2 py-0.5 rounded-md font-mono text-[11px] font-medium cursor-pointer transition-colors ${
               category === catKey
-                ? "bg-primary/15 text-primary"
-                : "text-muted hover:text-text hover:bg-background"
+                ? "bg-[var(--bg-active)] text-indigo-400"
+                : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
             }`}
           >
             {label}
@@ -178,8 +178,8 @@ export function EmojiPicker({ onSelect, onClose, align = "right" }: EmojiPickerP
           setSearch(e.target.value);
           setFocusedIndex(0);
         }}
-        placeholder="Search emoji..."
-        className="w-full px-2 py-1 mb-2 rounded border border-border bg-background text-xs text-text placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+        placeholder="Filter Unicode emojis..."
+        className="w-full px-2.5 py-1.5 mb-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
       />
 
       <div
@@ -187,10 +187,12 @@ export function EmojiPicker({ onSelect, onClose, align = "right" }: EmojiPickerP
         role="grid"
         aria-label="Emoji options"
         onKeyDown={handleGridKeyDown}
-        className="grid grid-cols-8 gap-1 max-h-40 overflow-y-auto"
+        className="grid grid-cols-8 gap-1 max-h-44 overflow-y-auto"
       >
         {visibleEmojis.length === 0 ? (
-          <p className="col-span-8 text-center text-xs text-muted py-3">No matching emojis</p>
+          <p className="col-span-8 text-center text-xs text-[var(--text-muted)] py-3">
+            No matching emojis
+          </p>
         ) : (
           visibleEmojis.map((item, idx) => (
             <button
@@ -199,8 +201,8 @@ export function EmojiPicker({ onSelect, onClose, align = "right" }: EmojiPickerP
               data-emoji-idx={idx}
               aria-label={`Emoji ${item.name} ${item.emoji}`}
               onClick={() => onSelect(item.emoji)}
-              className={`h-7 w-7 flex items-center justify-center rounded text-base hover:bg-background cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-                idx === focusedIndex ? "bg-background" : ""
+              className={`h-7 w-7 flex items-center justify-center rounded-md text-base hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                idx === focusedIndex ? "bg-[var(--bg-hover)]" : ""
               }`}
             >
               {item.emoji}

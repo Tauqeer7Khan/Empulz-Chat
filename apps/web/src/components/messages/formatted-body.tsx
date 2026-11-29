@@ -1,4 +1,5 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
+import { Check, Copy, Terminal } from "lucide-react";
 import {
   parseMarkdownLite,
   type BlockNode,
@@ -11,6 +12,48 @@ interface FormattedBodyProps {
   mentionTargets?: MentionTarget[];
   currentUserId?: string;
   onMentionClick?: (userId: string) => void;
+}
+
+function FencedCodeBlock({ language, code }: { language?: string; code: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    void navigator.clipboard?.writeText(code);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1600);
+  };
+
+  return (
+    <div className="my-1.5 rounded-lg overflow-hidden border border-[var(--border-hairline)] bg-[var(--code-bg)] text-slate-100 font-mono text-xs">
+      <div className="flex items-center justify-between px-3 py-1.5 bg-white/[0.03] border-b border-white/[0.08] text-[11px] text-slate-400">
+        <span className="flex items-center gap-1.5 uppercase tracking-wider font-semibold">
+          <Terminal className="h-3.5 w-3.5 text-indigo-400" />
+          <span>{language || "code"}</span>
+        </span>
+        <button
+          type="button"
+          onClick={handleCopy}
+          aria-label="Copy code snippet"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+        >
+          {copied ? (
+            <>
+              <Check className="h-3 w-3 text-emerald-400" />
+              <span className="text-emerald-400">Copied</span>
+            </>
+          ) : (
+            <>
+              <Copy className="h-3 w-3" />
+              <span>Copy Code</span>
+            </>
+          )}
+        </button>
+      </div>
+      <pre className="p-3 overflow-x-auto leading-[1.55] text-indigo-100/95">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
 }
 
 function renderInline(
@@ -28,27 +71,27 @@ function renderInline(
         return (
           <code
             key={key}
-            className="px-1 py-0.5 rounded bg-surface border border-border/70 font-mono text-[13px]"
+            className="px-1.5 py-0.5 mx-0.5 rounded bg-[var(--code-bg)] border border-indigo-500/20 font-mono text-xs text-indigo-400"
           >
             {node.value}
           </code>
         );
       case "bold":
         return (
-          <strong key={key} className="font-semibold">
-            {renderInline(node.children, currentUserId, key)}
+          <strong key={key} className="font-semibold text-[var(--text-primary)]">
+            {renderInline(node.children, currentUserId, key, onMentionClick)}
           </strong>
         );
       case "italic":
         return (
-          <em key={key} className="italic">
-            {renderInline(node.children, currentUserId, key)}
+          <em key={key} className="italic opacity-90">
+            {renderInline(node.children, currentUserId, key, onMentionClick)}
           </em>
         );
       case "strike":
         return (
-          <del key={key} className="line-through opacity-80">
-            {renderInline(node.children, currentUserId, key)}
+          <del key={key} className="line-through opacity-75">
+            {renderInline(node.children, currentUserId, key, onMentionClick)}
           </del>
         );
       case "link":
@@ -58,7 +101,7 @@ function renderInline(
             href={node.href}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-primary underline underline-offset-2 hover:opacity-80 break-all"
+            className="text-indigo-400 underline underline-offset-2 hover:text-indigo-300 break-all"
           >
             {node.label}
           </a>
@@ -68,7 +111,7 @@ function renderInline(
           <span
             key={key}
             data-testid="broadcast-mention-pill"
-            className="inline-block px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-600 dark:text-amber-400 font-semibold"
+            className="inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded bg-amber-500/20 border border-amber-500/35 text-amber-600 dark:text-amber-300 font-semibold text-[12.5px]"
           >
             @{node.handle}
           </span>
@@ -76,8 +119,8 @@ function renderInline(
       case "mention": {
         const isCurrentUser = Boolean(currentUserId && node.userId === currentUserId);
         const mentionClassName = isCurrentUser
-          ? "inline-block px-1.5 py-0.5 rounded bg-primary/20 text-primary border border-primary/40 font-semibold"
-          : "inline-block px-1 py-0.2 rounded font-medium bg-surface border border-border text-text hover:bg-surface/80";
+          ? "inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded bg-primary/20 text-indigo-400 border border-indigo-500/35 font-semibold text-[12.5px]"
+          : "inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/25 font-medium text-[12.5px]";
         if (node.userId && onMentionClick) {
           return (
             <button
@@ -109,24 +152,20 @@ function renderBlock(
   switch (block.type) {
     case "paragraph":
       return (
-        <p key={keyPrefix} className="text-sm text-text whitespace-pre-wrap break-words">
+        <p
+          key={keyPrefix}
+          className="text-[14px] leading-[1.48] text-[var(--text-primary)] whitespace-pre-wrap break-words"
+        >
           {renderInline(block.inlines, currentUserId, keyPrefix, onMentionClick)}
         </p>
       );
     case "code_block":
-      return (
-        <pre
-          key={keyPrefix}
-          className="my-1 rounded-md border border-border bg-surface p-2.5 overflow-x-auto text-xs font-mono text-text"
-        >
-          <code>{block.code}</code>
-        </pre>
-      );
+      return <FencedCodeBlock key={keyPrefix} language={block.language} code={block.code} />;
     case "blockquote":
       return (
         <blockquote
           key={keyPrefix}
-          className="my-1 border-l-2 border-primary/50 pl-3 text-muted space-y-1"
+          className="pl-3 py-1 my-1 border-l-2 border-indigo-500/70 bg-indigo-500/[0.04] rounded-r text-[var(--text-secondary)] space-y-1"
         >
           {block.blocks.map((inner, idx) =>
             renderBlock(inner, currentUserId, `${keyPrefix}-bq-${idx}`, onMentionClick),

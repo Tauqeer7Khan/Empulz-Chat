@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { hasRole, MAX_MESSAGE_BODY_LENGTH, type WorkspaceRole } from "@empulz/shared";
 import {
+  AlertCircle,
   ArrowDown,
   Download,
   FileArchive,
@@ -11,9 +12,13 @@ import {
   Pin,
   PinOff,
   RefreshCw,
+  RotateCcw,
   SmilePlus,
+  Terminal,
   Trash2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
@@ -21,12 +26,13 @@ import type { AttachmentDto, CachedMessage } from "../../lib/message-cache";
 import type { MentionTarget } from "../../lib/markdown-lite";
 import type { WorkspaceMemberDto } from "../../lib/workspace-api";
 import { useRealtimeStore } from "../../stores/realtime";
+import { useUiStore } from "../../stores/ui";
 import { PresenceDot } from "../workspace/presence-dot";
 import { EmojiPicker } from "./emoji-picker";
 import { FormattedBody } from "./formatted-body";
 import { GitHubUnfurlCard } from "./github-unfurl-card";
 
-export const QUICK_REACTION_EMOJIS = ["👍", "❤️", "😂", "🎉", "👀"] as const;
+export const QUICK_REACTION_EMOJIS = ["👍", "❤️", "🚀"] as const;
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
 interface MessageListProps {
@@ -176,6 +182,7 @@ export function MessageList({
   const prevTailIdRef = useRef<string | null>(null);
   const prependAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
 
+  const highlightedMessageId = useUiStore((s) => s.highlightedMessageId);
   const [showNewMessagesPill, setShowNewMessagesPill] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
@@ -185,6 +192,7 @@ export function MessageList({
   const [isDeleting, setIsDeleting] = useState(false);
   const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(null);
   const [lightboxAttachment, setLightboxAttachment] = useState<AttachmentDto | null>(null);
+  const [lightboxZoom, setLightboxZoom] = useState(100);
   const [mentionProfileUserId, setMentionProfileUserId] = useState<string | null>(null);
   const presenceMap = useRealtimeStore((s) =>
     workspaceId ? s.presenceByWorkspace[workspaceId] : undefined,
@@ -341,9 +349,9 @@ export function MessageList({
       <div
         role="status"
         aria-label="Loading messages"
-        className="flex-1 flex items-center justify-center p-6 text-sm text-muted"
+        className="flex-1 flex items-center justify-center p-6 text-sm text-[var(--text-muted)]"
       >
-        <Loader2 className="h-4 w-4 animate-spin mr-2" />
+        <Loader2 className="h-4 w-4 animate-spin mr-2 text-indigo-400" />
         Loading messages...
       </div>
     );
@@ -369,13 +377,13 @@ export function MessageList({
         className="flex-1 overflow-y-auto px-4 py-3 space-y-1"
       >
         {hasMore && (
-          <div className="flex justify-center py-2">
+          <div className="flex justify-center py-1.5">
             <Button
               size="sm"
               variant="outline"
               onClick={handleLoadOlderClick}
               disabled={isLoadingOlder}
-              className="text-xs gap-1.5"
+              className="rounded-full px-3.5 py-1 h-7 font-mono text-[11px] gap-1.5"
             >
               {isLoadingOlder && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Load older messages
@@ -384,7 +392,7 @@ export function MessageList({
         )}
 
         {messages.length === 0 ? (
-          <div className="h-full min-h-[160px] flex items-center justify-center text-sm text-muted">
+          <div className="h-full min-h-[160px] flex items-center justify-center text-sm text-[var(--text-muted)]">
             No messages yet. Start the conversation below.
           </div>
         ) : (
@@ -407,6 +415,18 @@ export function MessageList({
               (isOwn || hasRole(myRole, "admin")) && !isDeleted && !isArchived && !isOptimistic;
             const canReact = !isDeleted && !isArchived && !isOptimistic;
             const isEditing = editingId === msg.id;
+            const isHighlighted = highlightedMessageId === msg.id;
+            const isPinned = Boolean(msg.pinnedAt);
+            const canPinOrUnpin =
+              Boolean(onTogglePin) &&
+              !isDeleted &&
+              !isArchived &&
+              !isOptimistic &&
+              (!isPinned || msg.pinnedBy === currentUserId || hasRole(myRole, "admin"));
+            const canReplyInThread =
+              Boolean(onOpenThread) && !isDeleted && !isOptimistic && !msg.parentId;
+            const showHoverToolbar =
+              !isEditing && (canReact || canReplyInThread || canPinOrUnpin || canEdit || canDelete);
 
             return (
               <React.Fragment key={msg.id}>
@@ -414,13 +434,13 @@ export function MessageList({
                   <div
                     role="separator"
                     aria-label={`Date ${dateLabel}`}
-                    className="flex items-center gap-3 my-3"
+                    className="flex items-center gap-3 my-3 select-none"
                   >
-                    <div className="flex-1 h-px bg-border" />
-                    <span className="text-[11px] font-medium text-muted px-2 py-0.5 rounded-full border border-border bg-surface">
+                    <div className="flex-1 h-px bg-[var(--border-hairline)]" />
+                    <span className="px-3 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[11px] font-medium text-[var(--text-secondary)]">
                       {dateLabel}
                     </span>
-                    <div className="flex-1 h-px bg-border" />
+                    <div className="flex-1 h-px bg-[var(--border-hairline)]" />
                   </div>
                 )}
 
@@ -428,45 +448,170 @@ export function MessageList({
                   <div
                     role="separator"
                     aria-label="New messages"
-                    className="flex items-center gap-2 my-2"
+                    className="flex items-center gap-2 my-2 select-none"
                   >
-                    <div className="flex-1 h-px bg-danger/70" />
-                    <span className="text-[11px] font-semibold text-danger uppercase tracking-wide">
+                    <div className="flex-1 h-px bg-rose-500/70" />
+                    <span className="font-mono text-[10.5px] font-bold text-rose-400 uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/30">
                       New
                     </span>
-                    <div className="flex-1 h-px bg-danger/70" />
+                    <div className="flex-1 h-px bg-rose-500/70" />
                   </div>
                 )}
 
                 {msg.kind === "system" ? (
-                  <div className="py-1.5 text-center text-xs text-muted">
-                    {msg.author.displayName} {msg.body ?? "updated the channel"}
+                  <div className="py-1.5 px-3 my-1 rounded-md bg-white/[0.02] border border-dashed border-[var(--border-hairline)] flex items-center justify-center gap-2 text-xs text-[var(--text-muted)] font-mono">
+                    <Terminal className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+                    <span>
+                      {msg.author.displayName} {msg.body ?? "updated the channel"}
+                    </span>
+                    <span className="text-[11px] tabular-nums opacity-75">
+                      {formatMessageTime(msg.createdAt)}
+                    </span>
                   </div>
                 ) : (
                   <div
                     data-message-id={msg.id}
-                    className={`group relative rounded-md px-2 py-1 hover:bg-surface/40 transition-colors ${
-                      grouped ? "pt-0.5" : "mt-2 pt-1.5"
-                    } ${isPending ? "opacity-70" : ""}`}
+                    className={`group relative rounded-lg px-2.5 transition-colors ${
+                      grouped ? "py-1" : "py-2 mt-1.5"
+                    } ${
+                      isHighlighted
+                        ? "flash-jump-highlight ring-1 ring-indigo-500/50"
+                        : "hover:bg-[var(--bg-hover)]"
+                    } ${isPending ? "opacity-60" : ""}`}
                   >
-                    <div className="flex items-start gap-2.5">
+                    {/* Floating Hover Action Toolbar */}
+                    {showHoverToolbar && (
+                      <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto focus-within:pointer-events-auto absolute -top-3 right-3 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shadow-md rounded-lg flex items-center p-0.5 gap-0.5 z-10 transition-opacity">
+                        {canReact && (
+                          <>
+                            {QUICK_REACTION_EMOJIS.map((emoji) => {
+                              const already = msg.reactions.find((r) => r.emoji === emoji);
+                              return (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  onClick={() =>
+                                    onToggleReaction(msg.id, emoji, Boolean(already?.reactedByMe))
+                                  }
+                                  aria-label={`React with ${emoji}`}
+                                  title={`React with ${emoji}`}
+                                  className="w-6 h-6 rounded hover:bg-[var(--bg-hover)] flex items-center justify-center text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                >
+                                  {emoji}
+                                </button>
+                              );
+                            })}
+                            <button
+                              type="button"
+                              aria-label="Add reaction"
+                              title="Add reaction"
+                              onClick={() =>
+                                setReactionPickerMsgId((cur) => (cur === msg.id ? null : msg.id))
+                              }
+                              className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            >
+                              <SmilePlus className="h-3.5 w-3.5" />
+                            </button>
+                            {(canReplyInThread || canPinOrUnpin || canEdit || canDelete) && (
+                              <div className="w-px h-4 bg-[var(--border-hairline)] mx-0.5" />
+                            )}
+                          </>
+                        )}
+
+                        {canReplyInThread && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenThread!(msg.id)}
+                            aria-label="Reply in thread"
+                            title="Reply in thread"
+                            className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {canPinOrUnpin && (
+                          <button
+                            type="button"
+                            onClick={() => onTogglePin!(msg)}
+                            aria-label={isPinned ? "Unpin from channel" : "Pin to channel"}
+                            title={isPinned ? "Unpin from channel" : "Pin to channel"}
+                            className={`p-1 rounded hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                              isPinned
+                                ? "text-amber-400"
+                                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                            }`}
+                          >
+                            {isPinned ? (
+                              <PinOff className="h-3.5 w-3.5" />
+                            ) : (
+                              <Pin className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        )}
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => startEdit(msg)}
+                            aria-label="Edit message"
+                            title="Edit message"
+                            className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTargetId(msg.id)}
+                            aria-label="Delete message"
+                            title="Delete message"
+                            className="p-1 rounded text-[var(--text-secondary)] hover:text-rose-400 hover:bg-rose-500/15 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {reactionPickerMsgId === msg.id && canReact && (
+                      <div className="absolute right-3 top-6 z-30">
+                        <EmojiPicker
+                          align="right"
+                          onClose={() => setReactionPickerMsgId(null)}
+                          onSelect={(emoji) => {
+                            const already = msg.reactions.find((r) => r.emoji === emoji);
+                            setReactionPickerMsgId(null);
+                            onToggleReaction(msg.id, emoji, Boolean(already?.reactedByMe));
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex items-start gap-3">
                       {grouped ? (
-                        <div className="w-8 shrink-0 text-[10px] text-muted opacity-0 group-hover:opacity-100 pt-0.5 select-none text-right">
-                          {formatMessageTime(msg.createdAt)}
+                        <div className="w-9 shrink-0 pt-0.5 select-none text-right pr-1">
+                          <span className="opacity-0 group-hover:opacity-100 font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                            {formatMessageTime(msg.createdAt)}
+                          </span>
                         </div>
                       ) : (
-                        <div className="h-8 w-8 rounded-full bg-primary/10 border border-primary/20 text-primary flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setMentionProfileUserId(msg.authorId)}
+                          className="w-9 h-9 rounded-lg bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 cursor-pointer hover:border-indigo-400 transition-colors"
+                          title={`View ${msg.author.displayName}`}
+                        >
                           {getInitials(msg.author.displayName)}
-                        </div>
+                        </button>
                       )}
 
                       <div className="flex-1 min-w-0">
                         {!isDeleted && !isOptimistic && msg.pinnedAt && (
                           <div
                             data-testid={`pinned-badge-${msg.id}`}
-                            className="flex items-center gap-1 text-[11px] font-medium text-primary mb-0.5"
+                            className="inline-flex items-center gap-1 text-[11px] font-mono font-medium text-amber-400 mb-0.5"
                           >
-                            <span aria-hidden="true">📌</span>
+                            <Pin className="h-3 w-3" />
                             <span>Pinned by {msg.pinnedByName ?? "Member"}</span>
                           </div>
                         )}
@@ -476,10 +621,14 @@ export function MessageList({
                             const statusEmoji = authorMeta?.customStatusEmoji ?? null;
                             const statusText = authorMeta?.customStatusText ?? null;
                             return (
-                              <div className="flex items-baseline gap-2 mb-0.5">
-                                <span className="text-sm font-semibold text-text">
+                              <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setMentionProfileUserId(msg.authorId)}
+                                  className="text-[14px] font-semibold text-[var(--text-primary)] hover:underline cursor-pointer"
+                                >
                                   {msg.author.displayName}
-                                </span>
+                                </button>
                                 {(statusEmoji || statusText) && (
                                   <span
                                     title={statusText ?? undefined}
@@ -489,20 +638,25 @@ export function MessageList({
                                     {statusEmoji ?? "💬"}
                                   </span>
                                 )}
-                                <span className="text-[11px] text-muted">
+                                <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
                                   {formatMessageTime(msg.createdAt)}
                                 </span>
                                 {isPending && (
-                                  <span className="text-[11px] text-muted">Sending...</span>
+                                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-indigo-400">
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                    <span>sending...</span>
+                                  </span>
                                 )}
                               </div>
                             );
                           })()}
 
                         {isDeleted ? (
-                          <p className="text-sm italic text-muted">This message was deleted</p>
+                          <p className="text-[13px] italic text-[var(--text-muted)] py-0.5">
+                            This message was deleted
+                          </p>
                         ) : isEditing ? (
-                          <div className="space-y-1.5 py-1">
+                          <div className="space-y-2 py-1 max-w-2xl">
                             <textarea
                               aria-label="Edit message"
                               value={editDraft}
@@ -517,7 +671,7 @@ export function MessageList({
                                 }
                               }}
                               rows={2}
-                              className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                              className="w-full rounded-lg border border-indigo-500 bg-[var(--bg-elevated)] px-3 py-2 text-[13.5px] text-[var(--text-primary)] focus:outline-none"
                             />
                             <div className="flex items-center gap-2 text-xs">
                               <Button
@@ -546,13 +700,25 @@ export function MessageList({
                               onMentionClick={(uid) => setMentionProfileUserId(uid)}
                             />
                             {msg.editedAt && (
-                              <span className="text-[11px] text-muted">(edited)</span>
+                              <span
+                                className="inline-block font-mono text-[11px] text-[var(--text-muted)]"
+                                title={`Edited ${formatMessageTime(msg.editedAt)}`}
+                              >
+                                (edited)
+                              </span>
                             )}
                           </div>
                         )}
 
+                        {grouped && isPending && (
+                          <div className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] text-indigo-400">
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                            <span>sending...</span>
+                          </div>
+                        )}
+
                         {!isDeleted && msg.attachments && msg.attachments.length > 0 && (
-                          <div className="mt-1.5 space-y-2" aria-label="Message attachments">
+                          <div className="mt-2 space-y-2" aria-label="Message attachments">
                             {(() => {
                               const imageAttachments = msg.attachments.filter((att) =>
                                 att.mimeType.startsWith("image/"),
@@ -563,7 +729,7 @@ export function MessageList({
                               return (
                                 <>
                                   {imageAttachments.length > 0 && (
-                                    <div className="flex flex-wrap gap-2">
+                                    <div className="flex flex-wrap gap-2.5">
                                       {imageAttachments.map((att) => {
                                         const safeUrl = sanitizeAttachmentUrl(att.url);
                                         if (!safeUrl) return null;
@@ -572,15 +738,18 @@ export function MessageList({
                                             key={att.id}
                                             type="button"
                                             aria-label={`Preview ${att.fileName}`}
-                                            onClick={() => setLightboxAttachment(att)}
-                                            className="group relative overflow-hidden rounded-md border border-border bg-surface/40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                                            onClick={() => {
+                                              setLightboxZoom(100);
+                                              setLightboxAttachment(att);
+                                            }}
+                                            className="group/img relative overflow-hidden rounded-lg border border-[var(--border-hairline)] hover:border-indigo-500/50 bg-[var(--bg-elevated)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors"
                                           >
                                             <img
                                               src={safeUrl}
                                               alt={att.fileName}
                                               loading="lazy"
                                               data-testid="attachment-image"
-                                              className="max-h-48 max-w-xs object-cover transition-transform group-hover:scale-[1.02]"
+                                              className="max-h-52 max-w-xs object-cover transition-transform duration-200 group-hover/img:scale-[1.03]"
                                             />
                                           </button>
                                         );
@@ -588,7 +757,7 @@ export function MessageList({
                                     </div>
                                   )}
                                   {fileAttachments.length > 0 && (
-                                    <div className="flex flex-wrap gap-2">
+                                    <div className="flex flex-wrap gap-2.5">
                                       {fileAttachments.map((att) => {
                                         const safeUrl = sanitizeAttachmentUrl(att.url);
                                         const FileIcon =
@@ -599,14 +768,16 @@ export function MessageList({
                                           <div
                                             key={att.id}
                                             data-testid="attachment-file-card"
-                                            className="flex items-center gap-2.5 rounded-md border border-border bg-surface/40 px-3 py-2 text-xs max-w-xs"
+                                            className="flex items-center gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs max-w-sm"
                                           >
-                                            <FileIcon className="h-4 w-4 text-primary shrink-0" />
+                                            <div className="p-2 rounded-lg bg-indigo-500/10 border border-indigo-500/25 text-indigo-400 shrink-0">
+                                              <FileIcon className="h-4 w-4" />
+                                            </div>
                                             <div className="min-w-0 flex-1">
-                                              <div className="font-medium text-text truncate">
+                                              <div className="font-mono font-medium text-[var(--text-primary)] truncate">
                                                 {att.fileName}
                                               </div>
-                                              <div className="text-[11px] text-muted">
+                                              <div className="font-mono text-[11px] text-[var(--text-muted)]">
                                                 {formatAttachmentSize(att.fileSize)}
                                               </div>
                                             </div>
@@ -617,7 +788,7 @@ export function MessageList({
                                                 target="_blank"
                                                 rel="noopener noreferrer"
                                                 aria-label={`Download ${att.fileName}`}
-                                                className="inline-flex h-7 w-7 items-center justify-center rounded border border-border bg-background text-muted hover:text-text hover:bg-surface"
+                                                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] shrink-0"
                                               >
                                                 <Download className="h-3.5 w-3.5" />
                                               </a>
@@ -643,14 +814,15 @@ export function MessageList({
 
                         {/* Failed optimistic send controls */}
                         {isFailed && msg.clientMsgId && (
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-danger">
+                          <div className="mt-1.5 inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/35 text-xs font-mono text-rose-400">
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                             <span>{msg.errorMessage || "Failed to send"}</span>
                             <Button
                               type="button"
                               size="sm"
                               variant="outline"
                               onClick={() => onRetrySend(msg)}
-                              className="h-6 px-2 text-xs"
+                              className="h-6 px-2 text-xs border-rose-500/40 text-rose-300 hover:bg-rose-500/20"
                             >
                               Retry
                             </Button>
@@ -659,16 +831,16 @@ export function MessageList({
                               size="sm"
                               variant="ghost"
                               onClick={() => onDiscardPending(msg.clientMsgId!)}
-                              className="h-6 px-2 text-xs text-muted"
+                              className="h-6 px-2 text-xs text-[var(--text-muted)]"
                             >
                               Discard
                             </Button>
                           </div>
                         )}
 
-                        {/* Reaction pills + quick reaction row */}
-                        {!isDeleted && !isOptimistic && (msg.reactions.length > 0 || canReact) && (
-                          <div className="relative mt-1 flex flex-wrap items-center gap-1">
+                        {/* Reaction pills */}
+                        {!isDeleted && !isOptimistic && msg.reactions.length > 0 && (
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
                             {msg.reactions.map((reaction) => (
                               <button
                                 key={reaction.emoji}
@@ -679,70 +851,18 @@ export function MessageList({
                                 }
                                 aria-pressed={reaction.reactedByMe}
                                 aria-label={`Reaction ${reaction.emoji} count ${reaction.count}`}
-                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs border transition-colors ${
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border transition-colors ${
                                   reaction.reactedByMe
-                                    ? "bg-primary/15 border-primary/40 text-primary font-medium"
-                                    : "bg-surface border-border text-text hover:bg-surface/80"
+                                    ? "bg-indigo-500/20 border-indigo-500/45 text-indigo-300 font-medium"
+                                    : "bg-[var(--bg-elevated)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:border-[var(--border-subtle)]"
                                 } ${canReact ? "cursor-pointer" : "cursor-default opacity-80"}`}
                               >
                                 <span>{reaction.emoji}</span>
-                                <span>{reaction.count}</span>
+                                <span className="font-mono text-[11px] tabular-nums">
+                                  {reaction.count}
+                                </span>
                               </button>
                             ))}
-
-                            {canReact && (
-                              <div className="inline-flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity ml-1">
-                                {QUICK_REACTION_EMOJIS.map((emoji) => {
-                                  const already = msg.reactions.find((r) => r.emoji === emoji);
-                                  return (
-                                    <button
-                                      key={emoji}
-                                      type="button"
-                                      onClick={() =>
-                                        onToggleReaction(
-                                          msg.id,
-                                          emoji,
-                                          Boolean(already?.reactedByMe),
-                                        )
-                                      }
-                                      aria-label={`React with ${emoji}`}
-                                      title={`React with ${emoji}`}
-                                      className="px-1 py-0.5 rounded text-xs hover:bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                                    >
-                                      {emoji}
-                                    </button>
-                                  );
-                                })}
-
-                                <button
-                                  type="button"
-                                  aria-label="Add reaction"
-                                  title="Add reaction"
-                                  onClick={() =>
-                                    setReactionPickerMsgId((cur) =>
-                                      cur === msg.id ? null : msg.id,
-                                    )
-                                  }
-                                  className="p-1 rounded text-muted hover:text-text hover:bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                                >
-                                  <SmilePlus className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            )}
-
-                            {reactionPickerMsgId === msg.id && canReact && (
-                              <div className="absolute left-0 top-full mt-1 z-30">
-                                <EmojiPicker
-                                  align="left"
-                                  onClose={() => setReactionPickerMsgId(null)}
-                                  onSelect={(emoji) => {
-                                    const already = msg.reactions.find((r) => r.emoji === emoji);
-                                    setReactionPickerMsgId(null);
-                                    onToggleReaction(msg.id, emoji, Boolean(already?.reactedByMe));
-                                  }}
-                                />
-                              </div>
-                            )}
                           </div>
                         )}
 
@@ -751,99 +871,26 @@ export function MessageList({
                           !isOptimistic &&
                           !msg.parentId &&
                           (msg.replyCount ?? 0) > 0 && (
-                            <div className="mt-1.5">
+                            <div className="mt-2">
                               <button
                                 type="button"
                                 data-testid={`thread-reply-pill-${msg.id}`}
                                 onClick={() => onOpenThread?.(msg.id)}
-                                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-border/70 bg-surface/60 hover:bg-surface text-xs text-primary font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                                className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-indigo-500/[0.08] hover:bg-indigo-500/15 border border-indigo-500/25 text-xs text-indigo-400 font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                               >
                                 <span aria-hidden="true">💬</span>
                                 <span>
                                   {msg.replyCount} {msg.replyCount === 1 ? "reply" : "replies"}
                                 </span>
                                 {msg.lastReplyAt && (
-                                  <span className="text-[11px] font-normal text-muted">
-                                    · {formatRelativeReplyTime(msg.lastReplyAt)}
+                                  <span className="font-mono text-[11px] font-normal text-[var(--text-muted)]">
+                                    • Last reply {formatRelativeReplyTime(msg.lastReplyAt)}
                                   </span>
                                 )}
                               </button>
                             </div>
                           )}
                       </div>
-
-                      {/* Message action toolbar */}
-                      {(() => {
-                        const isPinned = Boolean(msg.pinnedAt);
-                        const canPinOrUnpin =
-                          Boolean(onTogglePin) &&
-                          !isDeleted &&
-                          !isArchived &&
-                          !isOptimistic &&
-                          (!isPinned || msg.pinnedBy === currentUserId || hasRole(myRole, "admin"));
-                        const canReplyInThread =
-                          Boolean(onOpenThread) && !isDeleted && !isOptimistic && !msg.parentId;
-                        if (
-                          !(canEdit || canDelete || canReplyInThread || canPinOrUnpin) ||
-                          isEditing
-                        ) {
-                          return null;
-                        }
-                        return (
-                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
-                            {canReplyInThread && (
-                              <button
-                                type="button"
-                                onClick={() => onOpenThread!(msg.id)}
-                                aria-label="Reply in thread"
-                                title="Reply in thread"
-                                className="p-1 rounded text-muted hover:text-text hover:bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                              >
-                                <MessageSquare className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                            {canPinOrUnpin && (
-                              <button
-                                type="button"
-                                onClick={() => onTogglePin!(msg)}
-                                aria-label={isPinned ? "Unpin from channel" : "Pin to channel"}
-                                title={isPinned ? "Unpin from channel" : "Pin to channel"}
-                                className={`p-1 rounded hover:bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-                                  isPinned ? "text-primary" : "text-muted hover:text-text"
-                                }`}
-                              >
-                                {isPinned ? (
-                                  <PinOff className="h-3.5 w-3.5" />
-                                ) : (
-                                  <Pin className="h-3.5 w-3.5" />
-                                )}
-                              </button>
-                            )}
-                            {canEdit && (
-                              <button
-                                type="button"
-                                onClick={() => startEdit(msg)}
-                                aria-label="Edit message"
-                                title="Edit message"
-                                className="p-1 rounded text-muted hover:text-text hover:bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                            {canDelete && (
-                              <button
-                                type="button"
-                                onClick={() => setDeleteTargetId(msg.id)}
-                                aria-label="Delete message"
-                                title="Delete message"
-                                className="p-1 rounded text-muted hover:text-danger hover:bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })()}
                     </div>
                   </div>
                 )}
@@ -858,7 +905,7 @@ export function MessageList({
           <Button
             size="sm"
             onClick={scrollToBottom}
-            className="rounded-full shadow-md gap-1 text-xs"
+            className="rounded-full shadow-lg gap-1.5 text-xs"
           >
             New messages
             <ArrowDown className="h-3.5 w-3.5" />
@@ -899,27 +946,65 @@ export function MessageList({
       >
         <DialogContent className="max-w-3xl">
           <DialogHeader>
-            <DialogTitle className="truncate">{lightboxAttachment?.fileName}</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="truncate font-mono text-sm">
+              {lightboxAttachment?.fileName}
+            </DialogTitle>
+            <DialogDescription className="font-mono text-xs">
               {lightboxAttachment ? formatAttachmentSize(lightboxAttachment.fileSize) : ""}
             </DialogDescription>
           </DialogHeader>
           {lightboxAttachment && sanitizeAttachmentUrl(lightboxAttachment.url) && (
             <div className="space-y-3">
-              <div className="flex justify-center rounded-md border border-border bg-surface/20 p-2">
+              <div className="flex items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 overflow-auto max-h-[65vh]">
                 <img
                   src={sanitizeAttachmentUrl(lightboxAttachment.url)!}
                   alt={lightboxAttachment.fileName}
-                  className="max-h-[70vh] max-w-full object-contain rounded"
+                  style={{
+                    transform: `scale(${lightboxZoom / 100})`,
+                    transition: "transform 150ms ease",
+                  }}
+                  className="max-h-[60vh] max-w-full object-contain rounded"
                 />
               </div>
-              <div className="flex justify-end">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    aria-label="Zoom out"
+                    onClick={() => setLightboxZoom((z) => Math.max(75, z - 25))}
+                    className="h-8 w-8"
+                  >
+                    <ZoomOut className="h-3.5 w-3.5" />
+                  </Button>
+                  <span className="font-mono text-xs text-[var(--text-secondary)] w-12 text-center tabular-nums">
+                    {lightboxZoom}%
+                  </span>
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    aria-label="Zoom in"
+                    onClick={() => setLightboxZoom((z) => Math.min(200, z + 25))}
+                    className="h-8 w-8"
+                  >
+                    <ZoomIn className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    aria-label="Reset zoom"
+                    onClick={() => setLightboxZoom(100)}
+                    className="h-8 w-8"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
                 <a
                   href={sanitizeAttachmentUrl(lightboxAttachment.url)!}
                   download={lightboxAttachment.fileName}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-text hover:bg-surface/80"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] px-3 py-1.5 text-xs font-medium text-white transition-colors"
                 >
                   <Download className="h-3.5 w-3.5" />
                   Download
@@ -941,7 +1026,7 @@ export function MessageList({
             <>
               <DialogHeader>
                 <div className="flex items-center gap-3">
-                  <div className="h-11 w-11 rounded-lg bg-primary/15 text-primary flex items-center justify-center text-sm font-semibold shrink-0">
+                  <div className="h-12 w-12 rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 flex items-center justify-center text-sm font-bold shrink-0">
                     {getInitials(mentionProfileMember.displayName)}
                   </div>
                   <div className="min-w-0">
@@ -951,7 +1036,7 @@ export function MessageList({
                     </DialogTitle>
                     <DialogDescription className="flex items-center gap-2 mt-0.5">
                       <span>{presenceMap?.[mentionProfileMember.id] ? "Online" : "Offline"}</span>
-                      <span className="rounded bg-surface border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-text">
+                      <span className="rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-[var(--text-primary)]">
                         {mentionProfileMember.role}
                       </span>
                     </DialogDescription>
@@ -960,7 +1045,7 @@ export function MessageList({
               </DialogHeader>
               {(mentionProfileMember.customStatusEmoji ||
                 mentionProfileMember.customStatusText) && (
-                <div className="rounded-md border border-border bg-surface/40 px-3 py-2 text-xs text-text flex items-center gap-1.5">
+                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)] flex items-center gap-1.5">
                   {mentionProfileMember.customStatusEmoji && (
                     <span>{mentionProfileMember.customStatusEmoji}</span>
                   )}
