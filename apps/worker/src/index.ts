@@ -6,12 +6,14 @@ import {
   createEmailDeliveryWorker,
   createGitHubUnfurlWorker,
   createGoogleCalendarSyncWorker,
+  createPushNotificationWorker,
 } from "./worker.js";
 
 export {
   createEmailDeliveryWorker,
   createGitHubUnfurlWorker,
   createGoogleCalendarSyncWorker,
+  createPushNotificationWorker,
 } from "./worker.js";
 
 function writeLog(level: "info" | "warn" | "error", msg: string, obj?: unknown): void {
@@ -81,9 +83,22 @@ export async function startWorker() {
     },
   });
 
+  const pushWorker = createPushNotificationWorker({
+    db,
+    connection: queueConnection,
+    vapidPublicKey: config.VAPID_PUBLIC_KEY,
+    vapidPrivateKey: config.VAPID_PRIVATE_KEY,
+    vapidSubject: config.VAPID_SUBJECT,
+    logger: {
+      info: (obj, msg) => writeLog("info", msg ?? "", obj),
+      warn: (obj, msg) => writeLog("warn", msg, obj),
+      error: (obj, msg) => writeLog("error", msg, obj),
+    },
+  });
+
   writeLog(
     "info",
-    "Empulz Chat workers started (github-unfurl, google-calendar-sync, email_delivery).",
+    "Empulz Chat workers started (github-unfurl, google-calendar-sync, email_delivery, push_notifications).",
   );
 
   let shuttingDown = false;
@@ -99,7 +114,12 @@ export async function startWorker() {
     forceTimer.unref();
 
     try {
-      await Promise.all([githubWorker.close(), calendarWorker.close(), emailWorker.close()]);
+      await Promise.all([
+        githubWorker.close(),
+        calendarWorker.close(),
+        emailWorker.close(),
+        pushWorker.close(),
+      ]);
       await queueConnection.quit();
       await valkey.quit();
       await db.end();
@@ -113,7 +133,16 @@ export async function startWorker() {
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
   process.on("SIGINT", () => void shutdown("SIGINT"));
 
-  return { githubWorker, calendarWorker, emailWorker, db, valkey, queueConnection, shutdown };
+  return {
+    githubWorker,
+    calendarWorker,
+    emailWorker,
+    pushWorker,
+    db,
+    valkey,
+    queueConnection,
+    shutdown,
+  };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

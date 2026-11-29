@@ -8,4 +8,5 @@ export * from "./channels/schemas.js";
 export * from "./messages/schemas.js";
 export * from "./ws/schemas.js";
 export * from "./integrations/schemas.js";
+export * from "./push/schemas.js";
 export { z, ZodError } from "zod";

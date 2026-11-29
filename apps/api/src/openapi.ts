@@ -32,6 +32,7 @@ export const OPENAPI_TAGS = [
   { name: "Search", description: "Full-text message search scoped to joined channels" },
   { name: "Integrations", description: "GitHub and Google Calendar OAuth integrations and feeds" },
   { name: "Attachments", description: "Direct presigned file uploads, completion, and downloads" },
+  { name: "Push", description: "Web Push notification subscriptions and VAPID public key" },
 ] as const;
 
 export type OpenApiTag = (typeof OPENAPI_TAGS)[number]["name"];

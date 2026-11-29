@@ -7,6 +7,7 @@ import { apiClient } from "../lib/api-client";
 import { formatAuthErrorMessage, type FormattedAuthError } from "../lib/error-formatter";
 import { ActiveSessionsCard } from "../components/auth/active-sessions-card";
 import { ChangePasswordCard } from "../components/auth/change-password-card";
+import { PushNotificationsCard } from "../components/auth/push-notifications-card";
 
 interface UpdateUserResponse {
   user: AuthUser;
@@ -190,7 +191,8 @@ export function ProfileView() {
           </form>
         </div>
 
-        {/* Security & Password / Active Sessions */}
+        {/* Notifications / Security & Password / Active Sessions */}
+        <PushNotificationsCard />
         <ChangePasswordCard />
         <ActiveSessionsCard />
       </div>

@@ -17,6 +17,12 @@ export {
   type CreateEmailWorkerOptions,
   type EmailMailTransport,
 } from "./email-worker.js";
+export {
+  createPushNotificationWorker,
+  processPushNotificationJob,
+  type CreatePushWorkerOptions,
+  type WebPushSender,
+} from "./push-worker.js";
 
 export interface WorkerLogger {
   info?: (obj: unknown, msg?: string) => void;

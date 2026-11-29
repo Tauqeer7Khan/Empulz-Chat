@@ -23,6 +23,8 @@ import { githubIntegrationRoutes } from "./integrations/github-routes.js";
 import { googleIntegrationRoutes } from "./integrations/google-routes.js";
 import { storageRoutes } from "./storage/routes.js";
 import type { StorageService } from "./storage/storage-service.js";
+import { pushRoutes } from "./push/routes.js";
+import { createBullMqPushDispatcher, type PushDispatcher } from "./push/push-queue.js";
 import {
   createBullMqCalendarSyncScheduler,
   type CalendarSyncScheduler,
@@ -97,6 +99,7 @@ export interface AppDependencies {
   dummyVerifyPassword?: (password?: string) => Promise<void>;
   unfurlDispatcher?: UnfurlDispatcher;
   emailDispatcher?: EmailDispatcher;
+  pushDispatcher?: PushDispatcher;
   calendarSyncScheduler?: CalendarSyncScheduler;
   githubOAuth?: GitHubOAuthClient;
   googleOAuth?: GoogleOAuthClient;
@@ -408,6 +411,10 @@ export async function buildApp(
     !deps.emailDispatcher && hasRealValkeyClient
       ? createBullMqEmailDispatcher(deps.config.VALKEY_URL)
       : null;
+  const ownedPushDispatcher =
+    !deps.pushDispatcher && hasRealValkeyClient
+      ? createBullMqPushDispatcher(deps.config.VALKEY_URL)
+      : null;
   const ownedCalendarSyncScheduler =
     !deps.calendarSyncScheduler && hasRealValkeyClient
       ? createBullMqCalendarSyncScheduler(deps.config.VALKEY_URL)
@@ -416,6 +423,7 @@ export async function buildApp(
     ...deps,
     unfurlDispatcher: deps.unfurlDispatcher ?? ownedUnfurlDispatcher ?? undefined,
     emailDispatcher: deps.emailDispatcher ?? ownedEmailDispatcher ?? undefined,
+    pushDispatcher: deps.pushDispatcher ?? ownedPushDispatcher ?? undefined,
     calendarSyncScheduler: deps.calendarSyncScheduler ?? ownedCalendarSyncScheduler ?? undefined,
   };
 
@@ -431,6 +439,7 @@ export async function buildApp(
   await app.register(githubIntegrationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(googleIntegrationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(storageRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(pushRoutes, { prefix: "/api/v1", deps: effectiveDeps });
 
   // WebSocket gateway + dedicated per-process Valkey subscriber
   const wsController = createWsGatewayController(
@@ -460,6 +469,7 @@ export async function buildApp(
     await wsController.closeSubscriber();
     await ownedUnfurlDispatcher?.close?.();
     await ownedEmailDispatcher?.close?.();
+    await ownedPushDispatcher?.close?.();
     await ownedCalendarSyncScheduler?.close?.();
   });
 

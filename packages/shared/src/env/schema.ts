@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEV_VAPID_PRIVATE_KEY, DEV_VAPID_PUBLIC_KEY } from "../push/schemas.js";
 
 const postgresUrl = z
   .string()
@@ -105,11 +106,26 @@ export const serverEnvSchema = z
       z.coerce.number().int().min(1).max(65535).optional(),
     ),
     EMAIL_FROM: optionalNonEmptyString,
+    VAPID_PUBLIC_KEY: optionalNonEmptyString,
+    VAPID_PRIVATE_KEY: optionalNonEmptyString,
+    VAPID_SUBJECT: optionalNonEmptyString,
   })
   .refine((data) => !(data.NODE_ENV === "production" && data.AUTO_VERIFY_EMAIL), {
     message: "AUTO_VERIFY_EMAIL cannot be enabled when NODE_ENV is production",
     path: ["AUTO_VERIFY_EMAIL"],
   })
+  .refine(
+    (data) =>
+      data.NODE_ENV !== "production" ||
+      (Boolean(data.VAPID_PUBLIC_KEY) &&
+        Boolean(data.VAPID_PRIVATE_KEY) &&
+        data.VAPID_PUBLIC_KEY !== DEV_VAPID_PUBLIC_KEY &&
+        data.VAPID_PRIVATE_KEY !== DEV_VAPID_PRIVATE_KEY),
+    {
+      message: "VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must be explicitly set in production",
+      path: ["VAPID_PUBLIC_KEY"],
+    },
+  )
   .refine((data) => data.JWT_ACCESS_SECRET !== data.JWT_REFRESH_SECRET, {
     message: "JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must differ from each other",
     path: ["JWT_REFRESH_SECRET"],

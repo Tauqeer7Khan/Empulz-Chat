@@ -440,6 +440,11 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           const isNew = insertRes.rows.length > 0;
           let messageId: string;
           let parentMeta: { replyCount: number; lastReplyAt: Date } | null = null;
+          let pushMeta: {
+            candidateUserIds: string[];
+            channelType: string;
+            channelName: string;
+          } | null = null;
 
           if (isNew) {
             messageId = insertRes.rows[0]!.id;
@@ -493,13 +498,14 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             const specialMentions = extractSpecialMentions(body.body);
             const directRecipientIds: string[] = [];
 
-            if (uniqueMentions.length > 0) {
-              const chRes = await client.query<{ type: string }>(
-                `SELECT type FROM channels WHERE id = $1`,
-                [channelId],
-              );
-              const chType = chRes.rows[0]?.type;
+            const chRes = await client.query<{ type: string; name: string }>(
+              `SELECT type, name FROM channels WHERE id = $1`,
+              [channelId],
+            );
+            const chType = chRes.rows[0]?.type ?? "public";
+            const chName = chRes.rows[0]?.name ?? "";
 
+            if (uniqueMentions.length > 0) {
               let insertedMentions: Array<{ user_id: string }>;
               if (chType === "public") {
                 const mnRes = await client.query<{ user_id: string }>(
@@ -536,6 +542,24 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                 }
               }
             }
+
+            const pushCandidateSet = new Set<string>(directRecipientIds);
+            if (chType === "dm") {
+              const dmMembersRes = await client.query<{ user_id: string }>(
+                `SELECT user_id
+                 FROM channel_members
+                 WHERE channel_id = $1 AND user_id <> $2`,
+                [channelId, principal.userId],
+              );
+              for (const row of dmMembersRes.rows) {
+                pushCandidateSet.add(row.user_id);
+              }
+            }
+            pushMeta = {
+              candidateUserIds: Array.from(pushCandidateSet),
+              channelType: chType,
+              channelName: chName,
+            };
 
             if (!body.parentId) {
               const usersToIncrement = new Set<string>(directRecipientIds);
@@ -605,7 +629,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             principal.userId,
           );
 
-          return { isNew, hydrated: hydrated!, parentMeta };
+          return { isNew, hydrated: hydrated!, parentMeta, pushMeta };
         },
       );
 
@@ -693,6 +717,60 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                 "Failed to enqueue GitHub unfurl job",
               );
             }
+          }
+        }
+
+        if (
+          result.hydrated.kind === "user" &&
+          deps.pushDispatcher &&
+          result.pushMeta &&
+          result.pushMeta.candidateUserIds.length > 0
+        ) {
+          try {
+            const candidateIds = result.pushMeta.candidateUserIds;
+            const onlineIds = new Set<string>();
+            for (let idx = 0; idx < candidateIds.length; idx += WS_PRESENCE_SNAPSHOT_LIMIT) {
+              const chunk = candidateIds.slice(idx, idx + WS_PRESENCE_SNAPSHOT_LIMIT);
+              const chunkOnline = await getWorkspaceOnlineUsers(valkey as unknown as Redis, chunk);
+              for (const uid of chunkOnline) {
+                onlineIds.add(uid);
+              }
+            }
+
+            const offlineRecipients = candidateIds.filter((uid) => !onlineIds.has(uid));
+            if (offlineRecipients.length > 0) {
+              const trimmedBody = body.body.trim();
+              const excerpt =
+                trimmedBody.length > 140 ? `${trimmedBody.slice(0, 137)}...` : trimmedBody;
+              const title =
+                result.pushMeta.channelType === "dm"
+                  ? `Message from ${result.hydrated.author_display_name}`
+                  : `${result.hydrated.author_display_name} mentioned you in #${result.pushMeta.channelName}`;
+              const deepLinkUrl = `/w/${workspaceId}/c/${channelId}`;
+
+              await Promise.all(
+                offlineRecipients.map((userId) =>
+                  deps.pushDispatcher!.enqueue({
+                    type: "send_push",
+                    userId,
+                    title,
+                    body: excerpt,
+                    data: {
+                      url: deepLinkUrl,
+                      workspaceId,
+                      channelId,
+                      messageId: result.hydrated.id,
+                      ...(body.parentId ? { parentId: body.parentId } : {}),
+                    },
+                  }),
+                ),
+              );
+            }
+          } catch (err) {
+            request.log.warn(
+              { err, messageId: result.hydrated.id },
+              "Failed to enqueue offline push notification jobs",
+            );
           }
         }
       }

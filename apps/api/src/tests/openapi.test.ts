@@ -33,6 +33,7 @@ const EXPECTED_TAGS = [
   "Search",
   "Integrations",
   "Attachments",
+  "Push",
 ];
 
 describe("Phase 0.7 OpenAPI 3.1 & Swagger UI", () => {
@@ -166,6 +167,9 @@ describe("Phase 0.7 OpenAPI 3.1 & Swagger UI", () => {
       expect(
         spec.paths["/api/v1/workspaces/{workspaceId}/attachments/presign"]?.post?.tags,
       ).toContain("Attachments");
+      expect(spec.paths["/api/v1/push/vapid-public-key"]?.get?.tags).toContain("Push");
+      expect(spec.paths["/api/v1/push/subscribe"]?.post?.tags).toContain("Push");
+      expect(spec.paths["/api/v1/push/unsubscribe"]?.post?.tags).toContain("Push");
 
       const yamlRes = await app.inject({
         method: "GET",
