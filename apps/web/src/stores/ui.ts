@@ -6,12 +6,17 @@ export interface ToastMessage {
   variant: "info" | "error";
 }
 
+export type MainNavFilter = "channel" | "unreads" | "mentions";
+
 export interface UiState {
   sidebarOpen: boolean;
   drawerOpen: boolean;
   pinsOpen: boolean;
   activeThreadParentId: string | null;
   searchOpen: boolean;
+  quickSwitcherOpen: boolean;
+  statusModalOpen: boolean;
+  mainNavFilter: MainNavFilter;
   toast: ToastMessage | null;
   /**
    * Pending invite token held in memory ONLY so unauthenticated users arriving at
@@ -30,6 +35,10 @@ export interface UiState {
   closeThread: () => void;
   setSearchOpen: (open: boolean) => void;
   toggleSearch: () => void;
+  setQuickSwitcherOpen: (open: boolean) => void;
+  toggleQuickSwitcher: () => void;
+  setStatusModalOpen: (open: boolean) => void;
+  setMainNavFilter: (filter: MainNavFilter) => void;
   showToast: (message: string, variant?: "info" | "error") => void;
   dismissToast: () => void;
   setPendingInviteToken: (token: string | null) => void;
@@ -44,6 +53,9 @@ export const useUiStore = create<UiState>((set) => ({
   pinsOpen: false,
   activeThreadParentId: null,
   searchOpen: false,
+  quickSwitcherOpen: false,
+  statusModalOpen: false,
+  mainNavFilter: "channel",
   toast: null,
   pendingInviteToken: null,
 
@@ -84,6 +96,10 @@ export const useUiStore = create<UiState>((set) => ({
   closeThread: () => set({ activeThreadParentId: null }),
   setSearchOpen: (open) => set({ searchOpen: open }),
   toggleSearch: () => set((s) => ({ searchOpen: !s.searchOpen })),
+  setQuickSwitcherOpen: (open) => set({ quickSwitcherOpen: open }),
+  toggleQuickSwitcher: () => set((s) => ({ quickSwitcherOpen: !s.quickSwitcherOpen })),
+  setStatusModalOpen: (open) => set({ statusModalOpen: open }),
+  setMainNavFilter: (filter) => set({ mainNavFilter: filter }),
 
   showToast: (message, variant = "info") =>
     set({

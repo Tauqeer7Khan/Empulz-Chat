@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hash, RefreshCw, WifiOff } from "lucide-react";
+import { AtSign, Hash, Inbox, RefreshCw, WifiOff } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { WorkspaceRail } from "../components/workspace/workspace-rail";
 import { ChannelSidebar } from "../components/workspace/channel-sidebar";
@@ -54,6 +54,9 @@ export function WorkspaceShell() {
   const searchOpen = useUiStore((s) => s.searchOpen);
   const setSearchOpen = useUiStore((s) => s.setSearchOpen);
   const toggleSearch = useUiStore((s) => s.toggleSearch);
+  const setQuickSwitcherOpen = useUiStore((s) => s.setQuickSwitcherOpen);
+  const mainNavFilter = useUiStore((s) => s.mainNavFilter);
+  const setMainNavFilter = useUiStore((s) => s.setMainNavFilter);
   const showToast = useUiStore((s) => s.showToast);
 
   const prevWorkspaceIdRef = useRef<string | undefined>(workspaceId);
@@ -63,11 +66,17 @@ export function WorkspaceShell() {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         toggleSearch();
+      } else if (e.key === "Escape") {
+        setDrawerOpen(false);
+        setPinsOpen(false);
+        closeThread();
+        setSearchOpen(false);
+        setQuickSwitcherOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [toggleSearch]);
+  }, [toggleSearch, setDrawerOpen, setPinsOpen, closeThread, setSearchOpen, setQuickSwitcherOpen]);
 
   useEffect(() => {
     return attachNetworkListeners({ heartbeatMs: NETWORK_HEARTBEAT_INTERVAL_MS });
@@ -104,7 +113,8 @@ export function WorkspaceShell() {
   useEffect(() => {
     closeThread();
     setPinsOpen(false);
-  }, [channelId, closeThread, setPinsOpen]);
+    setMainNavFilter("channel");
+  }, [channelId, closeThread, setPinsOpen, setMainNavFilter]);
 
   const workspacesQuery = useQuery({
     queryKey: workspaceKeys.all,
@@ -231,15 +241,15 @@ export function WorkspaceShell() {
   }
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden min-h-0 bg-background text-text">
+    <div className="flex flex-1 flex-col overflow-hidden min-h-0 bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {(!isOnline || wsStatus === "reconnecting") && (
         <div
           role="status"
           data-testid="offline-reconnect-banner"
-          className="flex items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-xs text-text shrink-0"
+          className="flex items-center justify-between gap-3 border-b border-amber-500/35 bg-amber-500/15 px-4 py-2 text-[12.5px] text-[var(--text-primary)] shrink-0"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <WifiOff className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+            <WifiOff className="h-4 w-4 text-amber-400 shrink-0 animate-pulse" />
             <span className="truncate font-medium">
               You are currently offline. Reconnecting to Empulz Chat...
             </span>
@@ -249,18 +259,19 @@ export function WorkspaceShell() {
             size="sm"
             variant="outline"
             onClick={retryConnectionNow}
-            className="h-6 px-2.5 text-xs shrink-0"
+            className="h-7 px-3 text-[11.5px] gap-1.5 border-amber-500/40 bg-amber-500/20 hover:bg-amber-500/30 shrink-0"
           >
-            Retry Now
+            <RefreshCw className={`h-3 w-3 ${wsStatus === "reconnecting" ? "animate-spin" : ""}`} />
+            <span>Retry Now</span>
           </Button>
         </div>
       )}
 
       <div className="flex flex-1 overflow-hidden min-h-0">
-        {/* Zone 1: Workspace Rail */}
+        {/* Zone 1: Workspace Rail (64px) */}
         <WorkspaceRail workspaces={workspaces} activeWorkspaceId={workspaceId} />
 
-        {/* Zone 2: Navigation Sidebar */}
+        {/* Zone 2: Navigation Sidebar (260px) */}
         <ChannelSidebar
           workspace={activeWorkspace}
           channels={channels}
@@ -269,7 +280,129 @@ export function WorkspaceShell() {
         />
 
         {/* Zone 3: Main Viewport */}
-        {channelsQuery.isError ? (
+        {mainNavFilter === "unreads" ? (
+          <main
+            id="main-content"
+            className="flex-1 min-w-0 md:min-w-[480px] h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
+              <div className="flex items-center gap-2.5">
+                <Inbox className="h-5 w-5 text-indigo-400" />
+                <div>
+                  <h1 className="text-[16px] font-bold text-[var(--text-primary)]">
+                    Aggregated Unreads Stream
+                  </h1>
+                  <p className="text-[12.5px] text-[var(--text-muted)]">
+                    Channels and direct messages with unread activity in {activeWorkspace.name}.
+                  </p>
+                </div>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => setMainNavFilter("channel")}>
+                Back to Channel
+              </Button>
+            </div>
+
+            {channels.filter((c) => c.hasUnread).length === 0 ? (
+              <div className="p-8 rounded-xl border border-dashed border-[var(--border-hairline)] text-center text-sm text-[var(--text-muted)]">
+                All caught up! Zero unread channels in {activeWorkspace.name}.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {channels
+                  .filter((c) => c.hasUnread)
+                  .map((ch) => (
+                    <div
+                      key={ch.id}
+                      className="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-mono text-xs text-indigo-400 font-semibold">
+                          {ch.type === "dm"
+                            ? (ch.otherUser?.displayName ?? "Direct Message")
+                            : `#${ch.name}`}
+                        </div>
+                        {ch.topic && (
+                          <div className="text-xs text-[var(--text-muted)] truncate mt-0.5">
+                            {ch.topic}
+                          </div>
+                        )}
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => {
+                          setMainNavFilter("channel");
+                          navigate(`/w/${workspaceId}/c/${ch.id}`);
+                        }}
+                      >
+                        Open →
+                      </Button>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </main>
+        ) : mainNavFilter === "mentions" ? (
+          <main
+            id="main-content"
+            className="flex-1 min-w-0 md:min-w-[480px] h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
+              <div className="flex items-center gap-2.5">
+                <AtSign className="h-5 w-5 text-amber-400" />
+                <div>
+                  <h1 className="text-[16px] font-bold text-[var(--text-primary)]">
+                    Mentions &amp; Reactions Activity
+                  </h1>
+                  <p className="text-[12.5px] text-[var(--text-muted)]">
+                    Unread @mentions and @channel/@here broadcasts across {activeWorkspace.name}.
+                  </p>
+                </div>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => setMainNavFilter("channel")}>
+                Back to Channel
+              </Button>
+            </div>
+
+            {channels.filter((c) => (c.mentionCount ?? 0) > 0).length === 0 ? (
+              <div className="p-8 rounded-xl border border-dashed border-[var(--border-hairline)] text-center text-sm text-[var(--text-muted)]">
+                No unread mentions right now.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {channels
+                  .filter((c) => (c.mentionCount ?? 0) > 0)
+                  .map((ch) => (
+                    <div
+                      key={ch.id}
+                      className="p-4 rounded-xl bg-[var(--bg-elevated)] border border-amber-500/25 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white font-mono text-[11px] font-bold tabular-nums">
+                          {ch.mentionCount}
+                        </span>
+                        <span className="font-mono text-xs text-amber-300 font-semibold truncate">
+                          {ch.type === "dm"
+                            ? (ch.otherUser?.displayName ?? "Direct Message")
+                            : `#${ch.name}`}
+                        </span>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => {
+                          setMainNavFilter("channel");
+                          navigate(`/w/${workspaceId}/c/${ch.id}`);
+                        }}
+                      >
+                        Jump to context →
+                      </Button>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </main>
+        ) : channelsQuery.isError ? (
           <main id="main-content" className="flex-1 flex items-center justify-center p-6">
             <div role="alert" className="text-center space-y-3">
               <p className="text-sm text-danger">Failed to load channels.</p>
@@ -290,7 +423,7 @@ export function WorkspaceShell() {
             id="main-content"
             role="status"
             aria-label="Loading channel"
-            className="flex-1 flex items-center justify-center p-6 text-sm text-muted"
+            className="flex-1 flex items-center justify-center p-6 text-sm text-[var(--text-muted)]"
           >
             Loading channel...
           </main>
@@ -300,11 +433,13 @@ export function WorkspaceShell() {
             id="main-content"
             className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3"
           >
-            <div className="h-12 w-12 rounded-full bg-surface border border-border flex items-center justify-center text-primary">
+            <div className="h-12 w-12 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex items-center justify-center text-indigo-400">
               <Hash className="h-6 w-6" />
             </div>
-            <h1 className="text-lg font-semibold text-text">No channels yet, create one</h1>
-            <p className="text-sm text-muted max-w-sm">
+            <h1 className="text-lg font-semibold text-[var(--text-primary)]">
+              No channels yet, create one
+            </h1>
+            <p className="text-sm text-[var(--text-muted)] max-w-sm">
               Use the + button in the Channels sidebar to create your first channel in{" "}
               {activeWorkspace.name}.
             </p>
@@ -318,36 +453,40 @@ export function WorkspaceShell() {
           />
         )}
 
-        {/* Zone 4: Context Right Drawer (Members OR Active Thread) */}
-        {drawerOpen && activeChannel && (
-          <ChannelMembersDrawer
-            workspaceId={workspaceId}
-            channel={activeChannel}
-            myRole={activeWorkspace.role}
-            onClose={() => setDrawerOpen(false)}
-          />
-        )}
+        {/* Zone 4: Context Right Drawer (380px Fixed Width, Mutually Exclusive) */}
+        {(drawerOpen || activeThreadParentId || pinsOpen) && activeChannel && (
+          <div className="w-[380px] shrink-0 h-full bg-[var(--bg-sidebar)] flex flex-col overflow-hidden [&>aside]:w-full [&>aside]:flex-1 [&>aside]:h-full">
+            {drawerOpen && (
+              <ChannelMembersDrawer
+                workspaceId={workspaceId}
+                channel={activeChannel}
+                myRole={activeWorkspace.role}
+                onClose={() => setDrawerOpen(false)}
+              />
+            )}
 
-        {!drawerOpen && activeThreadParentId && activeChannel && (
-          <ThreadDrawer
-            workspaceId={workspaceId}
-            channel={activeChannel}
-            parentId={activeThreadParentId}
-            currentUserId={currentUserId}
-            members={membersQuery.data ?? []}
-            onClose={closeThread}
-          />
-        )}
+            {!drawerOpen && activeThreadParentId && (
+              <ThreadDrawer
+                workspaceId={workspaceId}
+                channel={activeChannel}
+                parentId={activeThreadParentId}
+                currentUserId={currentUserId}
+                members={membersQuery.data ?? []}
+                onClose={closeThread}
+              />
+            )}
 
-        {!drawerOpen && !activeThreadParentId && pinsOpen && activeChannel && (
-          <PinnedMessagesDrawer
-            workspaceId={workspaceId}
-            channel={activeChannel}
-            myRole={activeWorkspace.role}
-            currentUserId={currentUserId}
-            members={membersQuery.data ?? []}
-            onClose={() => setPinsOpen(false)}
-          />
+            {!drawerOpen && !activeThreadParentId && pinsOpen && (
+              <PinnedMessagesDrawer
+                workspaceId={workspaceId}
+                channel={activeChannel}
+                myRole={activeWorkspace.role}
+                currentUserId={currentUserId}
+                members={membersQuery.data ?? []}
+                onClose={() => setPinsOpen(false)}
+              />
+            )}
+          </div>
         )}
 
         {/* Full-Text Message Search Modal */}

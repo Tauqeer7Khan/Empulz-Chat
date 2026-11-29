@@ -1,24 +1,32 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
+  AtSign,
+  ChevronDown,
+  ChevronRight,
   Compass,
   Hash,
+  Inbox,
   Loader2,
   Lock,
+  LogOut,
   MessageSquarePlus,
   Plus,
   Search,
   Settings,
-  SidebarClose,
+  Shield,
   SidebarOpen,
+  Users,
 } from "lucide-react";
 import { createChannelSchema } from "@empulz/shared";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import { ApiError } from "../../lib/api-client";
+import { clearAllMessageCaches } from "../../lib/message-cache";
 import {
+  clearLastWorkspaceId,
   createChannel,
   createOrGetDm,
   joinChannel,
@@ -28,13 +36,22 @@ import {
   type DmChannelDto,
   type PublicOrPrivateChannelDto,
   type WorkspaceDto,
+  type WorkspaceMemberDto,
 } from "../../lib/workspace-api";
 import { useUiStore } from "../../stores/ui";
 import { useAuthStore } from "../../stores/auth";
-import { useRealtimeStore } from "../../stores/realtime";
+import { disconnectRealtime, useRealtimeStore } from "../../stores/realtime";
 import { PresenceDot } from "./presence-dot";
 import { QuickSwitcherModal } from "./quick-switcher-modal";
 import { StatusModal } from "./status-modal";
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  }
+  return name.trim().slice(0, 2).toUpperCase() || "U";
+}
 
 interface ChannelSidebarProps {
   workspace: WorkspaceDto;
@@ -53,27 +70,51 @@ export function ChannelSidebar({
   const queryClient = useQueryClient();
 
   const currentUser = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const setSidebarOpen = useUiStore((s) => s.setSidebarOpen);
+  const quickSwitcherOpen = useUiStore((s) => s.quickSwitcherOpen);
+  const setQuickSwitcherOpen = useUiStore((s) => s.setQuickSwitcherOpen);
+  const statusModalOpen = useUiStore((s) => s.statusModalOpen);
+  const setStatusModalOpen = useUiStore((s) => s.setStatusModalOpen);
+  const mainNavFilter = useUiStore((s) => s.mainNavFilter);
+  const setMainNavFilter = useUiStore((s) => s.setMainNavFilter);
+  const clearPendingInviteToken = useUiStore((s) => s.clearPendingInviteToken);
+  const dismissToast = useUiStore((s) => s.dismissToast);
   const showToast = useUiStore((s) => s.showToast);
   const presenceMap = useRealtimeStore((s) => s.presenceByWorkspace[workspace.id]);
 
+  const [workspaceDropdownOpen, setWorkspaceDropdownOpen] = useState(false);
+  const [channelsExpanded, setChannelsExpanded] = useState(true);
+  const [dmsExpanded, setDmsExpanded] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [browseOpen, setBrowseOpen] = useState(false);
   const [dmOpen, setDmOpen] = useState(false);
-  const [statusModalOpen, setStatusModalOpen] = useState(false);
-  const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setQuickSwitcherOpen((prev) => !prev);
+        setQuickSwitcherOpen(!useUiStore.getState().quickSwitcherOpen);
+      } else if (e.key === "Escape") {
+        setWorkspaceDropdownOpen(false);
       }
     };
     window.addEventListener("keydown", handleGlobalKeyDown);
     return () => window.removeEventListener("keydown", handleGlobalKeyDown);
-  }, []);
+  }, [setQuickSwitcherOpen]);
+
+  useEffect(() => {
+    if (!workspaceDropdownOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setWorkspaceDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [workspaceDropdownOpen]);
 
   // Create channel form state
   const [chanName, setChanName] = useState("");
@@ -99,7 +140,16 @@ export function ChannelSidebar({
     ? (membersQuery.data ?? []).find((m) => m.id === currentUser.id)
     : undefined;
 
-  // Joined channels remain listed (archived channels rendered muted with an archive icon)
+  const membersList = membersQuery.data;
+  const memberById = useMemo(() => {
+    const map = new Map<string, WorkspaceMemberDto>();
+    for (const member of membersList ?? []) {
+      map.set(member.id, member);
+    }
+    return map;
+  }, [membersList]);
+
+  // Joined channels remain listed (archived channels rendered muted with ARCH pill)
   const joinedChannels = channels.filter(
     (c): c is PublicOrPrivateChannelDto =>
       (c.type === "public" || c.type === "private") && c.isMember,
@@ -108,6 +158,24 @@ export function ChannelSidebar({
     (c): c is PublicOrPrivateChannelDto => c.type === "public" && !c.isMember && !c.archivedAt,
   );
   const dmChannels = channels.filter((c): c is DmChannelDto => c.type === "dm");
+
+  const totalUnreadChannels = useMemo(() => channels.filter((c) => c.hasUnread).length, [channels]);
+  const totalMentionCount = useMemo(
+    () => channels.reduce((sum, c) => sum + (c.mentionCount ?? 0), 0),
+    [channels],
+  );
+
+  const handleLogout = async () => {
+    setWorkspaceDropdownOpen(false);
+    disconnectRealtime();
+    await logout();
+    clearAllMessageCaches(queryClient);
+    clearPendingInviteToken();
+    clearLastWorkspaceId();
+    dismissToast();
+    queryClient.clear();
+    navigate("/login");
+  };
 
   const handleCreateChannelSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -136,6 +204,7 @@ export function ChannelSidebar({
       setChanTopic("");
       setChanType("public");
       setCreateOpen(false);
+      setMainNavFilter("channel");
       navigate(`/w/${workspace.id}/c/${created.id}`);
     } catch (err) {
       if (err instanceof ApiError && err.statusCode === 409) {
@@ -155,6 +224,7 @@ export function ChannelSidebar({
       await joinChannel(workspace.id, channelId);
       await queryClient.invalidateQueries({ queryKey: workspaceKeys.channels(workspace.id) });
       setBrowseOpen(false);
+      setMainNavFilter("channel");
       navigate(`/w/${workspace.id}/c/${channelId}`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Could not join channel", "error");
@@ -170,6 +240,7 @@ export function ChannelSidebar({
       const dm = await createOrGetDm(workspace.id, userId);
       await queryClient.invalidateQueries({ queryKey: workspaceKeys.channels(workspace.id) });
       setDmOpen(false);
+      setMainNavFilter("channel");
       navigate(`/w/${workspace.id}/c/${dm.id}`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Could not start direct message", "error");
@@ -188,6 +259,7 @@ export function ChannelSidebar({
       browseableChannels={unjoinedPublicChannels}
       members={membersQuery.data ?? []}
       onSelectChannel={(targetChannelId) => {
+        setMainNavFilter("channel");
         navigate(`/w/${workspace.id}/c/${targetChannelId}`);
       }}
     />
@@ -196,7 +268,7 @@ export function ChannelSidebar({
   if (!sidebarOpen) {
     return (
       <>
-        <div className="border-r border-border bg-surface/20 p-2 flex flex-col shrink-0">
+        <div className="border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)] p-2 flex flex-col shrink-0">
           <Button
             variant="ghost"
             size="icon"
@@ -214,190 +286,343 @@ export function ChannelSidebar({
   return (
     <aside
       aria-label="Channels and Direct Messages"
-      className="w-64 border-r border-border bg-surface/40 flex flex-col shrink-0"
+      className="w-[260px] shrink-0 h-full border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col select-none relative z-20"
     >
-      {/* Workspace Header */}
-      <div className="h-12 border-b border-border flex items-center justify-between px-3 gap-1">
-        <span className="font-semibold text-sm truncate" title={workspace.name}>
-          {workspace.name}
-        </span>
-        <div className="flex items-center gap-0.5 shrink-0">
-          <Link
-            to={`/w/${workspace.id}/settings`}
-            aria-label="Workspace settings"
-            title="Workspace settings"
-            className="h-8 w-8 inline-flex items-center justify-center rounded-md text-muted hover:text-text hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+      {/* Workspace Header (52px sticky bar) */}
+      <div
+        ref={dropdownRef}
+        className="h-[52px] px-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-1.5 shrink-0 relative"
+      >
+        <button
+          type="button"
+          onClick={() => setWorkspaceDropdownOpen((open) => !open)}
+          aria-expanded={workspaceDropdownOpen}
+          aria-haspopup="menu"
+          aria-label={`Workspace menu for ${workspace.name}`}
+          className="flex items-center gap-1.5 min-w-0 flex-1 py-1 px-1.5 rounded-lg hover:bg-[var(--bg-hover)] transition-colors text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        >
+          <span
+            className="font-bold text-[14.5px] text-[var(--text-primary)] truncate"
+            title={workspace.name}
           >
-            <Settings className="h-4 w-4" />
-          </Link>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Collapse sidebar"
-            onClick={() => setSidebarOpen(false)}
-          >
-            <SidebarClose className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
+            {workspace.name}
+          </span>
+          <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+        </button>
 
-      {/* Scrollable Sections */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-5">
         <button
           type="button"
           data-testid="quick-switcher-trigger"
           onClick={() => setQuickSwitcherOpen(true)}
-          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-border bg-background hover:bg-surface text-xs text-muted hover:text-text transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
+          aria-label="Jump to channel or person (Cmd+K)"
+          title="Quick Switcher (⌘K)"
+          className="px-2 py-1 rounded-md bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer shrink-0 flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         >
-          <span className="flex items-center gap-1.5 truncate">
-            <Search className="h-3.5 w-3.5 shrink-0" />
-            <span>Jump to... (⌘K)</span>
-          </span>
+          <Search className="h-3 w-3" />
+          <span>⌘K</span>
         </button>
 
+        {workspaceDropdownOpen && (
+          <div
+            role="menu"
+            aria-label="Workspace actions"
+            className="absolute top-[54px] left-2.5 right-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl p-1.5 z-40 space-y-0.5 text-[12.5px]"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setWorkspaceDropdownOpen(false);
+                navigate(`/w/${workspace.id}/settings`);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-left cursor-pointer"
+            >
+              <Shield className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+              <span>Workspace Settings (Admin)</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setWorkspaceDropdownOpen(false);
+                navigate(`/w/${workspace.id}/settings`);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-left cursor-pointer"
+            >
+              <Users className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+              <span>Invite Members</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setWorkspaceDropdownOpen(false);
+                setCreateOpen(true);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-left cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+              <span>Create Channel</span>
+            </button>
+            <div className="h-px bg-[var(--border-hairline)] my-1" />
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => void handleLogout()}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-rose-500/10 text-rose-400 text-left cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5 shrink-0" />
+              <span>Sign Out</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Scrollable Navigation Tree */}
+      <div className="flex-1 overflow-y-auto px-2 py-2.5 space-y-4">
+        {/* Quick Views: Unreads & Mentions */}
+        <div className="space-y-0.5">
+          <button
+            type="button"
+            onClick={() => setMainNavFilter(mainNavFilter === "unreads" ? "channel" : "unreads")}
+            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[13px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              mainNavFilter === "unreads"
+                ? "bg-[var(--bg-active)] text-indigo-400 font-semibold"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <Inbox className="h-4 w-4 text-indigo-400 shrink-0" />
+              <span>Unreads</span>
+            </span>
+            {totalUnreadChannels > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-indigo-600 text-white font-mono text-[10.5px] font-semibold tabular-nums">
+                {totalUnreadChannels > 99 ? "99+" : totalUnreadChannels}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMainNavFilter(mainNavFilter === "mentions" ? "channel" : "mentions")}
+            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[13px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              mainNavFilter === "mentions"
+                ? "bg-[var(--bg-active)] text-indigo-400 font-semibold"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <AtSign className="h-4 w-4 text-amber-400 shrink-0" />
+              <span>Mentions &amp; Reactions</span>
+            </span>
+            {totalMentionCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white font-mono text-[10.5px] font-semibold tabular-nums">
+                {totalMentionCount >= 100 ? "99+" : totalMentionCount}
+              </span>
+            )}
+          </button>
+        </div>
+
         {isLoading ? (
-          <div role="status" aria-label="Loading channels" className="space-y-2 animate-pulse">
-            <div className="h-4 bg-surface rounded w-1/2" />
-            <div className="h-7 bg-surface rounded" />
-            <div className="h-7 bg-surface rounded" />
+          <div role="status" aria-label="Loading channels" className="space-y-2 px-2 animate-pulse">
+            <div className="h-4 bg-[var(--bg-elevated)] rounded w-1/2" />
+            <div className="h-7 bg-[var(--bg-elevated)] rounded" />
+            <div className="h-7 bg-[var(--bg-elevated)] rounded" />
           </div>
         ) : (
           <>
-            {/* Channels Section */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5 px-1">
-                <span className="text-xs font-semibold text-muted uppercase tracking-wider">
-                  Channels
-                </span>
+            {/* CHANNELS SECTION */}
+            <div className="group/channels">
+              <div className="flex items-center justify-between px-2 mb-1">
+                <button
+                  type="button"
+                  onClick={() => setChannelsExpanded((v) => !v)}
+                  className="flex items-center gap-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  {channelsExpanded ? (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  )}
+                  <span>Channels</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setCreateOpen(true)}
                   aria-label="Create channel"
                   title="Create channel"
-                  className="p-0.5 rounded text-muted hover:text-text hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
+                  className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] opacity-80 group-hover/channels:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-3.5 w-3.5" />
                 </button>
               </div>
 
-              <div className="space-y-0.5 text-sm">
-                {joinedChannels.length === 0 ? (
-                  <p className="px-2 py-1.5 text-xs text-muted">No channels joined yet.</p>
-                ) : (
-                  joinedChannels.map((ch) => {
-                    const isActive = ch.id === activeChannelId;
-                    const isUnread = ch.hasUnread === true;
-                    const mentionCount = ch.mentionCount ?? 0;
-                    const isChannelArchived = Boolean(ch.archivedAt);
-                    return (
-                      <Link
-                        key={ch.id}
-                        to={`/w/${workspace.id}/c/${ch.id}`}
-                        aria-current={isActive ? "page" : undefined}
-                        className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-                          isChannelArchived ? "opacity-60 " : ""
-                        }${
-                          isActive
-                            ? "bg-surface text-text font-medium shadow-xs"
-                            : isUnread
-                              ? "text-foreground font-semibold hover:bg-surface/80"
-                              : "text-muted hover:text-text hover:bg-surface/80"
-                        }`}
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          {isChannelArchived ? (
-                            <Archive
-                              className="h-3.5 w-3.5 shrink-0"
-                              aria-label="Archived channel"
-                            />
-                          ) : ch.type === "private" ? (
-                            <Lock className="h-3.5 w-3.5 shrink-0" aria-label="Private channel" />
-                          ) : (
-                            <Hash className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          )}
-                          <span className="truncate">{ch.name}</span>
-                        </span>
-                        {mentionCount > 0 && (
-                          <span
-                            aria-label={`${mentionCount} unread mentions`}
-                            className="px-1.5 py-0.2 rounded-full bg-danger text-white text-[10px] font-bold leading-4 shrink-0"
-                          >
-                            {mentionCount >= 100 ? "99+" : mentionCount}
+              {channelsExpanded && (
+                <div className="space-y-0.5 text-[13px]">
+                  {joinedChannels.length === 0 ? (
+                    <p className="px-2.5 py-1.5 text-xs text-[var(--text-muted)]">
+                      No channels joined yet.
+                    </p>
+                  ) : (
+                    joinedChannels.map((ch) => {
+                      const isActive = mainNavFilter === "channel" && ch.id === activeChannelId;
+                      const isUnread = ch.hasUnread === true;
+                      const mentionCount = ch.mentionCount ?? 0;
+                      const isChannelArchived = Boolean(ch.archivedAt);
+                      return (
+                        <Link
+                          key={ch.id}
+                          to={`/w/${workspace.id}/c/${ch.id}`}
+                          onClick={() => setMainNavFilter("channel")}
+                          aria-current={isActive ? "page" : undefined}
+                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                            isChannelArchived ? "opacity-65 " : ""
+                          }${
+                            isActive
+                              ? "bg-[var(--bg-active)] text-indigo-400 font-semibold"
+                              : isUnread
+                                ? "text-[var(--text-primary)] font-semibold hover:bg-[var(--bg-hover)]"
+                                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            {isChannelArchived ? (
+                              <Archive
+                                className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]"
+                                aria-label="Archived channel"
+                              />
+                            ) : ch.type === "private" ? (
+                              <Lock
+                                className="h-3.5 w-3.5 shrink-0 text-amber-400/90"
+                                aria-label="Private channel"
+                              />
+                            ) : (
+                              <Hash
+                                className="h-3.5 w-3.5 shrink-0 opacity-75"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className="truncate">{ch.name}</span>
+                            {isChannelArchived && (
+                              <span className="px-1 py-0.2 rounded bg-white/[0.05] border border-[var(--border-hairline)] font-mono text-[9px] uppercase text-[var(--text-muted)] shrink-0">
+                                ARCH
+                              </span>
+                            )}
                           </span>
-                        )}
-                      </Link>
-                    );
-                  })
-                )}
+                          {mentionCount > 0 && (
+                            <span
+                              aria-label={`${mentionCount} unread mentions`}
+                              className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
+                            >
+                              {mentionCount >= 100 ? "99+" : mentionCount}
+                            </span>
+                          )}
+                        </Link>
+                      );
+                    })
+                  )}
 
-                <button
-                  type="button"
-                  onClick={() => setBrowseOpen(true)}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-muted hover:text-text hover:bg-surface/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer mt-1"
-                >
-                  <Compass className="h-3.5 w-3.5 shrink-0" />
-                  <span>Browse channels</span>
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => setBrowseOpen(true)}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer mt-1"
+                  >
+                    <Compass className="h-3.5 w-3.5 shrink-0" />
+                    <span>Browse channels</span>
+                  </button>
+                </div>
+              )}
             </div>
 
-            {/* Direct Messages Section */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5 px-1">
-                <span className="text-xs font-semibold text-muted uppercase tracking-wider">
-                  Direct messages
-                </span>
+            {/* DIRECT MESSAGES SECTION */}
+            <div className="group/dms">
+              <div className="flex items-center justify-between px-2 mb-1">
+                <button
+                  type="button"
+                  onClick={() => setDmsExpanded((v) => !v)}
+                  className="flex items-center gap-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  {dmsExpanded ? (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  )}
+                  <span>Direct messages</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setDmOpen(true)}
                   aria-label="New message"
-                  title="New message"
-                  className="p-0.5 rounded text-muted hover:text-text hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
+                  title="New direct message"
+                  className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] opacity-80 group-hover/dms:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
                 >
-                  <MessageSquarePlus className="h-4 w-4" />
+                  <MessageSquarePlus className="h-3.5 w-3.5" />
                 </button>
               </div>
 
-              <div className="space-y-0.5 text-sm">
-                {dmChannels.length === 0 ? (
-                  <p className="px-2 py-1.5 text-xs text-muted">No direct messages yet.</p>
-                ) : (
-                  dmChannels.map((dm) => {
-                    const isActive = dm.id === activeChannelId;
-                    const label = dm.otherUser?.displayName ?? "Direct Message";
-                    const isUnread = dm.hasUnread === true;
-                    const mentionCount = dm.mentionCount ?? 0;
-                    const isOnline = Boolean(dm.otherUser?.id && presenceMap?.[dm.otherUser.id]);
-                    return (
-                      <Link
-                        key={dm.id}
-                        to={`/w/${workspace.id}/c/${dm.id}`}
-                        aria-current={isActive ? "page" : undefined}
-                        className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-                          isActive
-                            ? "bg-surface text-text font-medium shadow-xs"
-                            : isUnread
-                              ? "text-foreground font-semibold hover:bg-surface/80"
-                              : "text-muted hover:text-text hover:bg-surface/80"
-                        }`}
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <PresenceDot online={isOnline} />
-                          <span className="truncate">{label}</span>
-                        </span>
-                        {mentionCount > 0 && (
-                          <span
-                            aria-label={`${mentionCount} unread mentions`}
-                            className="px-1.5 py-0.2 rounded-full bg-danger text-white text-[10px] font-bold leading-4 shrink-0"
-                          >
-                            {mentionCount >= 100 ? "99+" : mentionCount}
+              {dmsExpanded && (
+                <div className="space-y-0.5 text-[13px]">
+                  {dmChannels.length === 0 ? (
+                    <p className="px-2.5 py-1.5 text-xs text-[var(--text-muted)]">
+                      No direct messages yet.
+                    </p>
+                  ) : (
+                    dmChannels.map((dm) => {
+                      const isActive = mainNavFilter === "channel" && dm.id === activeChannelId;
+                      const label = dm.otherUser?.displayName ?? "Direct Message";
+                      const isUnread = dm.hasUnread === true;
+                      const mentionCount = dm.mentionCount ?? 0;
+                      const isOnline = Boolean(dm.otherUser?.id && presenceMap?.[dm.otherUser.id]);
+                      const partner = dm.otherUser?.id
+                        ? memberById.get(dm.otherUser.id)
+                        : undefined;
+                      return (
+                        <Link
+                          key={dm.id}
+                          to={`/w/${workspace.id}/c/${dm.id}`}
+                          onClick={() => setMainNavFilter("channel")}
+                          aria-current={isActive ? "page" : undefined}
+                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                            isActive
+                              ? "bg-[var(--bg-active)] text-indigo-400 font-semibold"
+                              : isUnread
+                                ? "text-[var(--text-primary)] font-semibold hover:bg-[var(--bg-hover)]"
+                                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className="relative shrink-0">
+                              <span className="w-5 h-5 rounded-md bg-indigo-500/20 text-indigo-300 font-bold text-[10px] flex items-center justify-center">
+                                {getInitials(label)}
+                              </span>
+                              <span className="absolute -bottom-0.5 -right-0.5">
+                                <PresenceDot online={isOnline} />
+                              </span>
+                            </span>
+                            <span className="truncate">{label}</span>
+                            {partner?.customStatusEmoji && (
+                              <span
+                                className="text-xs shrink-0"
+                                title={partner.customStatusText ?? undefined}
+                              >
+                                {partner.customStatusEmoji}
+                              </span>
+                            )}
                           </span>
-                        )}
-                      </Link>
-                    );
-                  })
-                )}
-              </div>
+                          {mentionCount > 0 && (
+                            <span
+                              aria-label={`${mentionCount} unread mentions`}
+                              className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
+                            >
+                              {mentionCount >= 100 ? "99+" : mentionCount}
+                            </span>
+                          )}
+                        </Link>
+                      );
+                    })
+                  )}
+                </div>
+              )}
             </div>
           </>
         )}
@@ -417,7 +642,7 @@ export function ChannelSidebar({
             <div className="space-y-1.5">
               <label
                 htmlFor="create-channel-name"
-                className="block text-xs font-semibold text-text"
+                className="block text-xs font-semibold text-[var(--text-primary)]"
               >
                 Channel name
               </label>
@@ -428,17 +653,19 @@ export function ChannelSidebar({
                 onChange={(e) => setChanName(e.target.value)}
                 placeholder="e.g. design-reviews"
                 aria-invalid={!!chanError}
-                className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm text-text placeholder-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               />
-              <p className="text-[11px] text-muted">
+              <p className="text-[11px] text-[var(--text-muted)]">
                 Must start with a lowercase letter or number. Only a-z, 0-9, -, and _ allowed.
               </p>
             </div>
 
             <fieldset className="space-y-1.5">
-              <legend className="block text-xs font-semibold text-text">Visibility</legend>
+              <legend className="block text-xs font-semibold text-[var(--text-primary)]">
+                Visibility
+              </legend>
               <div className="grid grid-cols-2 gap-2">
-                <label className="flex items-center gap-2 p-2.5 rounded-lg border border-border bg-background cursor-pointer text-xs">
+                <label className="flex items-center gap-2 p-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] cursor-pointer text-xs">
                   <input
                     type="radio"
                     name="channel-type"
@@ -448,7 +675,7 @@ export function ChannelSidebar({
                   />
                   <span>Public (anyone in workspace)</span>
                 </label>
-                <label className="flex items-center gap-2 p-2.5 rounded-lg border border-border bg-background cursor-pointer text-xs">
+                <label className="flex items-center gap-2 p-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] cursor-pointer text-xs">
                   <input
                     type="radio"
                     name="channel-type"
@@ -464,7 +691,7 @@ export function ChannelSidebar({
             <div className="space-y-1.5">
               <label
                 htmlFor="create-channel-topic"
-                className="block text-xs font-semibold text-text"
+                className="block text-xs font-semibold text-[var(--text-primary)]"
               >
                 Topic (optional)
               </label>
@@ -475,7 +702,7 @@ export function ChannelSidebar({
                 onChange={(e) => setChanTopic(e.target.value)}
                 placeholder="What is this channel for?"
                 maxLength={250}
-                className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm text-text placeholder-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               />
             </div>
 
@@ -508,21 +735,23 @@ export function ChannelSidebar({
 
           <div className="space-y-2 max-h-72 overflow-y-auto">
             {unjoinedPublicChannels.length === 0 ? (
-              <p className="text-sm text-muted py-4 text-center">
+              <p className="text-sm text-[var(--text-muted)] py-4 text-center">
                 No unjoined public channels available.
               </p>
             ) : (
               unjoinedPublicChannels.map((ch) => (
                 <div
                   key={ch.id}
-                  className="flex items-center justify-between gap-3 p-3 rounded-lg border border-border bg-background"
+                  className="flex items-center justify-between gap-3 p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)]"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 font-medium text-sm">
-                      <Hash className="h-3.5 w-3.5 text-muted shrink-0" />
+                      <Hash className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
                       <span className="truncate">{ch.name}</span>
                     </div>
-                    {ch.topic && <p className="text-xs text-muted truncate">{ch.topic}</p>}
+                    {ch.topic && (
+                      <p className="text-xs text-[var(--text-muted)] truncate">{ch.topic}</p>
+                    )}
                   </div>
                   <Button
                     size="sm"
@@ -550,7 +779,7 @@ export function ChannelSidebar({
 
           <div className="space-y-2 max-h-72 overflow-y-auto">
             {membersQuery.isLoading ? (
-              <div role="status" className="text-xs text-muted py-4 text-center">
+              <div role="status" className="text-xs text-[var(--text-muted)] py-4 text-center">
                 Loading members...
               </div>
             ) : membersQuery.isError ? (
@@ -563,7 +792,7 @@ export function ChannelSidebar({
                 </Button>
               </div>
             ) : (membersQuery.data ?? []).length === 0 ? (
-              <p className="text-sm text-muted py-4 text-center">No members found.</p>
+              <p className="text-sm text-[var(--text-muted)] py-4 text-center">No members found.</p>
             ) : (
               (membersQuery.data ?? []).map((member) => (
                 <button
@@ -571,17 +800,19 @@ export function ChannelSidebar({
                   type="button"
                   onClick={() => handleStartDm(member.id)}
                   disabled={creatingDmUserId === member.id}
-                  className="w-full flex items-center justify-between p-3 rounded-lg border border-border bg-background hover:border-primary/50 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
+                  className="w-full flex items-center justify-between p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-indigo-500/50 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-text truncate">
+                    <div className="text-sm font-medium text-[var(--text-primary)] truncate">
                       {member.displayName}
                     </div>
                     {member.email && (
-                      <div className="text-xs text-muted truncate">{member.email}</div>
+                      <div className="text-xs text-[var(--text-muted)] truncate">
+                        {member.email}
+                      </div>
                     )}
                   </div>
-                  <span className="text-xs font-medium text-primary shrink-0">
+                  <span className="text-xs font-medium text-indigo-400 shrink-0">
                     {creatingDmUserId === member.id ? "Opening..." : "Message"}
                   </span>
                 </button>
@@ -591,35 +822,51 @@ export function ChannelSidebar({
         </DialogContent>
       </Dialog>
 
-      {/* Sidebar User Status Footer */}
+      {/* Bottom User Footer (Strictly zero voice/video controls) */}
       {currentUser && (
-        <div className="border-t border-border p-2.5 bg-surface/50">
+        <div className="p-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-elevated)] flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setStatusModalOpen(true)}
             aria-label="Set custom status"
-            className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-surface transition-colors text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            className="flex items-center gap-2.5 min-w-0 flex-1 p-1 rounded-lg hover:bg-[var(--bg-hover)] text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
-            <div className="min-w-0 flex items-center gap-2">
-              <PresenceDot online={Boolean(presenceMap?.[currentUser.id])} />
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-text truncate flex items-center gap-1">
-                  <span className="truncate">{currentUser.displayName}</span>
-                  {selfMember?.customStatusEmoji && (
-                    <span
-                      title={selfMember.customStatusText ?? undefined}
-                      aria-label={selfMember.customStatusText ?? "Custom status"}
-                    >
-                      {selfMember.customStatusEmoji}
-                    </span>
-                  )}
-                </div>
-                <div className="text-[11px] text-muted truncate">
-                  {selfMember?.customStatusText ? selfMember.customStatusText : "Set a status"}
-                </div>
+            <div className="relative shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-indigo-600/90 flex items-center justify-center text-white font-bold text-xs">
+                {getInitials(currentUser.displayName)}
+              </div>
+              <span
+                className={`w-2.5 h-2.5 rounded-full ring-2 ring-[var(--bg-elevated)] absolute -bottom-0.5 -right-0.5 ${
+                  presenceMap?.[currentUser.id] ? "bg-emerald-500" : "bg-slate-500"
+                }`}
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-[12.5px] font-semibold text-[var(--text-primary)] truncate flex items-center gap-1">
+                <span className="truncate">{currentUser.displayName}</span>
+                {selfMember?.customStatusEmoji && (
+                  <span
+                    title={selfMember.customStatusText ?? undefined}
+                    aria-label={selfMember.customStatusText ?? "Custom status"}
+                  >
+                    {selfMember.customStatusEmoji}
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] truncate">
+                {selfMember?.customStatusText ? selfMember.customStatusText : "Set a status"}
               </div>
             </div>
           </button>
+
+          <Link
+            to="/settings/profile"
+            aria-label="Profile and session settings"
+            title="Profile & Active Sessions"
+            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 shrink-0"
+          >
+            <Settings className="h-4 w-4" />
+          </Link>
 
           <StatusModal
             key={`${currentUser.id}-${selfMember?.customStatusEmoji ?? ""}-${selfMember?.customStatusText ?? ""}`}
