@@ -1,23 +1,40 @@
-# 🔌 External Integrations Setup Guide (DC-5 & DC-6)
+# 🔌 Empulz Chat Integrations & Environment Setup Guide
 
-> **Audience:** Developer (Human Manual Setup)  
-> **Target Phases:** Pre-requisite setup before building **DC-5 (GitHub Integration)** and **DC-6 (Google Calendar Integration)**, plus cryptographic secrets for **DC-1 (Auth Lite)**.  
-> **Status:** All core API mechanisms, rate limits, token lifespans, and Google/GitHub policies are verified against official developer documentation. Any console UI variations across revisions are noted.
+> **Audience:** Developer (Local & Production Setup)  
+> **Scope:** Complete environment variables, OAuth callback URLs, Web Push VAPID keys, Storage drivers, Email/SMTP, and verification procedures matching `packages/shared/src/env/schema.ts`.
 
 ---
 
 ## Table of Contents
 
-1. [Security Secrets Generation](#1-security-secrets-generation)
-2. [GitHub App Setup (DC-5)](#2-github-app-setup-dc-5)
-3. [Google Calendar Setup (DC-6)](#3-google-calendar-setup-dc-6)
-4. [Environment Variables Reference (.env)](#4-environment-variables-reference-env)
-5. [Pre-Demo Day Checklist](#5-pre-demo-day-checklist)
-6. [Verification & Accuracy Audit](#6-verification--accuracy-audit)
+1. [Architecture Overview & Ports](#1-architecture-overview--ports)
+2. [Security Secrets Generation](#2-security-secrets-generation)
+3. [Web Push Notifications (VAPID)](#3-web-push-notifications-vapid)
+4. [GitHub Integration](#4-github-integration)
+5. [Google Calendar & Google Drive Integration](#5-google-calendar--google-drive-integration)
+6. [Storage Engine: Local vs S3 / Cloudflare R2](#6-storage-engine-local-vs-s3--cloudflare-r2)
+7. [Email & SMTP: Mailpit vs Production](#7-email--smtp-mailpit-vs-production)
+8. [Environment Variables Reference (`.env`)](#8-environment-variables-reference-env)
+9. [Verification & Pre-Demo Checklist](#9-verification--pre-demo-checklist)
 
 ---
 
-## 1. Security Secrets Generation
+## 1. Architecture Overview & Ports
+
+Empulz Chat runs as a TypeScript monorepo with the following local service topology:
+
+| Service                | Port(s)         | Role                                                                                                                               | Config / Source                          |
+| ---------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| **Fastify API**        | `4000`          | REST `/api/v1/*`, `/health`, `/ready`, and WebSocket `/ws`                                                                         | `PORT=4000` (`apps/api/src/config.ts`)   |
+| **Vite Web UI**        | `5173`          | React SPA; proxies `/api` and `/api/ws` to `http://localhost:4000`                                                                 | `apps/web/vite.config.ts`                |
+| **PostgreSQL 18**      | `5433`          | Primary relational DB with RLS (`empulz_app` + migration role)                                                                     | `DATABASE_URL`, `DATABASE_MIGRATION_URL` |
+| **Valkey 8.1**         | `6380`          | Redis-compatible pub/sub, rate limiting, presence, BullMQ queues                                                                   | `VALKEY_URL`                             |
+| **Mailpit (Dev SMTP)** | `1025` / `8025` | Local SMTP capture (`1025`) & web inbox UI (`http://localhost:8025`)                                                               | `MAILPIT_HOST`, `MAILPIT_SMTP_PORT`      |
+| **Background Worker**  | —               | BullMQ consumers (`email_delivery`, `push_notifications`, `github-unfurl`, `gdrive-unfurl`, `google-calendar-sync`, `data_export`) | `apps/worker/src/index.ts`               |
+
+---
+
+## 2. Security Secrets Generation
 
 Before implementing authentication (DC-1) and token encryption (DC-5/DC-6), generate cryptographically secure random secrets using standard OpenSSL tooling.
 
@@ -52,9 +69,37 @@ openssl rand -base64 32
 
 ---
 
-## 2. GitHub App Setup (DC-5)
+## 3. Web Push Notifications (VAPID)
 
-### 2.1 Our Requirement
+Browser offline push notifications use Web Push VAPID keys. In development (`NODE_ENV !== "production"`), built-in dev fallback VAPID keys are used if unset; in production (`NODE_ENV=production`), `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` are strictly required at boot.
+
+### 3.1 Generate VAPID Keys
+
+```bash
+npx web-push generate-vapid-keys
+```
+
+### 3.2 Configure `.env`
+
+Add to root `.env` (and `apps/api/.env` if used):
+
+```env
+VAPID_PUBLIC_KEY="<generated_public_key>"
+VAPID_PRIVATE_KEY="<generated_private_key>"
+VAPID_SUBJECT="mailto:admin@empulz.local"
+```
+
+Add the public key to `apps/web/.env`:
+
+```env
+VITE_VAPID_PUBLIC_KEY="<generated_public_key>"
+```
+
+---
+
+## 4. GitHub Integration
+
+### 4.1 Our Requirement
 
 In DC-5, Empulz Chat unfurls GitHub issue, pull request, commit, and repository links pasted into channels or direct messages:
 
@@ -129,24 +174,37 @@ Requesting the broad `repo` scope of an OAuth App grants write permissions to al
    - Under "Where can this GitHub App be installed?", select: **Only on this account**.
 
 8. **Create and Collect Credentials:**
-   - Click **Create GitHub App**.
-   - Note the **App ID** displayed at the top (e.g., `1234567`). Set this as `GITHUB_APP_ID` in `.env`.
-   - Copy the **Client ID** (e.g., `Iv1.abc123xyz`). Set this as `GITHUB_APP_CLIENT_ID` in `.env`.
-   - Under "Client secrets", click **Generate a new client secret**. Copy the generated secret immediately. Set this as `GITHUB_APP_CLIENT_SECRET` in `.env`.
-   - **Private keys:** **Do NOT generate or download a private key (`.pem`)**. Private keys are only required for Server-to-Server App installation tokens (acting as a bot). For user-to-server OAuth link unfurls, only `Client ID` + `Client Secret` are used.
+   - Click **Create GitHub App** (or **Register application** if using a standard OAuth App).
+   - Copy the **Client ID** (e.g., `Iv1.abc123xyz`). Set this as `GITHUB_CLIENT_ID` in `.env`.
+   - Under "Client secrets", click **Generate a new client secret**. Copy the generated secret immediately. Set this as `GITHUB_CLIENT_SECRET` in `.env`.
+   - Set `GITHUB_REDIRECT_URI="http://localhost:4000/api/v1/integrations/github/callback"`.
+   - **Private keys:** **Do NOT generate or download a private key (`.pem`)**. Private keys are only required for Server-to-Server App installation tokens. For user-to-server OAuth link unfurls, only `Client ID` + `Client Secret` are used.
 
 ---
 
-## 3. Google Calendar Setup (DC-6)
+## 5. Google Calendar & Google Drive Integration
 
-### 3.1 Our Requirement
+### 5.1 Our Requirement
 
-In DC-6, Empulz Chat automatically synchronizes calendar events to update the user's presence status:
+Empulz Chat uses Google Cloud APIs for two features:
 
-- A BullMQ repeatable worker job queries current calendar events for connected users.
-- If the user is currently in an event, the system sets their status to `"In a meeting"` with a calendar emoji (`📅`) on `workspace_members`.
-- When the meeting ends, the status clears automatically (without overriding any custom manual status set by the user).
-- App operates in Google's **Testing** mode (no public app verification required for demo).
+- **Google Calendar Sync:** A BullMQ repeatable worker job queries `freeBusy` availability for connected users. During a meeting, presence updates to `"In a meeting"` (`📅`) on `workspace_members` without overriding manual custom statuses.
+- **Google Drive Link Previews:** Links matching `drive.google.com/file/d/:id` or `docs.google.com/(document|spreadsheets|presentation)/d/:id` are unfurled via BullMQ (`gdrive-unfurl`). If `GOOGLE_DRIVE_API_KEY` is configured, Drive API v3 metadata is fetched; otherwise, an SSRF-safe OpenGraph fallback is used automatically.
+
+### 5.2 Step-by-Step Google Cloud Setup
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and create/select a project (e.g., `Empulz Chat`).
+2. Go to **APIs & Services > Library** and enable:
+   - **Google Calendar API**
+   - **Google Drive API**
+3. Configure **OAuth consent screen** (External for testing, add your Gmail under **Test users**, and add scope `https://www.googleapis.com/auth/calendar.freebusy`).
+4. Go to **Credentials > Create Credentials > OAuth client ID**:
+   - Application type: **Web application**
+   - Name: `Empulz Local Backend`
+   - Authorized JavaScript origins: `http://localhost:5173`, `http://localhost:4000`
+   - Authorized redirect URI: `http://localhost:4000/api/v1/integrations/google/callback`
+   - Copy **Client ID** (`GOOGLE_CLIENT_ID`) and **Client Secret** (`GOOGLE_CLIENT_SECRET`).
+5. _(Optional for Drive API v3 mode)_ Go to **Credentials > Create Credentials > API Key** and restrict it to the **Google Drive API**. Set this as `GOOGLE_DRIVE_API_KEY` in `.env`.
 
 ---
 
@@ -238,38 +296,102 @@ Other Testing Mode characteristics:
 
 ---
 
-## 4. Environment Variables Reference (.env)
+## 6. Storage Engine: Local vs S3 / Cloudflare R2
 
-Add the following variables to your local `.env` file (at the repository root). Commented placeholders are also documented in `.env.example`.
+Empulz Chat supports two storage backends via `STORAGE_DRIVER`:
+
+- **Local (`STORAGE_DRIVER="local"`, default):** Stores attachments and GDPR export archives in `.storage/` at the repository root. Zero external credentials required.
+- **Cloudflare R2 / AWS S3 (`STORAGE_DRIVER="s3"`):** Generates presigned `PutObject`/`GetObject` URLs. Requires `S3_BUCKET`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY` (plus `S3_ENDPOINT` for R2/MinIO and `S3_REGION="auto"`).
 
 ```env
-# ===============================================================
-# Cryptographic & Security Secrets (DC-1 & DC-5)
-# Generated via: openssl rand -base64 32
-# ===============================================================
-APP_ENCRYPTION_KEY=<generated_32_byte_base64_string>
-JWT_ACCESS_SECRET=<generated_32_byte_base64_string>
-JWT_REFRESH_SECRET=<generated_32_byte_base64_string>
+# Local Dev (Default)
+STORAGE_DRIVER="local"
 
-# ===============================================================
-# GitHub Integration (DC-5)
-# From GitHub App Settings
-# ===============================================================
-GITHUB_APP_CLIENT_ID=<your_github_app_client_id>
-GITHUB_APP_CLIENT_SECRET=<your_github_app_client_secret>
-GITHUB_APP_ID=<your_github_app_id>
-
-# ===============================================================
-# Google Calendar Integration (DC-6)
-# From Google Cloud Console Credentials
-# ===============================================================
-GOOGLE_CLIENT_ID=<your_google_client_id>.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=<your_google_client_secret>
+# Production S3 / Cloudflare R2
+# STORAGE_DRIVER="s3"
+# S3_ENDPOINT="https://<account_id>.r2.cloudflarestorage.com"
+# S3_REGION="auto"
+# S3_BUCKET="empulz-attachments"
+# S3_ACCESS_KEY_ID="<your_s3_access_key>"
+# S3_SECRET_ACCESS_KEY="<your_s3_secret_key>"
 ```
 
 ---
 
-## 5. Pre-Demo Day Checklist
+## 7. Email & SMTP: Mailpit vs Production
+
+- **Local Dev (Default):** Docker Compose runs Mailpit on SMTP port `1025` and Web UI `http://localhost:8025`. Configure `MAILPIT_HOST="127.0.0.1"`, `MAILPIT_SMTP_PORT=1025`, and `EMAIL_FROM="Empulz Chat <no-reply@empulz.local>"`.
+- **Production SMTP:** Point `MAILPIT_HOST` / `MAILPIT_SMTP_PORT` (or a dedicated transactional provider adapter in a future release) to your relay host, and ensure `AUTO_VERIFY_EMAIL=false` when `NODE_ENV=production`.
+
+---
+
+## 8. Environment Variables Reference (`.env`)
+
+Add the following variables to your local `.env` file at the repository root (and `apps/web/.env` for Vite `VITE_*` variables). Never commit `.env` files to git.
+
+```env
+# ===============================================================
+# Core Server & Database
+# ===============================================================
+NODE_ENV="development"
+PORT=4000
+WEB_ORIGIN="http://localhost:5173"
+DATABASE_URL="postgres://empulz_app:<password>@127.0.0.1:5433/empulz_chat"
+DATABASE_MIGRATION_URL="postgres://postgres:<password>@127.0.0.1:5433/empulz_chat"
+VALKEY_URL="redis://127.0.0.1:6380"
+
+# ===============================================================
+# Cryptographic & Security Secrets (openssl rand -base64 32)
+# ===============================================================
+APP_ENCRYPTION_KEY="<generated_32_byte_base64_string>"
+JWT_ACCESS_SECRET="<generated_32_byte_base64_string>"
+JWT_REFRESH_SECRET="<generated_32_byte_base64_string>"
+
+# ===============================================================
+# Email / Mailpit (Local Dev)
+# ===============================================================
+MAILPIT_HOST="127.0.0.1"
+MAILPIT_SMTP_PORT=1025
+EMAIL_FROM="Empulz Chat <no-reply@empulz.local>"
+
+# ===============================================================
+# Web Push (VAPID)
+# ===============================================================
+VAPID_PUBLIC_KEY="<generated_public_key>"
+VAPID_PRIVATE_KEY="<generated_private_key>"
+VAPID_SUBJECT="mailto:admin@empulz.local"
+
+# ===============================================================
+# GitHub Integration
+# ===============================================================
+GITHUB_CLIENT_ID="<your_github_client_id>"
+GITHUB_CLIENT_SECRET="<your_github_client_secret>"
+GITHUB_REDIRECT_URI="http://localhost:4000/api/v1/integrations/github/callback"
+
+# ===============================================================
+# Google Calendar & Drive Integration
+# ===============================================================
+GOOGLE_CLIENT_ID="<your_google_client_id>.apps.googleusercontent.com"
+GOOGLE_CLIENT_SECRET="<your_google_client_secret>"
+GOOGLE_REDIRECT_URI="http://localhost:4000/api/v1/integrations/google/callback"
+GOOGLE_DRIVE_API_KEY="<optional_google_drive_api_key>"
+```
+
+And in `apps/web/.env`:
+
+```env
+VITE_VAPID_PUBLIC_KEY="<generated_public_key>"
+```
+
+---
+
+## 9. Verification & Pre-Demo Checklist
+
+Run the automated turn-up diagnostic at any time to verify Postgres (22 migrations), Valkey, and Mailpit:
+
+```bash
+./scripts/prod-check.sh
+```
 
 Run this checklist 24 hours before demonstrating the prototype to leadership:
 
