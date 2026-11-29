@@ -6,6 +6,7 @@ import {
   createEmailDeliveryWorker,
   createGitHubUnfurlWorker,
   createGoogleCalendarSyncWorker,
+  createGoogleDriveUnfurlWorker,
   createPushNotificationWorker,
 } from "./worker.js";
 
@@ -13,6 +14,7 @@ export {
   createEmailDeliveryWorker,
   createGitHubUnfurlWorker,
   createGoogleCalendarSyncWorker,
+  createGoogleDriveUnfurlWorker,
   createPushNotificationWorker,
 } from "./worker.js";
 
@@ -96,9 +98,21 @@ export async function startWorker() {
     },
   });
 
+  const gdriveWorker = createGoogleDriveUnfurlWorker({
+    db,
+    valkey,
+    connection: queueConnection,
+    apiKey: config.GOOGLE_DRIVE_API_KEY,
+    logger: {
+      info: (obj, msg) => writeLog("info", msg ?? "", obj),
+      warn: (obj, msg) => writeLog("warn", msg, obj),
+      error: (obj, msg) => writeLog("error", msg, obj),
+    },
+  });
+
   writeLog(
     "info",
-    "Empulz Chat workers started (github-unfurl, google-calendar-sync, email_delivery, push_notifications).",
+    "Empulz Chat workers started (github-unfurl, gdrive-unfurl, google-calendar-sync, email_delivery, push_notifications).",
   );
 
   let shuttingDown = false;
@@ -116,6 +130,7 @@ export async function startWorker() {
     try {
       await Promise.all([
         githubWorker.close(),
+        gdriveWorker.close(),
         calendarWorker.close(),
         emailWorker.close(),
         pushWorker.close(),
@@ -135,6 +150,7 @@ export async function startWorker() {
 
   return {
     githubWorker,
+    gdriveWorker,
     calendarWorker,
     emailWorker,
     pushWorker,

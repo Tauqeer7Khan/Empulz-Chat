@@ -1,5 +1,8 @@
 import { z } from "zod";
 import type { WS_PROTOCOL_VERSION } from "../ws/schemas.js";
+import { GDRIVE_UNFURL_TARGET_KINDS, linkUnfurlProviderEnum } from "./gdrive-schemas.js";
+
+export * from "./gdrive-schemas.js";
 
 export const INTEGRATION_PROVIDERS = ["github", "google_calendar"] as const;
 export type IntegrationProvider = (typeof INTEGRATION_PROVIDERS)[number];
@@ -14,11 +17,17 @@ export const GOOGLE_CALENDAR_FREEBUSY_SCOPE =
   "https://www.googleapis.com/auth/calendar.freebusy" as const;
 export const GOOGLE_CALENDAR_SYNC_QUEUE_NAME = "google-calendar-sync" as const;
 
+export const ALL_UNFURL_TARGET_KINDS = [
+  ...GITHUB_UNFURL_TARGET_KINDS,
+  ...GDRIVE_UNFURL_TARGET_KINDS,
+] as const;
+
 export const messageUnfurlSchema = z.object({
   id: z.string().uuid(),
   messageId: z.string().uuid(),
   url: z.string().url(),
-  kind: z.enum(GITHUB_UNFURL_TARGET_KINDS),
+  provider: linkUnfurlProviderEnum.optional(),
+  kind: z.enum(ALL_UNFURL_TARGET_KINDS),
   title: z.string(),
   subtitle: z.string().nullable(),
   state: z.string().nullable(),

@@ -3,6 +3,7 @@ import type {
   GitHubRepoFeedResponseDto,
   GitHubRepoFeedSyncInput,
   GoogleCalendarIntegrationStatusDto,
+  GoogleDriveIntegrationStatusDto,
   UpdateMemberStatusInput,
   WorkspaceRole,
 } from "@empulz/shared";
@@ -230,6 +231,8 @@ export const workspaceKeys = {
     ["workspace", workspaceId, "integrations", "github", "status"] as const,
   googleCalendarStatus: (workspaceId: string) =>
     ["workspace", workspaceId, "integrations", "google", "status"] as const,
+  googleDriveStatus: (workspaceId: string) =>
+    ["workspace", workspaceId, "integrations", "gdrive", "status"] as const,
 };
 
 // API Calls
@@ -475,13 +478,21 @@ export async function postGitHubRepoFeed(
   return res.data;
 }
 
-export type { GoogleCalendarIntegrationStatusDto };
+export type { GoogleCalendarIntegrationStatusDto, GoogleDriveIntegrationStatusDto };
 
 export async function getGoogleCalendarStatus(
   workspaceId: string,
 ): Promise<GoogleCalendarIntegrationStatusDto> {
   return apiClient<GoogleCalendarIntegrationStatusDto>(
     `/workspaces/${workspaceId}/integrations/google/status`,
+  );
+}
+
+export async function getGoogleDriveStatus(
+  workspaceId: string,
+): Promise<GoogleDriveIntegrationStatusDto> {
+  return apiClient<GoogleDriveIntegrationStatusDto>(
+    `/workspaces/${workspaceId}/integrations/gdrive/status`,
   );
 }
 

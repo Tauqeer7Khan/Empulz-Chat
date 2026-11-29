@@ -25,6 +25,7 @@ export const linkUnfurls = pgTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
     url: text("url").notNull(),
+    provider: text("provider").default("github").notNull(),
     kind: text("kind").notNull(),
     title: text("title").notNull(),
     subtitle: text("subtitle"),

@@ -100,6 +100,7 @@ export const serverEnvSchema = z
       (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
       z.url().default("http://localhost:4000/api/v1/integrations/google/callback"),
     ),
+    GOOGLE_DRIVE_API_KEY: optionalNonEmptyString,
     MAILPIT_HOST: optionalNonEmptyString,
     MAILPIT_SMTP_PORT: z.preprocess(
       (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),

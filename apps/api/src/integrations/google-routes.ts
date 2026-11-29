@@ -4,8 +4,10 @@ import type { Pool } from "pg";
 import type { Redis } from "ioredis";
 import {
   GOOGLE_CALENDAR_FREEBUSY_SCOPE,
+  googleDriveIntegrationStatusSchema,
   z,
   type GoogleCalendarIntegrationStatusDto,
+  type GoogleDriveIntegrationStatusDto,
 } from "@empulz/shared";
 import type { AppDependencies, GoogleOAuthClient, GoogleOAuthExchangeResult } from "../app.js";
 import { createRequireAuth } from "../auth/middleware.js";
@@ -569,6 +571,29 @@ export const googleIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
       }
 
       return reply.status(200).send({ disconnected: true });
+    },
+  );
+
+  // GET /workspaces/:workspaceId/integrations/gdrive/status
+  fastify.get(
+    "/workspaces/:workspaceId/integrations/gdrive/status",
+    {
+      ...openApiDoc({
+        tags: ["Integrations"],
+        summary: "Get Google Drive link preview integration status",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        response: { 200: googleDriveIntegrationStatusSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
+    async (_request, reply) => {
+      const configured = Boolean(config.GOOGLE_DRIVE_API_KEY);
+      const status: GoogleDriveIntegrationStatusDto = {
+        configured,
+        mode: configured ? "api_key" : "opengraph_fallback",
+      };
+      return reply.status(200).send(status);
     },
   );
 };

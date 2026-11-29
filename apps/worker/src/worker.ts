@@ -18,6 +18,10 @@ export {
   type EmailMailTransport,
 } from "./email-worker.js";
 export {
+  createGoogleDriveUnfurlWorker,
+  type CreateGoogleDriveUnfurlWorkerOptions,
+} from "./gdrive-worker.js";
+export {
   createPushNotificationWorker,
   processPushNotificationJob,
   type CreatePushWorkerOptions,

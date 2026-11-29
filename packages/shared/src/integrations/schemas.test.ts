@@ -1,10 +1,14 @@
 import { describe, it, expect } from "vitest";
 import {
+  GDRIVE_UNFURL_QUEUE_NAME,
   GITHUB_UNFURL_QUEUE_NAME,
   MAX_UNFURLS_PER_MESSAGE,
+  gdriveUnfurlJobSchema,
   githubIntegrationStatusSchema,
   githubRepoFeedSyncSchema,
   githubUnfurlJobSchema,
+  googleDriveLinkUnfurlSchema,
+  linkUnfurlProviderEnum,
   messageUnfurlSchema,
 } from "./schemas.js";
 
@@ -86,5 +90,48 @@ describe("Integration schemas", () => {
     expect(
       githubRepoFeedSyncSchema.safeParse({ repo: "facebook/react", channelId: "bad-id" }).success,
     ).toBe(false);
+  });
+
+  it("validates Google Drive unfurl metadata, provider enum, and job payload", () => {
+    expect(GDRIVE_UNFURL_QUEUE_NAME).toBe("gdrive-unfurl");
+    expect(linkUnfurlProviderEnum.parse("github")).toBe("github");
+    expect(linkUnfurlProviderEnum.parse("gdrive")).toBe("gdrive");
+    expect(linkUnfurlProviderEnum.safeParse("dropbox").success).toBe(false);
+
+    const driveMeta = googleDriveLinkUnfurlSchema.parse({
+      fileId: "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs",
+      title: "Q4 Launch Plan",
+      mimeType: "application/vnd.google-apps.document",
+      iconUrl:
+        "https://drive-thirdparty.googleusercontent.com/16/type/application/vnd.google-apps.document",
+      webViewLink: "https://docs.google.com/document/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs/edit",
+      thumbnailLink: "https://lh3.googleusercontent.com/thumb/123",
+    });
+    expect(driveMeta.fileId).toBe("1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs");
+
+    const unfurl = messageUnfurlSchema.parse({
+      id: validId,
+      messageId: validId,
+      url: driveMeta.webViewLink,
+      provider: "gdrive",
+      kind: "gdrive_doc",
+      title: driveMeta.title,
+      subtitle: "Google Docs",
+      state: null,
+      metadata: driveMeta,
+      fetchedAt: "2026-11-30T00:00:00.000Z",
+    });
+    expect(unfurl.provider).toBe("gdrive");
+    expect(unfurl.kind).toBe("gdrive_doc");
+
+    expect(() =>
+      gdriveUnfurlJobSchema.parse({
+        workspaceId: validId,
+        channelId: validId,
+        messageId: validId,
+        authorId: validId,
+        urls: [driveMeta.webViewLink],
+      }),
+    ).not.toThrow();
   });
 });

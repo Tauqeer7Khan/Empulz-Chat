@@ -4,6 +4,7 @@ import {
   githubUnfurlJobSchema,
   type GitHubUnfurlJobPayload,
   type GitHubUnfurlTargetKind,
+  type LinkUnfurlProvider,
   type MessageUnfurlDto,
 } from "@empulz/shared";
 import type { DatabaseDependency, ValkeyDependency } from "../app.js";
@@ -287,7 +288,8 @@ interface UnfurlDbRow {
   id: string;
   message_id: string;
   url: string;
-  kind: GitHubUnfurlTargetKind;
+  provider?: LinkUnfurlProvider;
+  kind: MessageUnfurlDto["kind"];
   title: string;
   subtitle: string | null;
   state: string | null;
@@ -300,6 +302,7 @@ function mapUnfurlRow(row: UnfurlDbRow): MessageUnfurlDto {
     id: row.id,
     messageId: row.message_id,
     url: row.url,
+    provider: row.provider ?? "github",
     kind: row.kind,
     title: row.title,
     subtitle: row.subtitle,
@@ -423,10 +426,11 @@ export async function processGitHubUnfurlJob(
       for (const item of succeeded) {
         await client.query(
           `INSERT INTO link_unfurls (
-             message_id, channel_id, workspace_id, url, kind, title, subtitle, state, metadata
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
+             message_id, channel_id, workspace_id, url, provider, kind, title, subtitle, state, metadata
+           ) VALUES ($1, $2, $3, $4, 'github', $5, $6, $7, $8, $9::jsonb)
            ON CONFLICT (message_id, url)
            DO UPDATE SET
+             provider = 'github',
              kind = EXCLUDED.kind,
              title = EXCLUDED.title,
              subtitle = EXCLUDED.subtitle,
@@ -448,7 +452,7 @@ export async function processGitHubUnfurlJob(
       }
 
       const rowsRes = await client.query<UnfurlDbRow>(
-        `SELECT id, message_id, url, kind, title, subtitle, state, metadata, fetched_at
+        `SELECT id, message_id, url, provider, kind, title, subtitle, state, metadata, fetched_at
          FROM link_unfurls
          WHERE message_id = $1
          ORDER BY fetched_at ASC, id ASC`,

@@ -30,6 +30,7 @@ import {
   type ChannelAccessResult,
 } from "../authz/index.js";
 import { extractGitHubTargets } from "../integrations/github-unfurl.js";
+import { extractGoogleDriveTargets } from "../integrations/gdrive-unfurl.js";
 import { withTenantContext } from "../security/rls-context.js";
 import { recordTenantAuditLog } from "../workspaces/audit.js";
 import {
@@ -154,6 +155,7 @@ const MESSAGE_LATERAL_JOINS = `
         'id', lu.id,
         'messageId', lu.message_id,
         'url', lu.url,
+        'provider', lu.provider,
         'kind', lu.kind,
         'title', lu.title,
         'subtitle', lu.subtitle,
@@ -712,6 +714,26 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                 { err, messageId: result.hydrated.id },
                 "Failed to enqueue GitHub unfurl job",
               );
+            }
+          }
+
+          if (deps.unfurlDispatcher.enqueueGDrive) {
+            const gdriveTargets = extractGoogleDriveTargets(body.body);
+            if (gdriveTargets.length > 0) {
+              try {
+                await deps.unfurlDispatcher.enqueueGDrive({
+                  workspaceId,
+                  channelId,
+                  messageId: result.hydrated.id,
+                  authorId: principal.userId,
+                  urls: gdriveTargets.map((t) => t.canonicalUrl),
+                });
+              } catch (err) {
+                request.log.warn(
+                  { err, messageId: result.hydrated.id },
+                  "Failed to enqueue Google Drive unfurl job",
+                );
+              }
             }
           }
         }

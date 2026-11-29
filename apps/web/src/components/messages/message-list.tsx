@@ -31,6 +31,7 @@ import { PresenceDot } from "../workspace/presence-dot";
 import { EmojiPicker } from "./emoji-picker";
 import { FormattedBody } from "./formatted-body";
 import { GitHubUnfurlCard } from "./github-unfurl-card";
+import { GoogleDriveUnfurlCard } from "./google-drive-unfurl-card";
 
 export const QUICK_REACTION_EMOJIS = ["👍", "❤️", "🚀"] as const;
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
@@ -824,10 +825,17 @@ export function MessageList({
                         )}
 
                         {!isDeleted && !isOptimistic && msg.unfurls && msg.unfurls.length > 0 && (
-                          <div className="space-y-1.5" aria-label="GitHub link previews">
-                            {msg.unfurls.map((unfurl) => (
-                              <GitHubUnfurlCard key={unfurl.id || unfurl.url} unfurl={unfurl} />
-                            ))}
+                          <div className="space-y-1.5" aria-label="Link previews">
+                            {msg.unfurls.map((unfurl) =>
+                              unfurl.provider === "gdrive" || unfurl.kind.startsWith("gdrive_") ? (
+                                <GoogleDriveUnfurlCard
+                                  key={unfurl.id || unfurl.url}
+                                  unfurl={unfurl}
+                                />
+                              ) : (
+                                <GitHubUnfurlCard key={unfurl.id || unfurl.url} unfurl={unfurl} />
+                              ),
+                            )}
                           </div>
                         )}
 

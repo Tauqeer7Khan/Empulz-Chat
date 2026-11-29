@@ -7,6 +7,7 @@ import {
   Check,
   Copy,
   GitBranch,
+  HardDrive,
   Loader2,
   LogOut,
   Mail,
@@ -34,6 +35,7 @@ import {
   disconnectGoogleCalendar,
   getGitHubStatus,
   getGoogleCalendarStatus,
+  getGoogleDriveStatus,
   getWorkspacePresence,
   listChannels,
   listWorkspaceInvites,
@@ -169,6 +171,13 @@ export function WorkspaceSettingsView() {
   const googleStatusQuery = useQuery({
     queryKey: workspaceKeys.googleCalendarStatus(workspaceId ?? ""),
     queryFn: () => getGoogleCalendarStatus(workspaceId!),
+    enabled: Boolean(workspaceId),
+    retry: false,
+  });
+
+  const gdriveStatusQuery = useQuery({
+    queryKey: workspaceKeys.googleDriveStatus(workspaceId ?? ""),
+    queryFn: () => getGoogleDriveStatus(workspaceId!),
     enabled: Boolean(workspaceId),
     retry: false,
   });
@@ -475,7 +484,7 @@ export function WorkspaceSettingsView() {
     },
     {
       id: "integrations",
-      label: "Integrations (2)",
+      label: "Integrations (3)",
       icon: <Puzzle className="h-3.5 w-3.5" aria-hidden="true" />,
       visible: true,
     },
@@ -1289,6 +1298,56 @@ export function WorkspaceSettingsView() {
                       Connect Google Calendar
                     </Button>
                   )}
+                </div>
+              </div>
+
+              {/* Google Drive Link Previews Card */}
+              <div
+                data-testid="integration-google-drive"
+                className="lg:col-span-2 bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-5 space-y-4 shadow-sm"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center shrink-0">
+                      <HardDrive className="h-5 w-5 text-blue-500 dark:text-blue-400" />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[14.5px] font-semibold text-[var(--text-primary)]">
+                          Google Drive Link Previews
+                        </span>
+                        {gdriveStatusQuery.data?.configured ? (
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-medium">
+                            API Key Configured
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-600 dark:text-indigo-300 font-medium">
+                            OpenGraph Public Fallback
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[var(--text-muted)]">
+                        Automatically unfurls{" "}
+                        <code className="font-mono">drive.google.com/file/d/:id</code> and{" "}
+                        <code className="font-mono">
+                          docs.google.com/(document|spreadsheets|presentation)/d/:id
+                        </code>{" "}
+                        links posted in chat.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)] space-y-1">
+                  <p className="font-semibold text-[var(--text-primary)]">
+                    Configuration Instructions
+                  </p>
+                  <p>
+                    Set <code className="font-mono text-indigo-400">GOOGLE_DRIVE_API_KEY</code> on
+                    the API &amp; worker runtime to enrich Drive metadata, thumbnails, and icons via
+                    Google Drive API v3. Without an API key, publicly shared Google Docs/Drive links
+                    still unfurl via SSRF-safe OpenGraph fallback.
+                  </p>
                 </div>
               </div>
             </section>
