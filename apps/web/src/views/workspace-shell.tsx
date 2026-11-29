@@ -496,8 +496,11 @@ export function WorkspaceShell() {
           workspaceId={workspaceId}
           joinedChannels={channels.filter((c) => c.isMember)}
           members={membersQuery.data ?? []}
-          onSelectChannel={(targetChannelId) => {
+          onSelectChannel={(targetChannelId, targetMessageId) => {
             navigate(`/w/${workspaceId}/c/${targetChannelId}`);
+            if (targetMessageId) {
+              useUiStore.getState().triggerJumpHighlight(targetMessageId);
+            }
           }}
         />
       </div>

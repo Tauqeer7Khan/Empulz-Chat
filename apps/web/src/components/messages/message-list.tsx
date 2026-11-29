@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { hasRole, MAX_MESSAGE_BODY_LENGTH, type WorkspaceRole } from "@empulz/shared";
 import {
   AlertCircle,
@@ -185,6 +185,7 @@ export function MessageList({
   const prependAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
 
   const highlightedMessageId = useUiStore((s) => s.highlightedMessageId);
+  const lastScrolledJumpIdRef = useRef<string | null>(null);
   const [showNewMessagesPill, setShowNewMessagesPill] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
@@ -233,6 +234,22 @@ export function MessageList({
     }
     return null;
   }, [messages]);
+
+  useEffect(() => {
+    if (!highlightedMessageId) {
+      lastScrolledJumpIdRef.current = null;
+      return;
+    }
+    if (lastScrolledJumpIdRef.current === highlightedMessageId) return;
+    const container = scrollRef.current;
+    if (!container) return;
+    const safeId = highlightedMessageId.replace(/[^a-zA-Z0-9_-]/g, "");
+    const target = container.querySelector(`[data-message-id="${safeId}"]`);
+    if (target && typeof target.scrollIntoView === "function") {
+      lastScrolledJumpIdRef.current = highlightedMessageId;
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [highlightedMessageId, messages]);
 
   const handleScroll = () => {
     const el = scrollRef.current;

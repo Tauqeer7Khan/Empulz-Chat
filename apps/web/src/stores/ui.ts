@@ -48,6 +48,7 @@ export interface UiState {
 }
 
 let toastSeq = 1;
+let highlightClearTimer: ReturnType<typeof setTimeout> | null = null;
 
 export const useUiStore = create<UiState>((set) => ({
   sidebarOpen: true,
@@ -103,7 +104,21 @@ export const useUiStore = create<UiState>((set) => ({
   toggleQuickSwitcher: () => set((s) => ({ quickSwitcherOpen: !s.quickSwitcherOpen })),
   setStatusModalOpen: (open) => set({ statusModalOpen: open }),
   setMainNavFilter: (filter) => set({ mainNavFilter: filter }),
-  triggerJumpHighlight: (messageId) => set({ highlightedMessageId: messageId }),
+  triggerJumpHighlight: (messageId) => {
+    if (highlightClearTimer) {
+      clearTimeout(highlightClearTimer);
+      highlightClearTimer = null;
+    }
+    set({ highlightedMessageId: messageId });
+    if (messageId) {
+      highlightClearTimer = setTimeout(() => {
+        highlightClearTimer = null;
+        set((state) =>
+          state.highlightedMessageId === messageId ? { highlightedMessageId: null } : state,
+        );
+      }, 2400);
+    }
+  },
 
   showToast: (message, variant = "info") =>
     set({
