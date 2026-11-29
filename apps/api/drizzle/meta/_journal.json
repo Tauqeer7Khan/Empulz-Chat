@@ -120,6 +120,13 @@
       "when": 1795778600000,
       "tag": "0016_message_threads",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795778700000,
+      "tag": "0017_pinned_messages",
+      "breakpoints": true
     }
   ]
 }

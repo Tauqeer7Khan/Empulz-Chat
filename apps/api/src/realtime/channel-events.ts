@@ -21,6 +21,9 @@ export interface PublicMessageDto {
   parentId?: string | null;
   replyCount?: number;
   lastReplyAt?: Date | string | null;
+  pinnedAt?: Date | string | null;
+  pinnedBy?: string | null;
+  pinnedByName?: string | null;
   createdAt: Date | string;
   editedAt: Date | string | null;
   deletedAt: Date | string | null;

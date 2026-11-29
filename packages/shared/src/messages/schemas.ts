@@ -176,6 +176,9 @@ export const sharedMessageDtoSchema = z.object({
   parentId: z.string().uuid().nullable().optional(),
   replyCount: z.number().int().optional(),
   lastReplyAt: z.string().nullable().optional(),
+  pinnedAt: z.string().nullable().optional(),
+  pinnedBy: z.string().uuid().nullable().optional(),
+  pinnedByName: z.string().nullable().optional(),
   createdAt: z.string(),
   editedAt: z.string().nullable(),
   deletedAt: z.string().nullable(),
@@ -207,6 +210,10 @@ export const threadMessagesResponseSchema = z.object({
   parentMessage: sharedMessageDtoSchema,
   replies: z.array(sharedMessageDtoSchema),
   nextCursor: z.string().uuid().nullable(),
+});
+
+export const pinnedMessagesResponseSchema = z.object({
+  pinnedMessages: z.array(sharedMessageDtoSchema),
 });
 
 export interface SearchMessageItemDto {

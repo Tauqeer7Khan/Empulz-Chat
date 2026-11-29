@@ -143,6 +143,17 @@ describe("Phase 0.7 OpenAPI 3.1 & Swagger UI", () => {
           "/api/v1/workspaces/{workspaceId}/channels/{channelId}/messages/{messageId}/thread"
         ]?.get?.tags,
       ).toContain("Messages");
+      expect(
+        spec.paths["/api/v1/workspaces/{workspaceId}/channels/{channelId}/messages/{messageId}/pin"]
+          ?.post?.tags,
+      ).toContain("Messages");
+      expect(
+        spec.paths["/api/v1/workspaces/{workspaceId}/channels/{channelId}/messages/{messageId}/pin"]
+          ?.delete?.tags,
+      ).toContain("Messages");
+      expect(
+        spec.paths["/api/v1/workspaces/{workspaceId}/channels/{channelId}/pins"]?.get?.tags,
+      ).toContain("Messages");
       expect(spec.paths["/api/v1/workspaces/{workspaceId}/messages/search"]?.get?.tags).toContain(
         "Search",
       );

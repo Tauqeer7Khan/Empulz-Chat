@@ -221,11 +221,24 @@ export const messageDtoSchema = z.object({
   parentId: z.string().uuid().nullable().optional(),
   replyCount: z.number().int().optional(),
   lastReplyAt: z.string().nullable().optional(),
+  pinnedAt: z.string().nullable().optional(),
+  pinnedBy: z.string().uuid().nullable().optional(),
+  pinnedByName: z.string().nullable().optional(),
   createdAt: z.string(),
   editedAt: z.string().nullable(),
   deletedAt: z.string().nullable(),
   mentions: z.array(z.string().uuid()).optional(),
   attachments: z.array(attachmentDtoSchema).optional(),
+});
+
+export const pinMessageResponseSchema = z.object({
+  ok: z.boolean(),
+  message: messageDtoSchema,
+});
+
+export const unpinMessageResponseSchema = z.object({
+  ok: z.boolean(),
+  messageId: z.string().uuid(),
 });
 
 export const workspaceDtoSchema = z.object({

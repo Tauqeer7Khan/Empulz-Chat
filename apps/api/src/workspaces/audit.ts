@@ -21,6 +21,8 @@ export interface TenantAuditParams {
     | "channel.member_removed"
     | "channel.updated"
     | "message.deleted"
+    | "message.pinned"
+    | "message.unpinned"
     | "integration.github.connected"
     | "integration.github.disconnected"
     | "integration.google_calendar.connected"

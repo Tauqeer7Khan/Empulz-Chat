@@ -8,6 +8,7 @@ import { ChannelSidebar } from "../components/workspace/channel-sidebar";
 import { ChannelArea } from "../components/workspace/channel-area";
 import { ChannelMembersDrawer } from "../components/workspace/channel-members-drawer";
 import { ThreadDrawer } from "../components/chat/thread-drawer";
+import { PinnedMessagesDrawer } from "../components/chat/pinned-messages-drawer";
 import { MessageSearchModal } from "../components/workspace/message-search-modal";
 import { ApiError } from "../lib/api-client";
 import {
@@ -38,6 +39,8 @@ export function WorkspaceShell() {
   const currentUserId = useAuthStore((s) => s.user?.id ?? "");
   const drawerOpen = useUiStore((s) => s.drawerOpen);
   const setDrawerOpen = useUiStore((s) => s.setDrawerOpen);
+  const pinsOpen = useUiStore((s) => s.pinsOpen);
+  const setPinsOpen = useUiStore((s) => s.setPinsOpen);
   const activeThreadParentId = useUiStore((s) => s.activeThreadParentId);
   const closeThread = useUiStore((s) => s.closeThread);
   const searchOpen = useUiStore((s) => s.searchOpen);
@@ -75,6 +78,7 @@ export function WorkspaceShell() {
     if (prev && workspaceId && prev !== workspaceId) {
       clearWorkspaceCache(prev);
       setDrawerOpen(false);
+      setPinsOpen(false);
       closeThread();
       setSearchOpen(false);
     }
@@ -82,12 +86,13 @@ export function WorkspaceShell() {
     if (workspaceId) {
       setLastWorkspaceId(workspaceId);
     }
-  }, [workspaceId, setDrawerOpen, closeThread, setSearchOpen]);
+  }, [workspaceId, setDrawerOpen, setPinsOpen, closeThread, setSearchOpen]);
 
-  // Close thread drawer when switching channels
+  // Close thread & pins drawers when switching channels
   useEffect(() => {
     closeThread();
-  }, [channelId, closeThread]);
+    setPinsOpen(false);
+  }, [channelId, closeThread, setPinsOpen]);
 
   const workspacesQuery = useQuery({
     queryKey: workspaceKeys.all,
@@ -294,6 +299,17 @@ export function WorkspaceShell() {
           currentUserId={currentUserId}
           members={membersQuery.data ?? []}
           onClose={closeThread}
+        />
+      )}
+
+      {!drawerOpen && !activeThreadParentId && pinsOpen && activeChannel && (
+        <PinnedMessagesDrawer
+          workspaceId={workspaceId}
+          channel={activeChannel}
+          myRole={activeWorkspace.role}
+          currentUserId={currentUserId}
+          members={membersQuery.data ?? []}
+          onClose={() => setPinsOpen(false)}
         />
       )}
 

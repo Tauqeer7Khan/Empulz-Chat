@@ -6,6 +6,7 @@ import {
   markChannelReadSchema,
   listMessagesQuerySchema,
   listThreadQuerySchema,
+  pinnedMessagesResponseSchema,
   searchMessagesQuerySchema,
   threadMessagesResponseSchema,
   reactionEmojiSchema,
@@ -23,6 +24,7 @@ import {
   createRequireWorkspaceMember,
   canAccessChannel,
   canModifyMessage,
+  hasRole,
   type ChannelAccessResult,
 } from "../authz/index.js";
 import { extractGitHubTargets } from "../integrations/github-unfurl.js";
@@ -41,8 +43,10 @@ import {
   messageDtoSchema,
   messageParamSchema,
   openApiDoc,
+  pinMessageResponseSchema,
   reactionParamSchema,
   searchMessagesResponseSchema,
+  unpinMessageResponseSchema,
   workspaceIdParamSchema,
 } from "../openapi.js";
 
@@ -65,6 +69,9 @@ interface HydratedMessageRow {
   parent_id: string | null;
   reply_count: number;
   last_reply_at: Date | null;
+  pinned_at: Date | null;
+  pinned_by: string | null;
+  pinned_by_name: string | null;
   edited_at: Date | null;
   deleted_at: Date | null;
   created_at: Date;
@@ -107,6 +114,7 @@ export async function advanceChannelLastMessage(
 
 const MESSAGE_LATERAL_JOINS = `
   JOIN users u ON u.id = p.author_id
+  LEFT JOIN users pin_u ON pin_u.id = p.pinned_by
   LEFT JOIN LATERAL (
     SELECT json_agg(
       json_build_object(
@@ -179,6 +187,9 @@ function toPublicDto(row: HydratedMessageRow): PublicMessageDto {
     parentId: row.parent_id ?? null,
     replyCount: Number(row.reply_count ?? 0),
     lastReplyAt: row.last_reply_at ?? null,
+    pinnedAt: row.pinned_at ?? null,
+    pinnedBy: row.pinned_by ?? null,
+    pinnedByName: row.pinned_by_name ?? null,
     createdAt: row.created_at,
     editedAt: row.edited_at,
     deletedAt: row.deleted_at,
@@ -215,6 +226,8 @@ async function fetchHydratedMessageById(
         m.parent_id,
         m.reply_count,
         m.last_reply_at,
+        m.pinned_at,
+        m.pinned_by,
         m.edited_at,
         m.deleted_at,
         m.created_at
@@ -231,6 +244,9 @@ async function fetchHydratedMessageById(
       p.parent_id,
       p.reply_count,
       p.last_reply_at,
+      p.pinned_at,
+      p.pinned_by,
+      pin_u.display_name AS pinned_by_name,
       p.edited_at,
       p.deleted_at,
       p.created_at,
@@ -674,6 +690,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               WITH p AS (
                 SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
                        m.parent_id, m.reply_count, m.last_reply_at,
+                       m.pinned_at, m.pinned_by,
                        m.edited_at, m.deleted_at, m.created_at
                 FROM messages m
                 WHERE m.channel_id = $1 AND m.parent_id IS NULL AND m.id > $2::uuid
@@ -688,6 +705,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               WITH p AS (
                 SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
                        m.parent_id, m.reply_count, m.last_reply_at,
+                       m.pinned_at, m.pinned_by,
                        m.edited_at, m.deleted_at, m.created_at
                 FROM messages m
                 WHERE m.channel_id = $1 AND m.parent_id IS NULL AND m.id < $2::uuid
@@ -702,6 +720,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               WITH p AS (
                 SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
                        m.parent_id, m.reply_count, m.last_reply_at,
+                       m.pinned_at, m.pinned_by,
                        m.edited_at, m.deleted_at, m.created_at
                 FROM messages m
                 WHERE m.channel_id = $1 AND m.parent_id IS NULL
@@ -726,6 +745,9 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               p.parent_id,
               p.reply_count,
               p.last_reply_at,
+              p.pinned_at,
+              p.pinned_by,
+              pin_u.display_name AS pinned_by_name,
               p.edited_at,
               p.deleted_at,
               p.created_at,
@@ -824,6 +846,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               WITH p AS (
                 SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
                        m.parent_id, m.reply_count, m.last_reply_at,
+                       m.pinned_at, m.pinned_by,
                        m.edited_at, m.deleted_at, m.created_at
                 FROM messages m
                 WHERE m.channel_id = $1 AND m.parent_id = $2 AND m.id > $3::uuid
@@ -835,6 +858,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               WITH p AS (
                 SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
                        m.parent_id, m.reply_count, m.last_reply_at,
+                       m.pinned_at, m.pinned_by,
                        m.edited_at, m.deleted_at, m.created_at
                 FROM messages m
                 WHERE m.channel_id = $1 AND m.parent_id = $2
@@ -859,6 +883,9 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               p.parent_id,
               p.reply_count,
               p.last_reply_at,
+              p.pinned_at,
+              p.pinned_by,
+              pin_u.display_name AS pinned_by_name,
               p.edited_at,
               p.deleted_at,
               p.created_at,
@@ -1112,7 +1139,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           if (newlyDeleted) {
             await client.query(
               `UPDATE messages
-               SET deleted_at = now(), body = ''
+               SET deleted_at = now(), body = '', pinned_at = NULL, pinned_by = NULL
                WHERE id = $1 AND channel_id = $2`,
               [messageId, channelId],
             );
@@ -1510,6 +1537,382 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
         },
         request.log,
       );
+
+      return reply.status(200).send(result);
+    },
+  );
+
+  // POST /workspaces/:workspaceId/channels/:channelId/messages/:messageId/pin
+  fastify.post(
+    "/workspaces/:workspaceId/channels/:channelId/messages/:messageId/pin",
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "Pin a message to a channel",
+        bearerAuth: true,
+        params: messageParamSchema,
+        response: { 200: pinMessageResponseSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
+    async (request, reply) => {
+      const { workspaceId, role: workspaceRole } = request.membership!;
+      const principal = request.principal!;
+      const p = request.params as { channelId?: string; messageId?: string };
+      const channelId = parseUuidParam(p.channelId);
+      const messageId = parseUuidParam(p.messageId);
+      if (!channelId || !messageId) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Message not found", requestId: request.id },
+        });
+      }
+
+      const result = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const access = await canAccessChannel(
+            client,
+            { userId: principal.userId, workspaceRole },
+            channelId,
+            "post",
+          );
+          if (!access.allowed) {
+            return { denial: access.reason ?? "NOT_FOUND" };
+          }
+
+          const msgRes = await client.query<{
+            id: string;
+            deleted_at: Date | null;
+            pinned_at: Date | null;
+          }>(
+            `SELECT id, deleted_at, pinned_at
+             FROM messages
+             WHERE id = $1 AND channel_id = $2
+             FOR UPDATE`,
+            [messageId, channelId],
+          );
+          const existing = msgRes.rows[0];
+          if (!existing) {
+            return { error: "MESSAGE_NOT_FOUND" as const };
+          }
+          if (existing.deleted_at !== null) {
+            return { error: "MESSAGE_DELETED" as const };
+          }
+
+          const newlyPinned = existing.pinned_at === null;
+          if (newlyPinned) {
+            const countRes = await client.query<{ cnt: number }>(
+              `SELECT COUNT(*)::int AS cnt
+               FROM messages
+               WHERE channel_id = $1 AND pinned_at IS NOT NULL`,
+              [channelId],
+            );
+            if ((countRes.rows[0]?.cnt ?? 0) >= 50) {
+              return { error: "PIN_LIMIT_REACHED" as const };
+            }
+
+            await client.query(
+              `UPDATE messages
+               SET pinned_at = now(), pinned_by = $3
+               WHERE id = $1 AND channel_id = $2`,
+              [messageId, channelId, principal.userId],
+            );
+
+            await recordTenantAuditLog(client, {
+              workspaceId,
+              actorId: principal.userId,
+              actorType: "user",
+              action: "message.pinned",
+              metadata: { channelId, messageId },
+              ipAddress: request.ip,
+              userAgent: request.headers["user-agent"],
+            });
+          }
+
+          const hydrated = await fetchHydratedMessageById(
+            client,
+            channelId,
+            messageId,
+            principal.userId,
+          );
+          return { newlyPinned, hydrated: hydrated! };
+        },
+      );
+
+      if ("denial" in result) {
+        const mapped = mapChannelAccessDenial(result.denial);
+        return reply.status(mapped.status).send({
+          error: { code: mapped.code, message: mapped.message, requestId: request.id },
+        });
+      }
+
+      if ("error" in result) {
+        if (result.error === "MESSAGE_NOT_FOUND") {
+          return reply.status(404).send({
+            error: { code: "NOT_FOUND", message: "Message not found", requestId: request.id },
+          });
+        }
+        if (result.error === "MESSAGE_DELETED") {
+          return reply.status(409).send({
+            error: {
+              code: "CONFLICT",
+              message: "Deleted messages cannot be pinned",
+              requestId: request.id,
+            },
+          });
+        }
+        return reply.status(400).send({
+          error: {
+            code: "PIN_LIMIT_REACHED",
+            message: "Maximum of 50 pinned messages reached for this channel",
+            requestId: request.id,
+          },
+        });
+      }
+
+      if (result.newlyPinned) {
+        const publicMessage = toPublicDto(result.hydrated);
+        await publishWorkspaceEvent(
+          valkey,
+          {
+            type: "message.pinned",
+            workspaceId,
+            channelId,
+            data: {
+              channelId,
+              message: publicMessage,
+              pinnedBy: {
+                id: principal.userId,
+                displayName: publicMessage.pinnedByName ?? null,
+              },
+            },
+          },
+          request.log,
+        );
+      }
+
+      return reply.status(200).send({
+        ok: true,
+        message: toViewerDto(result.hydrated, principal.userId),
+      });
+    },
+  );
+
+  // DELETE /workspaces/:workspaceId/channels/:channelId/messages/:messageId/pin
+  fastify.delete(
+    "/workspaces/:workspaceId/channels/:channelId/messages/:messageId/pin",
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "Unpin a message from a channel",
+        bearerAuth: true,
+        params: messageParamSchema,
+        response: { 200: unpinMessageResponseSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
+    async (request, reply) => {
+      const { workspaceId, role: workspaceRole } = request.membership!;
+      const principal = request.principal!;
+      const p = request.params as { channelId?: string; messageId?: string };
+      const channelId = parseUuidParam(p.channelId);
+      const messageId = parseUuidParam(p.messageId);
+      if (!channelId || !messageId) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Message not found", requestId: request.id },
+        });
+      }
+
+      const result = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const access = await canAccessChannel(
+            client,
+            { userId: principal.userId, workspaceRole },
+            channelId,
+            "post",
+          );
+          if (!access.allowed) {
+            return { denial: access.reason ?? "NOT_FOUND" };
+          }
+
+          const msgRes = await client.query<{
+            id: string;
+            pinned_at: Date | null;
+            pinned_by: string | null;
+          }>(
+            `SELECT id, pinned_at, pinned_by
+             FROM messages
+             WHERE id = $1 AND channel_id = $2
+             FOR UPDATE`,
+            [messageId, channelId],
+          );
+          const existing = msgRes.rows[0];
+          if (!existing) {
+            return { error: "MESSAGE_NOT_FOUND" as const };
+          }
+
+          if (
+            existing.pinned_at !== null &&
+            existing.pinned_by !== principal.userId &&
+            !hasRole(workspaceRole, "admin")
+          ) {
+            return { error: "FORBIDDEN" as const };
+          }
+
+          const newlyUnpinned = existing.pinned_at !== null;
+          if (newlyUnpinned) {
+            await client.query(
+              `UPDATE messages
+               SET pinned_at = NULL, pinned_by = NULL
+               WHERE id = $1 AND channel_id = $2`,
+              [messageId, channelId],
+            );
+
+            await recordTenantAuditLog(client, {
+              workspaceId,
+              actorId: principal.userId,
+              actorType: "user",
+              action: "message.unpinned",
+              metadata: { channelId, messageId },
+              ipAddress: request.ip,
+              userAgent: request.headers["user-agent"],
+            });
+          }
+
+          return { newlyUnpinned };
+        },
+      );
+
+      if ("denial" in result) {
+        const mapped = mapChannelAccessDenial(result.denial);
+        return reply.status(mapped.status).send({
+          error: { code: mapped.code, message: mapped.message, requestId: request.id },
+        });
+      }
+
+      if ("error" in result) {
+        if (result.error === "MESSAGE_NOT_FOUND") {
+          return reply.status(404).send({
+            error: { code: "NOT_FOUND", message: "Message not found", requestId: request.id },
+          });
+        }
+        return reply.status(403).send({
+          error: { code: "FORBIDDEN", message: "Forbidden", requestId: request.id },
+        });
+      }
+
+      if (result.newlyUnpinned) {
+        await publishWorkspaceEvent(
+          valkey,
+          {
+            type: "message.unpinned",
+            workspaceId,
+            channelId,
+            data: { messageId, channelId },
+          },
+          request.log,
+        );
+      }
+
+      return reply.status(200).send({ ok: true, messageId });
+    },
+  );
+
+  // GET /workspaces/:workspaceId/channels/:channelId/pins
+  fastify.get(
+    "/workspaces/:workspaceId/channels/:channelId/pins",
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "List pinned messages in a channel",
+        bearerAuth: true,
+        params: channelParamSchema,
+        response: { 200: pinnedMessagesResponseSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
+    async (request, reply) => {
+      const { workspaceId, role: workspaceRole } = request.membership!;
+      const principal = request.principal!;
+      const channelId = parseUuidParam((request.params as { channelId?: string }).channelId);
+      if (!channelId) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Channel not found", requestId: request.id },
+        });
+      }
+
+      const result = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const access = await canAccessChannel(
+            client,
+            { userId: principal.userId, workspaceRole },
+            channelId,
+            "read",
+          );
+          if (!access.allowed) {
+            return { denial: access.reason ?? "NOT_FOUND" };
+          }
+
+          const sql = `
+            WITH p AS (
+              SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
+                     m.parent_id, m.reply_count, m.last_reply_at,
+                     m.pinned_at, m.pinned_by,
+                     m.edited_at, m.deleted_at, m.created_at
+              FROM messages m
+              WHERE m.channel_id = $1
+                AND m.pinned_at IS NOT NULL
+                AND m.deleted_at IS NULL
+              ORDER BY m.pinned_at DESC, m.id DESC
+              LIMIT 50
+            )
+            SELECT
+              p.id,
+              p.channel_id,
+              p.author_id,
+              p.client_msg_id,
+              p.kind,
+              p.body,
+              p.parent_id,
+              p.reply_count,
+              p.last_reply_at,
+              p.pinned_at,
+              p.pinned_by,
+              pin_u.display_name AS pinned_by_name,
+              p.edited_at,
+              p.deleted_at,
+              p.created_at,
+              u.display_name AS author_display_name,
+              COALESCE(r.reactions, '[]'::json) AS reactions,
+              COALESCE(mn.mentions, '[]'::json) AS mentions,
+              COALESCE(uf.unfurls, '[]'::json) AS unfurls,
+              COALESCE(atch.attachments, '[]'::json) AS attachments
+            FROM p
+            ${MESSAGE_LATERAL_JOINS.replace("$viewerId::uuid", "$2::uuid")}
+            ORDER BY p.pinned_at DESC, p.id DESC
+          `;
+
+          const rowsRes = await client.query<HydratedMessageRow>(sql, [
+            channelId,
+            principal.userId,
+          ]);
+          return {
+            pinnedMessages: rowsRes.rows.map((row) => toViewerDto(row, principal.userId)),
+          };
+        },
+      );
+
+      if ("denial" in result) {
+        const mapped = mapChannelAccessDenial(result.denial);
+        return reply.status(mapped.status).send({
+          error: { code: mapped.code, message: mapped.message, requestId: request.id },
+        });
+      }
 
       return reply.status(200).send(result);
     },

@@ -145,6 +145,48 @@ export async function removeReaction(
   );
 }
 
+export interface PinMessageResponse {
+  ok: boolean;
+  message: MessageDto;
+}
+
+export interface UnpinMessageResponse {
+  ok: boolean;
+  messageId: string;
+}
+
+export async function pinMessage(
+  workspaceId: string,
+  channelId: string,
+  messageId: string,
+): Promise<PinMessageResponse> {
+  return apiClient<PinMessageResponse>(
+    `/workspaces/${workspaceId}/channels/${channelId}/messages/${messageId}/pin`,
+    { method: "POST" },
+  );
+}
+
+export async function unpinMessage(
+  workspaceId: string,
+  channelId: string,
+  messageId: string,
+): Promise<UnpinMessageResponse> {
+  return apiClient<UnpinMessageResponse>(
+    `/workspaces/${workspaceId}/channels/${channelId}/messages/${messageId}/pin`,
+    { method: "DELETE" },
+  );
+}
+
+export async function listPinnedMessages(
+  workspaceId: string,
+  channelId: string,
+): Promise<MessageDto[]> {
+  const res = await apiClient<{ pinnedMessages?: MessageDto[] }>(
+    `/workspaces/${workspaceId}/channels/${channelId}/pins`,
+  );
+  return Array.isArray(res?.pinnedMessages) ? res.pinnedMessages : [];
+}
+
 export interface MarkChannelReadResponse {
   lastReadMessageId: string;
   mentionCount: number;

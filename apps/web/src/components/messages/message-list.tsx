@@ -8,6 +8,8 @@ import {
   Loader2,
   MessageSquare,
   Pencil,
+  Pin,
+  PinOff,
   RefreshCw,
   SmilePlus,
   Trash2,
@@ -47,6 +49,7 @@ interface MessageListProps {
   onDeleteMessage: (messageId: string) => Promise<void>;
   onToggleReaction: (messageId: string, emoji: string, currentlyReacted: boolean) => void;
   onOpenThread?: (messageId: string) => void;
+  onTogglePin?: (message: CachedMessage) => void;
 }
 
 function formatRelativeReplyTime(iso: string | null | undefined): string {
@@ -162,6 +165,7 @@ export function MessageList({
   onDeleteMessage,
   onToggleReaction,
   onOpenThread,
+  onTogglePin,
 }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const nearBottomRef = useRef(true);
@@ -446,6 +450,15 @@ export function MessageList({
                       )}
 
                       <div className="flex-1 min-w-0">
+                        {!isDeleted && !isOptimistic && msg.pinnedAt && (
+                          <div
+                            data-testid={`pinned-badge-${msg.id}`}
+                            className="flex items-center gap-1 text-[11px] font-medium text-primary mb-0.5"
+                          >
+                            <span aria-hidden="true">📌</span>
+                            <span>Pinned by {msg.pinnedByName ?? "Member"}</span>
+                          </div>
+                        )}
                         {!grouped &&
                           (() => {
                             const authorMeta = memberById.get(msg.authorId);
@@ -748,20 +761,50 @@ export function MessageList({
                       </div>
 
                       {/* Message action toolbar */}
-                      {(canEdit ||
-                        canDelete ||
-                        (Boolean(onOpenThread) && !isDeleted && !isOptimistic && !msg.parentId)) &&
-                        !isEditing && (
+                      {(() => {
+                        const isPinned = Boolean(msg.pinnedAt);
+                        const canPinOrUnpin =
+                          Boolean(onTogglePin) &&
+                          !isDeleted &&
+                          !isArchived &&
+                          !isOptimistic &&
+                          (!isPinned || msg.pinnedBy === currentUserId || hasRole(myRole, "admin"));
+                        const canReplyInThread =
+                          Boolean(onOpenThread) && !isDeleted && !isOptimistic && !msg.parentId;
+                        if (
+                          !(canEdit || canDelete || canReplyInThread || canPinOrUnpin) ||
+                          isEditing
+                        ) {
+                          return null;
+                        }
+                        return (
                           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
-                            {onOpenThread && !isDeleted && !isOptimistic && !msg.parentId && (
+                            {canReplyInThread && (
                               <button
                                 type="button"
-                                onClick={() => onOpenThread(msg.id)}
+                                onClick={() => onOpenThread!(msg.id)}
                                 aria-label="Reply in thread"
                                 title="Reply in thread"
                                 className="p-1 rounded text-muted hover:text-text hover:bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                               >
                                 <MessageSquare className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {canPinOrUnpin && (
+                              <button
+                                type="button"
+                                onClick={() => onTogglePin!(msg)}
+                                aria-label={isPinned ? "Unpin from channel" : "Pin to channel"}
+                                title={isPinned ? "Unpin from channel" : "Pin to channel"}
+                                className={`p-1 rounded hover:bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+                                  isPinned ? "text-primary" : "text-muted hover:text-text"
+                                }`}
+                              >
+                                {isPinned ? (
+                                  <PinOff className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Pin className="h-3.5 w-3.5" />
+                                )}
                               </button>
                             )}
                             {canEdit && (
@@ -787,7 +830,8 @@ export function MessageList({
                               </button>
                             )}
                           </div>
-                        )}
+                        );
+                      })()}
                     </div>
                   </div>
                 )}

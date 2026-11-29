@@ -35,6 +35,8 @@ export const messages = pgTable(
     }),
     replyCount: integer("reply_count").default(0).notNull(),
     lastReplyAt: timestamp("last_reply_at", { withTimezone: true, mode: "date" }),
+    pinnedAt: timestamp("pinned_at", { withTimezone: true, mode: "date" }),
+    pinnedBy: uuid("pinned_by").references(() => users.id, { onDelete: "set null" }),
     editedAt: timestamp("edited_at", { withTimezone: true, mode: "date" }),
     deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),

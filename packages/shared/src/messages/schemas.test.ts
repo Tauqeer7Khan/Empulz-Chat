@@ -7,6 +7,7 @@ import {
   editMessageSchema,
   listMessagesQuerySchema,
   listThreadQuerySchema,
+  pinnedMessagesResponseSchema,
   searchMessagesQuerySchema,
   MAX_ATTACHMENT_SIZE_BYTES,
   ALLOWED_ATTACHMENT_MIME_TYPES,
@@ -75,6 +76,25 @@ describe("Message & Emoji Schemas", () => {
         cursor: "01936b8e-7c00-7000-8000-000000000001",
         limit: 25,
       });
+      const pinsParsed = pinnedMessagesResponseSchema.parse({
+        pinnedMessages: [
+          {
+            id: "01936b8e-7c00-7000-8000-000000000001",
+            channelId: "01936b8e-7c00-7000-8000-000000000002",
+            authorId: "01936b8e-7c00-7000-8000-000000000003",
+            author: { displayName: "Alice" },
+            kind: "user",
+            body: "Pinned msg",
+            pinnedAt: "2026-11-29T07:00:00.000Z",
+            pinnedBy: "01936b8e-7c00-7000-8000-000000000003",
+            pinnedByName: "Alice",
+            createdAt: "2026-11-29T06:00:00.000Z",
+            editedAt: null,
+            deletedAt: null,
+          },
+        ],
+      });
+      expect(pinsParsed.pinnedMessages[0]?.pinnedByName).toBe("Alice");
     });
 
     it("rejects empty/whitespace-only bodies, 4001 chars, control chars, >20 mentions, and extra keys", () => {

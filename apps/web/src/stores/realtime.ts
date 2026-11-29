@@ -6,6 +6,7 @@ import {
   clearAllMessageCaches,
   clearWorkspaceMessageCaches,
   messageKeys,
+  pinKeys,
   threadKeys,
   type ChannelMessageCache,
   type MessageDto,
@@ -265,6 +266,8 @@ const MESSAGE_EVENT_TYPES = new Set([
   "message.deleted",
   "message.unfurl",
   "message.thread_reply",
+  "message.pinned",
+  "message.unpinned",
   "reaction.added",
   "reaction.removed",
 ]);
@@ -478,6 +481,48 @@ export function handleRealtimeFrame(frame: RealtimeIncomingFrame): void {
       { queryKey: threadKeys.channel(frame.workspaceId, frame.channelId) },
       (prev) => applyThreadServerEvent(prev, frame, currentUserId),
     );
+
+    if (frame.type === "message.pinned") {
+      const payload = frame.data as { message?: MessageDto } | undefined;
+      if (payload?.message) {
+        const pinnedMsg = payload.message;
+        queryClient.setQueryData<MessageDto[]>(
+          pinKeys.channel(frame.workspaceId, frame.channelId),
+          (prev) => {
+            if (!Array.isArray(prev)) return [pinnedMsg];
+            return [pinnedMsg, ...prev.filter((m) => m.id !== pinnedMsg.id)];
+          },
+        );
+      } else {
+        void queryClient.invalidateQueries({
+          queryKey: pinKeys.channel(frame.workspaceId, frame.channelId),
+        });
+      }
+    }
+
+    if (frame.type === "message.unpinned") {
+      const payload = frame.data as { messageId?: string } | undefined;
+      if (payload?.messageId) {
+        queryClient.setQueryData<MessageDto[]>(
+          pinKeys.channel(frame.workspaceId, frame.channelId),
+          (prev) => (Array.isArray(prev) ? prev.filter((m) => m.id !== payload.messageId) : prev),
+        );
+      } else {
+        void queryClient.invalidateQueries({
+          queryKey: pinKeys.channel(frame.workspaceId, frame.channelId),
+        });
+      }
+    }
+
+    if (frame.type === "message.deleted") {
+      const deleted = frame.data as { id?: string } | undefined;
+      if (deleted?.id) {
+        queryClient.setQueryData<MessageDto[]>(
+          pinKeys.channel(frame.workspaceId, frame.channelId),
+          (prev) => (Array.isArray(prev) ? prev.filter((m) => m.id !== deleted.id) : prev),
+        );
+      }
+    }
 
     if (frame.type === "message.created") {
       const msg = frame.data as MessageDto | undefined;

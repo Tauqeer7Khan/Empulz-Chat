@@ -7,6 +7,8 @@ export type WorkspaceEventType =
   | "message.deleted"
   | "message.unfurl"
   | "message.thread_reply"
+  | "message.pinned"
+  | "message.unpinned"
   | "reaction.added"
   | "reaction.removed"
   | "typing.started"

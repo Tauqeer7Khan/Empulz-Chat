@@ -9,6 +9,7 @@ export interface ToastMessage {
 export interface UiState {
   sidebarOpen: boolean;
   drawerOpen: boolean;
+  pinsOpen: boolean;
   activeThreadParentId: string | null;
   searchOpen: boolean;
   toast: ToastMessage | null;
@@ -23,6 +24,8 @@ export interface UiState {
   toggleSidebar: () => void;
   setDrawerOpen: (open: boolean) => void;
   toggleDrawer: () => void;
+  setPinsOpen: (open: boolean) => void;
+  togglePins: () => void;
   openThread: (parentId: string) => void;
   closeThread: () => void;
   setSearchOpen: (open: boolean) => void;
@@ -38,6 +41,7 @@ let toastSeq = 1;
 export const useUiStore = create<UiState>((set) => ({
   sidebarOpen: true,
   drawerOpen: false,
+  pinsOpen: false,
   activeThreadParentId: null,
   searchOpen: false,
   toast: null,
@@ -48,6 +52,7 @@ export const useUiStore = create<UiState>((set) => ({
   setDrawerOpen: (open) =>
     set((s) => ({
       drawerOpen: open,
+      pinsOpen: open ? false : s.pinsOpen,
       activeThreadParentId: open ? null : s.activeThreadParentId,
     })),
   toggleDrawer: () =>
@@ -55,10 +60,27 @@ export const useUiStore = create<UiState>((set) => ({
       const next = !s.drawerOpen;
       return {
         drawerOpen: next,
+        pinsOpen: next ? false : s.pinsOpen,
         activeThreadParentId: next ? null : s.activeThreadParentId,
       };
     }),
-  openThread: (parentId) => set({ activeThreadParentId: parentId, drawerOpen: false }),
+  setPinsOpen: (open) =>
+    set((s) => ({
+      pinsOpen: open,
+      drawerOpen: open ? false : s.drawerOpen,
+      activeThreadParentId: open ? null : s.activeThreadParentId,
+    })),
+  togglePins: () =>
+    set((s) => {
+      const next = !s.pinsOpen;
+      return {
+        pinsOpen: next,
+        drawerOpen: next ? false : s.drawerOpen,
+        activeThreadParentId: next ? null : s.activeThreadParentId,
+      };
+    }),
+  openThread: (parentId) =>
+    set({ activeThreadParentId: parentId, drawerOpen: false, pinsOpen: false }),
   closeThread: () => set({ activeThreadParentId: null }),
   setSearchOpen: (open) => set({ searchOpen: open }),
   toggleSearch: () => set((s) => ({ searchOpen: !s.searchOpen })),

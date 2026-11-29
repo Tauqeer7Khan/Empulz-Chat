@@ -11,6 +11,7 @@ import {
   LogOut,
   MessageSquare,
   Pencil,
+  Pin,
   Search,
   Settings2,
   Users,
@@ -28,10 +29,12 @@ import {
   markOptimisticFailed,
   mergePage,
   messageKeys,
+  pinKeys,
   resolveOptimisticMessage,
   toggleOptimisticReaction,
   type CachedMessage,
   type ChannelMessageCache,
+  type MessageDto,
 } from "../../lib/message-cache";
 import {
   addReaction,
@@ -39,8 +42,11 @@ import {
   deleteMessage,
   editMessage,
   listMessages,
+  listPinnedMessages,
+  pinMessage,
   postMessage,
   removeReaction,
+  unpinMessage,
 } from "../../lib/messages-api";
 import {
   archiveChannel,
@@ -86,6 +92,8 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
 
   const drawerOpen = useUiStore((s) => s.drawerOpen);
   const toggleDrawer = useUiStore((s) => s.toggleDrawer);
+  const pinsOpen = useUiStore((s) => s.pinsOpen);
+  const togglePins = useUiStore((s) => s.togglePins);
   const openThread = useUiStore((s) => s.openThread);
   const searchOpen = useUiStore((s) => s.searchOpen);
   const setSearchOpen = useUiStore((s) => s.setSearchOpen);
@@ -133,6 +141,14 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
     enabled: Boolean(workspaceId) && channel.isMember,
     retry: false,
   });
+
+  const pinsQuery = useQuery<MessageDto[]>({
+    queryKey: pinKeys.channel(workspaceId, channel.id),
+    queryFn: () => listPinnedMessages(workspaceId, channel.id),
+    enabled: Boolean(workspaceId && channel.id),
+    retry: false,
+  });
+  const pinnedCount = pinsQuery.data?.length ?? 0;
 
   useEffect(() => {
     setActiveChannelContext(workspaceId, channel.id);
@@ -433,6 +449,60 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
     }
   };
 
+  const handleTogglePin = async (msg: CachedMessage) => {
+    const isPinned = Boolean(msg.pinnedAt);
+    const pinsKey = pinKeys.channel(workspaceId, channel.id);
+    try {
+      if (isPinned) {
+        await unpinMessage(workspaceId, channel.id, msg.id);
+        queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
+          prev
+            ? {
+                ...prev,
+                messages: prev.messages.map((m) =>
+                  m.id === msg.id
+                    ? { ...m, pinnedAt: null, pinnedBy: null, pinnedByName: null }
+                    : m,
+                ),
+              }
+            : prev,
+        );
+        queryClient.setQueryData<MessageDto[]>(pinsKey, (prev) =>
+          Array.isArray(prev) ? prev.filter((m) => m.id !== msg.id) : prev,
+        );
+        showToast("Message unpinned");
+      } else {
+        const res = await pinMessage(workspaceId, channel.id, msg.id);
+        const updatedMsg = res.message;
+        queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
+          prev
+            ? {
+                ...prev,
+                messages: prev.messages.map((m) =>
+                  m.id === msg.id
+                    ? {
+                        ...m,
+                        pinnedAt: updatedMsg.pinnedAt ?? new Date().toISOString(),
+                        pinnedBy: updatedMsg.pinnedBy ?? currentUserId,
+                        pinnedByName: updatedMsg.pinnedByName ?? currentUserDisplayName,
+                      }
+                    : m,
+                ),
+              }
+            : prev,
+        );
+        queryClient.setQueryData<MessageDto[]>(pinsKey, (prev) =>
+          Array.isArray(prev)
+            ? [updatedMsg, ...prev.filter((m) => m.id !== updatedMsg.id)]
+            : [updatedMsg],
+        );
+        showToast("Message pinned");
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to update pin", "error");
+    }
+  };
+
   const handleJoinChannel = async () => {
     if (isJoining) return;
     setIsJoining(true);
@@ -645,6 +715,26 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
           </Button>
 
           <Button
+            variant={pinsOpen ? "default" : "outline"}
+            size="sm"
+            data-testid="channel-pins-button"
+            onClick={togglePins}
+            className="gap-1.5 text-xs"
+            aria-label={pinsOpen ? "Close pinned messages" : "Pinned messages"}
+            aria-pressed={pinsOpen}
+          >
+            <Pin className="h-3.5 w-3.5" />
+            {pinnedCount > 0 && (
+              <span
+                data-testid="channel-pins-count"
+                className="px-1.5 py-0.2 rounded-full text-[11px] bg-primary/15 text-primary font-semibold"
+              >
+                {pinnedCount}
+              </span>
+            )}
+          </Button>
+
+          <Button
             variant={drawerOpen ? "default" : "outline"}
             size="sm"
             onClick={toggleDrawer}
@@ -717,6 +807,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
           void handleToggleReaction(id, emoji, currentlyReacted);
         }}
         onOpenThread={(messageId) => openThread(messageId)}
+        onTogglePin={channel.isMember ? (msg) => void handleTogglePin(msg) : undefined}
       />
 
       {/* Message Composer */}

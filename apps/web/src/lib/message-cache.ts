@@ -23,6 +23,9 @@ export interface MessageDto {
   parentId?: string | null;
   replyCount?: number;
   lastReplyAt?: string | null;
+  pinnedAt?: string | null;
+  pinnedBy?: string | null;
+  pinnedByName?: string | null;
   createdAt: string;
   editedAt: string | null;
   deletedAt: string | null;
@@ -71,14 +74,22 @@ export const threadKeys = {
     ["thread", workspaceId, channelId, parentId] as const,
 };
 
+export const pinKeys = {
+  all: ["pins"] as const,
+  workspace: (workspaceId: string) => ["pins", workspaceId] as const,
+  channel: (workspaceId: string, channelId: string) => ["pins", workspaceId, channelId] as const,
+};
+
 export function clearAllMessageCaches(client: QueryClient): void {
   client.removeQueries({ queryKey: messageKeys.all });
   client.removeQueries({ queryKey: threadKeys.all });
+  client.removeQueries({ queryKey: pinKeys.all });
 }
 
 export function clearWorkspaceMessageCaches(client: QueryClient, workspaceId: string): void {
   client.removeQueries({ queryKey: messageKeys.workspace(workspaceId) });
   client.removeQueries({ queryKey: threadKeys.workspace(workspaceId) });
+  client.removeQueries({ queryKey: pinKeys.workspace(workspaceId) });
 }
 
 function compareUuidAscending(a: string, b: string): number {
@@ -360,10 +371,59 @@ export function applyServerEvent(
               ...m,
               deletedAt: deleted.deletedAt ?? frame.ts ?? new Date().toISOString(),
               body: "",
+              pinnedAt: null,
+              pinnedBy: null,
+              pinnedByName: null,
               reactions: [],
               attachments: [],
               unfurls: [],
             }
+          : m,
+      ),
+    };
+  }
+
+  if (frame.type === "message.pinned") {
+    const payload = frame.data as
+      | {
+          message?: Partial<MessageDto>;
+          messageId?: string;
+          pinnedAt?: string | null;
+          pinnedBy?: { id?: string; displayName?: string | null } | string | null;
+        }
+      | undefined;
+    const msgId = payload?.message?.id ?? payload?.messageId;
+    if (!msgId) return base;
+
+    const pinnedAt =
+      payload?.message?.pinnedAt ?? payload?.pinnedAt ?? frame.ts ?? new Date().toISOString();
+    const pinnedBy =
+      payload?.message?.pinnedBy ??
+      (typeof payload?.pinnedBy === "string" ? payload.pinnedBy : payload?.pinnedBy?.id) ??
+      null;
+    const pinnedByName =
+      payload?.message?.pinnedByName ??
+      (typeof payload?.pinnedBy === "object" && payload?.pinnedBy !== null
+        ? (payload.pinnedBy.displayName ?? null)
+        : null);
+
+    return {
+      ...base,
+      messages: base.messages.map((m) =>
+        m.id === msgId ? { ...m, pinnedAt, pinnedBy, pinnedByName } : m,
+      ),
+    };
+  }
+
+  if (frame.type === "message.unpinned") {
+    const payload = frame.data as { messageId?: string } | undefined;
+    if (!payload?.messageId) return base;
+
+    return {
+      ...base,
+      messages: base.messages.map((m) =>
+        m.id === payload.messageId
+          ? { ...m, pinnedAt: null, pinnedBy: null, pinnedByName: null }
           : m,
       ),
     };
