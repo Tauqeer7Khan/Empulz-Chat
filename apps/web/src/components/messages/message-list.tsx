@@ -59,6 +59,7 @@ interface MessageListProps {
   onToggleReaction: (messageId: string, emoji: string, currentlyReacted: boolean) => void;
   onOpenThread?: (messageId: string) => void;
   onTogglePin?: (message: CachedMessage) => void;
+  onStartDirectMessage?: (userId: string) => Promise<void> | void;
 }
 
 function formatRelativeReplyTime(iso: string | null | undefined): string {
@@ -176,6 +177,7 @@ export function MessageList({
   onToggleReaction,
   onOpenThread,
   onTogglePin,
+  onStartDirectMessage,
 }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const nearBottomRef = useRef(true);
@@ -1021,40 +1023,81 @@ export function MessageList({
           if (!open) setMentionProfileUserId(null);
         }}
       >
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-sm p-0 overflow-hidden">
           {mentionProfileMember && (
-            <>
-              <DialogHeader>
-                <div className="flex items-center gap-3">
-                  <div className="h-12 w-12 rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 flex items-center justify-center text-sm font-bold shrink-0">
-                    {getInitials(mentionProfileMember.displayName)}
-                  </div>
-                  <div className="min-w-0">
-                    <DialogTitle className="flex items-center gap-2 truncate">
-                      <span className="truncate">{mentionProfileMember.displayName}</span>
-                      <PresenceDot online={Boolean(presenceMap?.[mentionProfileMember.id])} />
-                    </DialogTitle>
-                    <DialogDescription className="flex items-center gap-2 mt-0.5">
-                      <span>{presenceMap?.[mentionProfileMember.id] ? "Online" : "Offline"}</span>
-                      <span className="rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-[var(--text-primary)]">
-                        {mentionProfileMember.role}
+            <div>
+              <div className="h-16 bg-gradient-to-r from-indigo-600/30 via-slate-800/40 to-emerald-600/20" />
+              <div className="px-5 pb-5 -mt-7 relative space-y-4">
+                <DialogHeader className="mb-0 pr-0">
+                  <div className="flex items-end justify-between gap-2">
+                    <div className="relative shrink-0">
+                      <div className="h-14 w-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center text-base font-bold ring-4 ring-[var(--bg-elevated)]">
+                        {getInitials(mentionProfileMember.displayName)}
+                      </div>
+                      <span className="absolute -bottom-0.5 -right-0.5">
+                        <PresenceDot online={Boolean(presenceMap?.[mentionProfileMember.id])} />
                       </span>
+                    </div>
+                    <span className="rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono px-2 py-0.5 text-[10.5px] uppercase tracking-wide text-[var(--text-primary)]">
+                      {mentionProfileMember.role}
+                    </span>
+                  </div>
+                  <div className="pt-2">
+                    <DialogTitle className="truncate">
+                      {mentionProfileMember.displayName}
+                    </DialogTitle>
+                    <DialogDescription className="flex items-center gap-2 mt-0.5 font-mono text-xs">
+                      <span>{presenceMap?.[mentionProfileMember.id] ? "Online" : "Offline"}</span>
                     </DialogDescription>
                   </div>
-                </div>
-              </DialogHeader>
-              {(mentionProfileMember.customStatusEmoji ||
-                mentionProfileMember.customStatusText) && (
-                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)] flex items-center gap-1.5">
-                  {mentionProfileMember.customStatusEmoji && (
-                    <span>{mentionProfileMember.customStatusEmoji}</span>
+                </DialogHeader>
+
+                {(mentionProfileMember.customStatusEmoji ||
+                  mentionProfileMember.customStatusText) && (
+                  <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)] flex items-center gap-1.5">
+                    {mentionProfileMember.customStatusEmoji && (
+                      <span>{mentionProfileMember.customStatusEmoji}</span>
+                    )}
+                    {mentionProfileMember.customStatusText && (
+                      <span>{mentionProfileMember.customStatusText}</span>
+                    )}
+                  </div>
+                )}
+
+                <div className="pt-3 border-t border-[var(--border-hairline)] space-y-1.5 text-xs">
+                  {mentionProfileMember.email && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[var(--text-muted)]">Email</span>
+                      <span className="font-mono text-[var(--text-primary)] truncate">
+                        {mentionProfileMember.email}
+                      </span>
+                    </div>
                   )}
-                  {mentionProfileMember.customStatusText && (
-                    <span>{mentionProfileMember.customStatusText}</span>
-                  )}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--text-muted)]">Local Time</span>
+                    <span className="font-mono text-[var(--text-primary)] tabular-nums">
+                      {new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  </div>
                 </div>
-              )}
-            </>
+
+                {onStartDirectMessage && mentionProfileMember.id !== currentUserId && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    className="w-full gap-2"
+                    onClick={() => {
+                      const targetId = mentionProfileMember.id;
+                      setMentionProfileUserId(null);
+                      void onStartDirectMessage(targetId);
+                    }}
+                  >
+                    <MessageSquare className="h-4 w-4" />
+                    <span>Send Message</span>
+                  </Button>
+                )}
+              </div>
+            </div>
           )}
         </DialogContent>
       </Dialog>

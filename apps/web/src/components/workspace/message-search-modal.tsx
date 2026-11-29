@@ -269,8 +269,8 @@ export function MessageSearchModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-2xl p-0 overflow-hidden gap-0">
-        <DialogHeader className="px-4 pt-4 pb-2 border-b border-border/60">
+      <DialogContent className="max-w-3xl p-0 overflow-hidden gap-0">
+        <DialogHeader className="px-4 pt-4 pb-2 mb-0 border-b border-[var(--border-hairline)]">
           <DialogTitle className="text-sm font-semibold">Search messages</DialogTitle>
           <DialogDescription className="sr-only">
             Search across messages in your joined channels and direct messages.
@@ -278,8 +278,8 @@ export function MessageSearchModal({
         </DialogHeader>
 
         {/* Search Input Bar */}
-        <div className="flex items-center gap-2 border-b border-border px-3 py-2.5 bg-surface/20">
-          <Search className="h-4 w-4 text-muted shrink-0" aria-hidden="true" />
+        <div className="flex items-center gap-2.5 border-b border-[var(--border-hairline)] px-4 py-3 bg-[var(--bg-canvas)]/50">
+          <Search className="h-4 w-4 text-indigo-400 shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
@@ -289,7 +289,7 @@ export function MessageSearchModal({
             onKeyDown={handleKeyDown}
             placeholder='Search messages (e.g. deploy or "database migration")...'
             aria-label="Search messages"
-            className="flex-1 bg-transparent text-sm text-text placeholder:text-muted focus:outline-none"
+            className="flex-1 bg-transparent text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
           {query && (
             <button
@@ -300,7 +300,7 @@ export function MessageSearchModal({
                 scheduleDebouncedSearch("", channelId, authorId);
                 inputRef.current?.focus();
               }}
-              className="p-1 rounded text-muted hover:text-text hover:bg-surface cursor-pointer"
+              className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -308,15 +308,16 @@ export function MessageSearchModal({
         </div>
 
         {/* Filter Bar */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 bg-surface/40 text-xs">
-          <label className="flex items-center gap-1.5 text-muted">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-hairline)] px-4 py-2 bg-[var(--bg-sidebar)] text-xs">
+          <span className="font-mono text-[11px] text-[var(--text-muted)]">Filters:</span>
+          <label className="flex items-center gap-1.5 text-[var(--text-secondary)]">
             <span>In:</span>
             <select
               data-testid="search-channel-filter"
               aria-label="Filter by channel"
               value={channelId}
               onChange={handleChannelFilterChange}
-              className="rounded border border-border bg-background px-2 py-1 text-xs text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-1 font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <option value="">All joined channels</option>
               {joinedChannels.map((ch) => (
@@ -329,14 +330,14 @@ export function MessageSearchModal({
             </select>
           </label>
 
-          <label className="flex items-center gap-1.5 text-muted">
+          <label className="flex items-center gap-1.5 text-[var(--text-secondary)]">
             <span>From:</span>
             <select
               data-testid="search-author-filter"
               aria-label="Filter by author"
               value={authorId}
               onChange={handleAuthorFilterChange}
-              className="rounded border border-border bg-background px-2 py-1 text-xs text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-1 font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <option value="">All members</option>
               {members.map((m) => (
@@ -349,9 +350,9 @@ export function MessageSearchModal({
         </div>
 
         {/* Results Container */}
-        <div className="max-h-96 overflow-y-auto p-3 space-y-2">
+        <div className="max-h-96 overflow-y-auto p-3 space-y-2.5">
           {!hasSearched && !isLoading && (
-            <p className="py-10 text-center text-xs text-muted">
+            <p className="py-10 text-center text-xs text-[var(--text-muted)]">
               Type keywords or quoted phrases to search messages in your joined channels and DMs.
             </p>
           )}
@@ -360,9 +361,9 @@ export function MessageSearchModal({
             <div
               role="status"
               aria-label="Searching messages"
-              className="py-10 flex items-center justify-center gap-2 text-xs text-muted"
+              className="py-10 flex items-center justify-center gap-2 text-xs text-[var(--text-muted)]"
             >
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
               <span>Searching messages...</span>
             </div>
           )}
@@ -374,7 +375,7 @@ export function MessageSearchModal({
           )}
 
           {!isLoading && !errorMessage && hasSearched && items.length === 0 && (
-            <p className="py-10 text-center text-xs text-muted">
+            <p className="py-10 text-center text-xs text-[var(--text-muted)]">
               No messages found matching &ldquo;{activeQuery}&rdquo;.
             </p>
           )}
@@ -393,11 +394,11 @@ export function MessageSearchModal({
                   type="button"
                   data-testid={`search-result-${item.id}`}
                   onClick={() => handleSelectResult(item.channelId)}
-                  className="w-full text-left rounded-lg border border-border/70 bg-surface/20 hover:bg-surface/60 p-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer space-y-1"
+                  className="w-full text-left rounded-xl border border-[var(--border-hairline)] hover:border-indigo-500/40 bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] p-3.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-surface border border-border text-[11px] font-medium text-text shrink-0">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/[0.04] border border-[var(--border-hairline)] font-mono text-[11px] font-medium text-indigo-400 shrink-0">
                         {item.channelType === "dm" ? (
                           <>
                             <MessageSquare className="h-3 w-3" aria-hidden="true" />
@@ -405,7 +406,7 @@ export function MessageSearchModal({
                           </>
                         ) : item.channelType === "private" ? (
                           <>
-                            <Lock className="h-3 w-3" aria-hidden="true" />
+                            <Lock className="h-3 w-3 text-amber-400" aria-hidden="true" />
                             <span>#{item.channelName ?? "private"}</span>
                           </>
                         ) : (
@@ -415,19 +416,19 @@ export function MessageSearchModal({
                           </>
                         )}
                       </span>
-                      <span className="font-semibold text-text truncate">
+                      <span className="font-semibold text-[var(--text-primary)] truncate">
                         {item.author.displayName}
                       </span>
                     </div>
                     <time
                       dateTime={String(item.createdAt)}
-                      className="text-[11px] text-muted shrink-0"
+                      className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums shrink-0"
                     >
                       {formatResultTime(item.createdAt)}
                     </time>
                   </div>
 
-                  <p className="text-sm text-text whitespace-pre-wrap break-words">
+                  <p className="text-[13.5px] text-[var(--text-primary)] whitespace-pre-wrap break-words">
                     {renderHighlightedBody(item.body, activeQuery)}
                   </p>
                 </button>

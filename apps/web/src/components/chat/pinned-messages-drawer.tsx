@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Pin, PinOff, RefreshCw, X } from "lucide-react";
+import { ExternalLink, Loader2, Pin, PinOff, RefreshCw, X } from "lucide-react";
 import { hasRole, type WorkspaceRole } from "@empulz/shared";
 import { Button } from "../ui/button";
 import type { MentionTarget } from "../../lib/markdown-lite";
@@ -24,6 +24,14 @@ interface PinnedMessagesDrawerProps {
   onClose: () => void;
 }
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  }
+  return name.trim().slice(0, 2).toUpperCase() || "U";
+}
+
 function formatTimestamp(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
@@ -45,6 +53,7 @@ export function PinnedMessagesDrawer({
 }: PinnedMessagesDrawerProps) {
   const queryClient = useQueryClient();
   const showToast = useUiStore((s) => s.showToast);
+  const triggerJumpHighlight = useUiStore((s) => s.triggerJumpHighlight);
   const [unpinningId, setUnpinningId] = useState<string | null>(null);
 
   const isDm = channel.type === "dm";
@@ -77,6 +86,12 @@ export function PinnedMessagesDrawer({
     const el = document.querySelector(`[data-message-id="${messageId}"]`);
     if (el && typeof el.scrollIntoView === "function") {
       el.scrollIntoView({ behavior: "smooth", block: "center" });
+      triggerJumpHighlight(messageId);
+      window.setTimeout(() => {
+        if (useUiStore.getState().highlightedMessageId === messageId) {
+          triggerJumpHighlight(null);
+        }
+      }, 2400);
       return;
     }
     showToast("Message is outside the currently loaded message window");
@@ -118,14 +133,20 @@ export function PinnedMessagesDrawer({
     <aside
       aria-label="Pinned messages drawer"
       data-testid="pinned-messages-drawer"
-      className="w-80 md:w-96 border-l border-border bg-surface/30 flex flex-col shrink-0 min-h-0"
+      className="w-[380px] shrink-0 h-full border-l border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col min-h-0"
     >
-      <div className="h-12 border-b border-border flex items-center justify-between px-4 shrink-0">
+      {/* Sticky 52px Header */}
+      <div className="h-[52px] border-b border-[var(--border-hairline)] flex items-center justify-between px-4 shrink-0 sticky top-0 z-10 bg-[var(--bg-sidebar)]">
         <div className="flex items-center gap-2 min-w-0">
-          <Pin className="h-4 w-4 text-primary shrink-0" />
-          <h2 className="font-semibold text-sm text-text">
-            Pinned Messages {pinsQuery.isSuccess ? `(${pins.length})` : ""}
-          </h2>
+          <Pin className="h-4 w-4 text-amber-400 shrink-0" />
+          <div className="min-w-0">
+            <h2 className="font-semibold text-[13.5px] text-[var(--text-primary)] leading-tight">
+              Pinned Messages {pinsQuery.isSuccess ? `(${pins.length}/50)` : ""}
+            </h2>
+            <p className="font-mono text-[11px] text-[var(--text-muted)] truncate">
+              {isDm ? "Direct Message" : `#${channel.name}`}
+            </p>
+          </div>
         </div>
         <Button variant="ghost" size="icon" aria-label="Close pinned messages" onClick={onClose}>
           <X className="h-4 w-4" />
@@ -134,8 +155,8 @@ export function PinnedMessagesDrawer({
 
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         {pinsQuery.isLoading ? (
-          <div role="status" className="flex items-center gap-2 text-xs text-muted">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <div role="status" className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400" />
             Loading pinned messages...
           </div>
         ) : pinsQuery.isError ? (
@@ -152,9 +173,15 @@ export function PinnedMessagesDrawer({
             </Button>
           </div>
         ) : pins.length === 0 ? (
-          <p className="text-xs text-muted">
-            No pinned messages yet. Pin important messages to find them quickly here.
-          </p>
+          <div className="text-center py-10 px-4 rounded-xl border border-dashed border-[var(--border-hairline)]">
+            <Pin className="h-6 w-6 text-[var(--text-muted)] mx-auto mb-2 opacity-60" />
+            <p className="text-[13px] font-medium text-[var(--text-primary)]">
+              No pinned messages yet
+            </p>
+            <p className="text-xs text-[var(--text-muted)] mt-1">
+              Pin important messages to find them quickly here.
+            </p>
+          </div>
         ) : (
           pins.map((msg) => {
             const canUnpin =
@@ -165,18 +192,23 @@ export function PinnedMessagesDrawer({
               <div
                 key={msg.id}
                 data-testid={`pinned-item-${msg.id}`}
-                className="rounded-lg border border-border bg-background p-3 space-y-2"
+                className="rounded-xl border border-[var(--border-hairline)] hover:border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 space-y-2 transition-colors"
               >
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs font-semibold text-text truncate">
-                    {msg.author.displayName}
-                  </span>
-                  <span className="text-[11px] text-muted shrink-0">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-6 h-6 rounded-md bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 flex items-center justify-center text-[10.5px] font-bold shrink-0">
+                      {getInitials(msg.author.displayName)}
+                    </div>
+                    <span className="text-[12.5px] font-semibold text-[var(--text-primary)] truncate">
+                      {msg.author.displayName}
+                    </span>
+                  </div>
+                  <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums shrink-0">
                     {formatTimestamp(msg.createdAt)}
                   </span>
                 </div>
 
-                <div className="text-sm text-text break-words">
+                <div className="text-[13px] text-[var(--text-secondary)] break-words">
                   <FormattedBody
                     body={msg.body ?? ""}
                     mentionTargets={mentionTargets}
@@ -185,13 +217,13 @@ export function PinnedMessagesDrawer({
                 </div>
 
                 {msg.attachments && msg.attachments.length > 0 && (
-                  <div className="text-[11px] text-muted">
-                    {msg.attachments.map((att) => att.fileName).join(", ")}
+                  <div className="font-mono text-[11px] text-[var(--text-muted)]">
+                    📎 {msg.attachments.map((att) => att.fileName).join(", ")}
                   </div>
                 )}
 
-                <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/60">
-                  <span className="text-[11px] text-muted truncate">
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-hairline)]">
+                  <span className="font-mono text-[11px] text-[var(--text-muted)] truncate">
                     Pinned by {msg.pinnedByName ?? "Member"}
                   </span>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -200,9 +232,10 @@ export function PinnedMessagesDrawer({
                       size="sm"
                       variant="outline"
                       onClick={() => handleJumpToMessage(msg.id)}
-                      className="h-6 px-2 text-[11px]"
+                      className="h-6 px-2 text-[11px] gap-1 text-indigo-400"
                     >
-                      Jump to message
+                      <ExternalLink className="h-3 w-3" />
+                      <span>Jump to message</span>
                     </Button>
                     {canUnpin && (
                       <Button
@@ -212,7 +245,7 @@ export function PinnedMessagesDrawer({
                         aria-label={`Unpin message from ${msg.author.displayName}`}
                         disabled={unpinningId === msg.id}
                         onClick={() => void handleUnpin(msg.id)}
-                        className="h-6 px-2 text-[11px] text-muted hover:text-danger gap-1"
+                        className="h-6 px-2 text-[11px] text-[var(--text-muted)] hover:text-rose-400 gap-1"
                       >
                         <PinOff className="h-3 w-3" />
                         Unpin

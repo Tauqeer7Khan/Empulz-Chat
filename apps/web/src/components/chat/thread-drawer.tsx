@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, RefreshCw, X } from "lucide-react";
+import { Loader2, MessageSquare, RefreshCw, X } from "lucide-react";
 import { Button } from "../ui/button";
 import { ApiError } from "../../lib/api-client";
 import type { MentionTarget } from "../../lib/markdown-lite";
@@ -39,6 +39,22 @@ function formatTimestamp(iso: string): string {
 
 function formatThreadReplyCount(count: number): string {
   return count === 1 ? "1 reply" : `${count} replies`;
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  }
+  return name.trim().slice(0, 2).toUpperCase() || "U";
+}
+
+function isGroupedReply(prev: CachedMessage | undefined, curr: CachedMessage): boolean {
+  if (!prev || prev.authorId !== curr.authorId) return false;
+  const prevMs = new Date(prev.createdAt).getTime();
+  const currMs = new Date(curr.createdAt).getTime();
+  if (Number.isNaN(prevMs) || Number.isNaN(currMs)) return false;
+  return currMs - prevMs <= 5 * 60 * 1000;
 }
 
 export function ThreadDrawer({
@@ -275,12 +291,22 @@ export function ThreadDrawer({
     <aside
       aria-label="Thread drawer"
       data-testid="thread-drawer"
-      className="w-80 md:w-96 border-l border-border bg-surface/30 flex flex-col shrink-0 min-h-0"
+      className="w-[380px] shrink-0 h-full border-l border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col min-h-0"
     >
-      <div className="h-12 border-b border-border flex items-center justify-between px-4 shrink-0">
+      {/* Sticky 52px Header */}
+      <div className="h-[52px] border-b border-[var(--border-hairline)] flex items-center justify-between px-4 shrink-0 sticky top-0 z-10 bg-[var(--bg-sidebar)]">
         <div className="flex items-center gap-2 min-w-0">
-          <h2 className="font-semibold text-sm text-text">Thread</h2>
-          {!isDm && <span className="text-xs text-muted truncate">#{channel.name}</span>}
+          <MessageSquare className="h-4 w-4 text-indigo-400 shrink-0" />
+          <div className="min-w-0">
+            <h2 className="font-semibold text-[13.5px] text-[var(--text-primary)] leading-tight">
+              Thread
+            </h2>
+            {!isDm && (
+              <p className="font-mono text-[11px] text-[var(--text-muted)] truncate">
+                #{channel.name}
+              </p>
+            )}
+          </div>
         </div>
         <Button variant="ghost" size="icon" aria-label="Close thread" onClick={onClose}>
           <X className="h-4 w-4" />
@@ -289,8 +315,8 @@ export function ThreadDrawer({
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {threadQuery.isLoading ? (
-          <div role="status" className="flex items-center gap-2 text-xs text-muted">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <div role="status" className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400" />
             Loading thread...
           </div>
         ) : threadQuery.isError || !parentMessage ? (
@@ -308,39 +334,55 @@ export function ThreadDrawer({
           </div>
         ) : (
           <>
-            {/* Parent Message */}
-            <div data-testid="thread-parent-message" className="space-y-1">
-              <div className="flex items-baseline gap-2">
-                <span className="text-xs font-semibold text-text">
-                  {parentMessage.author.displayName}
-                </span>
-                <span className="text-[11px] text-muted">
-                  {formatTimestamp(parentMessage.createdAt)}
-                </span>
+            {/* Pinned Root Parent Message Card */}
+            <div
+              data-testid="thread-parent-message"
+              className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-1.5"
+            >
+              <div className="flex items-start gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 flex items-center justify-center text-xs font-bold shrink-0">
+                  {getInitials(parentMessage.author.displayName)}
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-baseline gap-2 flex-wrap">
+                    <span className="text-[13px] font-semibold text-[var(--text-primary)]">
+                      {parentMessage.author.displayName}
+                    </span>
+                    <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                      {formatTimestamp(parentMessage.createdAt)}
+                    </span>
+                  </div>
+                  {parentMessage.deletedAt ? (
+                    <p className="text-sm italic text-[var(--text-muted)]">
+                      This message was deleted
+                    </p>
+                  ) : (
+                    <FormattedBody
+                      body={parentMessage.body ?? ""}
+                      mentionTargets={mentionTargets}
+                      currentUserId={currentUserId}
+                    />
+                  )}
+                </div>
               </div>
-              {parentMessage.deletedAt ? (
-                <p className="text-sm italic text-muted">This message was deleted</p>
-              ) : (
-                <FormattedBody
-                  body={parentMessage.body ?? ""}
-                  mentionTargets={mentionTargets}
-                  currentUserId={currentUserId}
-                />
-              )}
             </div>
 
             {/* Divider */}
-            <div className="flex items-center gap-2 text-[11px] text-muted">
+            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
               <span>{formatThreadReplyCount(replyCount)}</span>
-              <div className="flex-1 h-px bg-border" />
+              <div className="flex-1 h-px bg-[var(--border-hairline)]" />
             </div>
 
             {/* Thread Replies */}
-            <div className="space-y-3" data-testid="thread-replies-list">
+            <div className="space-y-1" data-testid="thread-replies-list">
               {replies.length === 0 ? (
-                <p className="text-xs text-muted">No replies yet. Start the thread below.</p>
+                <p className="text-xs text-[var(--text-muted)] py-2">
+                  No replies yet. Start the thread below.
+                </p>
               ) : (
-                replies.map((reply) => {
+                replies.map((reply, idx) => {
+                  const prevReply = idx > 0 ? replies[idx - 1] : undefined;
+                  const grouped = isGroupedReply(prevReply, reply);
                   const isDeleted = Boolean(reply.deletedAt);
                   const isPending = reply.optimisticStatus === "pending";
                   const isFailed = reply.optimisticStatus === "failed";
@@ -348,49 +390,76 @@ export function ThreadDrawer({
                     <div
                       key={reply.id}
                       data-testid={`thread-reply-${reply.id}`}
-                      className={`space-y-0.5 ${isPending ? "opacity-70" : ""}`}
+                      className={`group flex items-start gap-2.5 px-2 rounded-lg hover:bg-[var(--bg-hover)] transition-colors ${
+                        grouped ? "py-0.5" : "py-1.5 mt-1"
+                      } ${isPending ? "opacity-60" : ""}`}
                     >
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-xs font-semibold text-text">
-                          {reply.author.displayName}
-                        </span>
-                        <span className="text-[11px] text-muted">
-                          {formatTimestamp(reply.createdAt)}
-                        </span>
-                        {isPending && <span className="text-[11px] text-muted">Sending...</span>}
-                      </div>
-                      {isDeleted ? (
-                        <p className="text-sm italic text-muted">This message was deleted</p>
+                      {grouped ? (
+                        <div className="w-7 shrink-0 pt-0.5 text-right select-none">
+                          <span className="opacity-0 group-hover:opacity-100 font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                            {formatTimestamp(reply.createdAt)}
+                          </span>
+                        </div>
                       ) : (
-                        <FormattedBody
-                          body={reply.body ?? ""}
-                          mentionTargets={mentionTargets}
-                          currentUserId={currentUserId}
-                        />
-                      )}
-                      {isFailed && reply.clientMsgId && (
-                        <div className="flex items-center gap-2 text-xs text-danger pt-0.5">
-                          <span>{reply.errorMessage ?? "Failed to send"}</span>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleRetryReply(reply)}
-                            className="h-6 px-2 text-xs"
-                          >
-                            Retry
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => handleDiscardReply(reply.clientMsgId!)}
-                            className="h-6 px-2 text-xs text-muted"
-                          >
-                            Discard
-                          </Button>
+                        <div className="w-7 h-7 rounded-md bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">
+                          {getInitials(reply.author.displayName)}
                         </div>
                       )}
+
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        {!grouped && (
+                          <div className="flex items-baseline gap-2 flex-wrap">
+                            <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                              {reply.author.displayName}
+                            </span>
+                            <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                              {formatTimestamp(reply.createdAt)}
+                            </span>
+                            {isPending && (
+                              <span className="font-mono text-[11px] text-indigo-400">
+                                Sending...
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {isDeleted ? (
+                          <p className="text-sm italic text-[var(--text-muted)]">
+                            This message was deleted
+                          </p>
+                        ) : (
+                          <FormattedBody
+                            body={reply.body ?? ""}
+                            mentionTargets={mentionTargets}
+                            currentUserId={currentUserId}
+                          />
+                        )}
+                        {grouped && isPending && (
+                          <div className="font-mono text-[11px] text-indigo-400">Sending...</div>
+                        )}
+                        {isFailed && reply.clientMsgId && (
+                          <div className="flex items-center gap-2 text-xs font-mono text-rose-400 pt-0.5">
+                            <span>{reply.errorMessage ?? "Failed to send"}</span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleRetryReply(reply)}
+                              className="h-6 px-2 text-xs"
+                            >
+                              Retry
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => handleDiscardReply(reply.clientMsgId!)}
+                              className="h-6 px-2 text-xs text-[var(--text-muted)]"
+                            >
+                              Discard
+                            </Button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   );
                 })
@@ -403,7 +472,7 @@ export function ThreadDrawer({
                   variant="outline"
                   disabled={isLoadingMore}
                   onClick={() => void handleLoadMore()}
-                  className="w-full text-xs"
+                  className="w-full text-xs mt-2"
                 >
                   {isLoadingMore ? "Loading more..." : "Load more replies"}
                 </Button>

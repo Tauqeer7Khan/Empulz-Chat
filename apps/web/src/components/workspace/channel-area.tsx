@@ -47,6 +47,7 @@ import {
 } from "../../lib/messages-api";
 import {
   archiveChannel,
+  createOrGetDm,
   joinChannel,
   leaveChannel,
   listWorkspaceMembers,
@@ -797,6 +798,18 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         }}
         onOpenThread={(messageId) => openThread(messageId)}
         onTogglePin={channel.isMember ? (msg) => void handleTogglePin(msg) : undefined}
+        onStartDirectMessage={async (targetUserId) => {
+          try {
+            const dm = await createOrGetDm(workspaceId, targetUserId);
+            await queryClient.invalidateQueries({ queryKey: workspaceKeys.channels(workspaceId) });
+            navigate(`/w/${workspaceId}/c/${dm.id}`);
+          } catch (err) {
+            showToast(
+              err instanceof Error ? err.message : "Could not open direct message",
+              "error",
+            );
+          }
+        }}
       />
 
       {/* Message Composer */}
