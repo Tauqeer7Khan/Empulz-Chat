@@ -12,6 +12,7 @@ export default tseslint.config(
       "**/coverage/**",
       "**/drizzle/meta/**",
       "**/public/**",
+      "ui-ux-example/**",
     ],
   },
   js.configs.recommended,

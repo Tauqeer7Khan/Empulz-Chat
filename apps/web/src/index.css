@@ -1,34 +1,11 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --surface: #f8fafc;
-  --border: #e2e8f0;
-  --text: #0f172a;
-  --muted: #64748b;
-  --primary: #7c3aed;
-  --primary-hover: #6d28d9;
-  --primary-foreground: #ffffff;
-  --danger: #dc2626;
-  --danger-foreground: #ffffff;
-  --focus-ring: #7c3aed;
-}
-
-.dark {
-  --background: #090d16;
-  --surface: #111827;
-  --border: #1e293b;
-  --text: #f8fafc;
-  --muted: #94a3b8;
-  --primary: #8b5cf6;
-  --primary-hover: #7c3aed;
-  --primary-foreground: #ffffff;
-  --danger: #ef4444;
-  --danger-foreground: #ffffff;
-  --focus-ring: #a855f7;
-}
-
 @theme {
+  --font-sans:
+    "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-mono:
+    "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
   --color-background: var(--background);
   --color-surface: var(--surface);
   --color-border: var(--border);
@@ -42,12 +19,151 @@
   --color-focus-ring: var(--focus-ring);
 }
 
+:root,
+[data-theme="light"] {
+  /* Crisp Daylight (Light) Palette */
+  --bg-rail: #111318;
+  --bg-sidebar: #f3f4f6;
+  --bg-canvas: #ffffff;
+  --bg-elevated: #f9fafb;
+  --bg-hover: rgba(15, 23, 42, 0.04);
+  --bg-active: rgba(79, 70, 229, 0.1);
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-muted: #6b7280;
+  --accent-primary: #4f46e5;
+  --accent-hover: #4338ca;
+  --border-hairline: #e5e7eb;
+  --border-subtle: #d1d5db;
+  --code-bg: #0f172a;
+
+  /* Backward-compatible semantic aliases */
+  --background: var(--bg-canvas);
+  --surface: var(--bg-elevated);
+  --border: var(--border-hairline);
+  --text: var(--text-primary);
+  --muted: var(--text-muted);
+  --primary: var(--accent-primary);
+  --primary-hover: var(--accent-hover);
+  --primary-foreground: #ffffff;
+  --danger: #dc2626;
+  --danger-foreground: #ffffff;
+  --focus-ring: #4f46e5;
+}
+
+.dark,
+[data-theme="dark"] {
+  /* Obsidian Studio (Dark) Palette */
+  --bg-rail: #090a0d;
+  --bg-sidebar: #101217;
+  --bg-canvas: #15181e;
+  --bg-elevated: #1c2029;
+  --bg-hover: rgba(255, 255, 255, 0.04);
+  --bg-active: rgba(99, 102, 241, 0.14);
+  --text-primary: #f3f4f6;
+  --text-secondary: #9ca3af;
+  --text-muted: #6b7280;
+  --accent-primary: #6366f1;
+  --accent-hover: #818cf8;
+  --border-hairline: #232733;
+  --border-subtle: #2e3444;
+  --code-bg: #0c0e12;
+
+  /* Backward-compatible semantic aliases */
+  --background: var(--bg-canvas);
+  --surface: var(--bg-elevated);
+  --border: var(--border-hairline);
+  --text: var(--text-primary);
+  --muted: var(--text-secondary);
+  --primary: var(--accent-primary);
+  --primary-hover: var(--accent-hover);
+  --primary-foreground: #ffffff;
+  --danger: #ef4444;
+  --danger-foreground: #ffffff;
+  --focus-ring: #6366f1;
+}
+
 @layer base {
   * {
+    box-sizing: border-box;
     border-color: var(--border);
   }
+
   body {
-    background-color: var(--background);
-    color: var(--text);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.backdrop-blur-xs {
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+/* Subtle engineering scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.38);
+}
+
+@keyframes typingBounce {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  40% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+.typing-dot-1 {
+  animation: typingBounce 1.2s infinite ease-in-out 0s;
+}
+
+.typing-dot-2 {
+  animation: typingBounce 1.2s infinite ease-in-out 0.16s;
+}
+
+.typing-dot-3 {
+  animation: typingBounce 1.2s infinite ease-in-out 0.32s;
+}
+
+@keyframes highlightPulse {
+  0% {
+    background-color: rgba(99, 102, 241, 0.32);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.flash-jump-highlight {
+  animation: highlightPulse 2.2s ease-out forwards;
 }
