@@ -17,7 +17,7 @@
     "test": "pnpm -r --if-present test",
     "build": "pnpm -r --if-present build",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
-    "ci:local": "pnpm check && pnpm test:integration && pnpm build && pnpm demo:verify",
+    "ci:local": "pnpm check && pnpm test:integration && pnpm build && pnpm demo:verify && pnpm test:smoke",
     "infra:up": "docker compose up -d --wait",
     "infra:down": "docker compose down",
     "infra:reset": "docker compose down -v && docker compose up -d --wait",
@@ -32,7 +32,8 @@
     "db:seed:demo": "pnpm --filter @empulz/api db:seed:demo",
     "db:test:setup": "pnpm --filter @empulz/api db:test:setup",
     "demo:verify": "pnpm --filter @empulz/api exec tsx src/db/demo-verify.ts",
-    "test:integration": "pnpm --filter @empulz/api test:integration"
+    "test:integration": "pnpm --filter @empulz/api test:integration",
+    "test:smoke": "pnpm --filter @empulz/api exec tsx ../../scripts/smoke-test.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
