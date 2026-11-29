@@ -30,12 +30,11 @@ export const messages = pgTable(
     clientMsgId: uuid("client_msg_id").notNull(),
     kind: text("kind").default("user").notNull(), // 'user' | 'system'
     body: text("body").notNull(),
-    // Dormant thread columns preserved for Phase 3+ without schema migration
-    parentMessageId: uuid("parent_message_id").references((): AnyPgColumn => messages.id, {
-      onDelete: "set null",
+    parentId: uuid("parent_id").references((): AnyPgColumn => messages.id, {
+      onDelete: "cascade",
     }),
     replyCount: integer("reply_count").default(0).notNull(),
-    latestReplyAt: timestamp("latest_reply_at", { withTimezone: true, mode: "date" }),
+    lastReplyAt: timestamp("last_reply_at", { withTimezone: true, mode: "date" }),
     editedAt: timestamp("edited_at", { withTimezone: true, mode: "date" }),
     deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),

@@ -75,6 +75,7 @@ export const sendMessageSchema = z
   .object({
     clientMsgId: z.string().uuid("Invalid clientMsgId"),
     body: messageBodySchema,
+    parentId: z.string().uuid("Invalid parentId").optional(),
     mentions: z
       .array(z.string().uuid("Invalid mentioned userId"))
       .max(MAX_MESSAGE_MENTIONS)
@@ -127,6 +128,13 @@ export const listMessagesQuerySchema = z
     message: "Cannot specify both before and after cursors",
   });
 
+export const listThreadQuerySchema = z
+  .object({
+    cursor: z.string().uuid("Invalid cursor").optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+  })
+  .strict();
+
 export const searchMessagesQuerySchema = z
   .object({
     q: z.string().trim().min(1, "Search query is required").max(200),
@@ -143,6 +151,7 @@ export type PresignAttachmentInput = z.infer<typeof presignAttachmentSchema>;
 export type EditMessageInput = z.infer<typeof editMessageSchema>;
 export type MarkChannelReadInput = z.infer<typeof markChannelReadSchema>;
 export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;
+export type ListThreadQuery = z.infer<typeof listThreadQuerySchema>;
 export type SearchMessagesQuery = z.infer<typeof searchMessagesQuerySchema>;
 
 export interface AttachmentDto {
@@ -153,6 +162,52 @@ export interface AttachmentDto {
   url: string;
   createdAt: Date | string;
 }
+
+export const sharedMessageDtoSchema = z.object({
+  id: z.string().uuid(),
+  channelId: z.string().uuid(),
+  authorId: z.string().uuid(),
+  clientMsgId: z.string().uuid().optional(),
+  author: z.object({
+    displayName: z.string(),
+  }),
+  kind: z.enum(["user", "system"]),
+  body: z.string().nullable(),
+  parentId: z.string().uuid().nullable().optional(),
+  replyCount: z.number().int().optional(),
+  lastReplyAt: z.string().nullable().optional(),
+  createdAt: z.string(),
+  editedAt: z.string().nullable(),
+  deletedAt: z.string().nullable(),
+  reactions: z
+    .array(
+      z.object({
+        emoji: z.string(),
+        count: z.number().int(),
+        reactedByMe: z.boolean(),
+      }),
+    )
+    .optional(),
+  mentions: z.array(z.string().uuid()).optional(),
+  attachments: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        fileName: z.string(),
+        fileSize: z.number().int(),
+        mimeType: z.string(),
+        url: z.string(),
+        createdAt: z.string(),
+      }),
+    )
+    .optional(),
+});
+
+export const threadMessagesResponseSchema = z.object({
+  parentMessage: sharedMessageDtoSchema,
+  replies: z.array(sharedMessageDtoSchema),
+  nextCursor: z.string().uuid().nullable(),
+});
 
 export interface SearchMessageItemDto {
   id: string;

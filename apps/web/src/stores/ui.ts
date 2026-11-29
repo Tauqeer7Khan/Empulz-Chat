@@ -9,6 +9,7 @@ export interface ToastMessage {
 export interface UiState {
   sidebarOpen: boolean;
   drawerOpen: boolean;
+  activeThreadParentId: string | null;
   searchOpen: boolean;
   toast: ToastMessage | null;
   /**
@@ -22,6 +23,8 @@ export interface UiState {
   toggleSidebar: () => void;
   setDrawerOpen: (open: boolean) => void;
   toggleDrawer: () => void;
+  openThread: (parentId: string) => void;
+  closeThread: () => void;
   setSearchOpen: (open: boolean) => void;
   toggleSearch: () => void;
   showToast: (message: string, variant?: "info" | "error") => void;
@@ -35,14 +38,28 @@ let toastSeq = 1;
 export const useUiStore = create<UiState>((set) => ({
   sidebarOpen: true,
   drawerOpen: false,
+  activeThreadParentId: null,
   searchOpen: false,
   toast: null,
   pendingInviteToken: null,
 
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
-  setDrawerOpen: (open) => set({ drawerOpen: open }),
-  toggleDrawer: () => set((s) => ({ drawerOpen: !s.drawerOpen })),
+  setDrawerOpen: (open) =>
+    set((s) => ({
+      drawerOpen: open,
+      activeThreadParentId: open ? null : s.activeThreadParentId,
+    })),
+  toggleDrawer: () =>
+    set((s) => {
+      const next = !s.drawerOpen;
+      return {
+        drawerOpen: next,
+        activeThreadParentId: next ? null : s.activeThreadParentId,
+      };
+    }),
+  openThread: (parentId) => set({ activeThreadParentId: parentId, drawerOpen: false }),
+  closeThread: () => set({ activeThreadParentId: null }),
   setSearchOpen: (open) => set({ searchOpen: open }),
   toggleSearch: () => set((s) => ({ searchOpen: !s.searchOpen })),
 

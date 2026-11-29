@@ -17,6 +17,8 @@ import { EmojiPicker } from "./emoji-picker";
 interface MessageComposerProps {
   workspaceId?: string;
   channelName: string;
+  placeholder?: string;
+  ariaLabel?: string;
   isArchived: boolean;
   canUnarchive?: boolean;
   onUnarchive?: () => void;
@@ -135,6 +137,8 @@ function formatTypingSummary(names: string[]): string {
 export function MessageComposer({
   workspaceId = "",
   channelName,
+  placeholder,
+  ariaLabel,
   isArchived,
   canUnarchive = false,
   onUnarchive,
@@ -634,8 +638,8 @@ export function MessageComposer({
         <div className="flex-1">
           <textarea
             ref={textareaRef}
-            aria-label={`Message #${channelName}`}
-            placeholder={`Message #${channelName}`}
+            aria-label={ariaLabel ?? `Message #${channelName}`}
+            placeholder={placeholder ?? `Message #${channelName}`}
             value={body}
             onChange={handleChange}
             onClick={(e) => setCursorPos(e.currentTarget.selectionStart ?? body.length)}

@@ -32,20 +32,51 @@ export async function listMessages(
   );
 }
 
+export interface ThreadMessagesResponse {
+  parentMessage: MessageDto;
+  replies: MessageDto[];
+  nextCursor: string | null;
+}
+
+export async function fetchThreadMessages(
+  workspaceId: string,
+  channelId: string,
+  messageId: string,
+  params?: { cursor?: string; limit?: number },
+): Promise<ThreadMessagesResponse> {
+  const sp = new URLSearchParams();
+  if (params?.cursor) sp.set("cursor", params.cursor);
+  if (params?.limit !== undefined) sp.set("limit", String(params.limit));
+  const qs = sp.toString();
+  return apiClient<ThreadMessagesResponse>(
+    `/workspaces/${workspaceId}/channels/${channelId}/messages/${messageId}/thread${qs ? `?${qs}` : ""}`,
+  );
+}
+
 export async function postMessage(
   workspaceId: string,
   channelId: string,
-  input: { clientMsgId: string; body: string; mentions?: string[]; attachmentIds?: string[] },
+  input: {
+    clientMsgId: string;
+    body: string;
+    parentId?: string;
+    mentions?: string[];
+    attachmentIds?: string[];
+  },
 ): Promise<MessageDto> {
   const payload: {
     clientMsgId: string;
     body: string;
+    parentId?: string;
     mentions?: string[];
     attachmentIds?: string[];
   } = {
     clientMsgId: input.clientMsgId,
     body: input.body,
   };
+  if (input.parentId) {
+    payload.parentId = input.parentId;
+  }
   if (input.mentions && input.mentions.length > 0) {
     payload.mentions = input.mentions;
   }

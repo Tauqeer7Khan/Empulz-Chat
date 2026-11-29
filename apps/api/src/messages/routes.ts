@@ -5,7 +5,9 @@ import {
   editMessageSchema,
   markChannelReadSchema,
   listMessagesQuerySchema,
+  listThreadQuerySchema,
   searchMessagesQuerySchema,
+  threadMessagesResponseSchema,
   reactionEmojiSchema,
   MAX_DISTINCT_REACTIONS_PER_MESSAGE,
   WS_PROTOCOL_VERSION,
@@ -60,6 +62,9 @@ interface HydratedMessageRow {
   client_msg_id: string;
   kind: "user" | "system";
   body: string;
+  parent_id: string | null;
+  reply_count: number;
+  last_reply_at: Date | null;
   edited_at: Date | null;
   deleted_at: Date | null;
   created_at: Date;
@@ -171,6 +176,9 @@ function toPublicDto(row: HydratedMessageRow): PublicMessageDto {
     author: { displayName: row.author_display_name },
     kind: row.kind,
     body: row.deleted_at ? null : row.body,
+    parentId: row.parent_id ?? null,
+    replyCount: Number(row.reply_count ?? 0),
+    lastReplyAt: row.last_reply_at ?? null,
     createdAt: row.created_at,
     editedAt: row.edited_at,
     deletedAt: row.deleted_at,
@@ -204,6 +212,9 @@ async function fetchHydratedMessageById(
         m.client_msg_id,
         m.kind,
         m.body,
+        m.parent_id,
+        m.reply_count,
+        m.last_reply_at,
         m.edited_at,
         m.deleted_at,
         m.created_at
@@ -217,6 +228,9 @@ async function fetchHydratedMessageById(
       p.client_msg_id,
       p.kind,
       p.body,
+      p.parent_id,
+      p.reply_count,
+      p.last_reply_at,
       p.edited_at,
       p.deleted_at,
       p.created_at,
@@ -325,6 +339,23 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             return { denial: access.reason ?? "NOT_FOUND" };
           }
 
+          // Validate parent message for thread replies (strictly 1-level flat threads)
+          if (body.parentId) {
+            const parentRes = await client.query<{ id: string; parent_id: string | null }>(
+              `SELECT id, parent_id
+               FROM messages
+               WHERE id = $1 AND channel_id = $2`,
+              [body.parentId, channelId],
+            );
+            const parentRow = parentRes.rows[0];
+            if (!parentRow) {
+              return { error: "PARENT_NOT_FOUND" as const };
+            }
+            if (parentRow.parent_id !== null) {
+              return { error: "CANNOT_NEST_THREADS" as const };
+            }
+          }
+
           // Pre-check idempotency & validate attachments BEFORE inserting so bad/hijacked attachmentIds fail atomically
           if (uniqueAttachmentIds.length > 0) {
             const existingCheck = await client.query<{ id: string }>(
@@ -354,15 +385,23 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
 
           // Persist-first with idempotency key (channel_id, author_id, client_msg_id)
           const insertRes = await client.query<{ id: string; created_at: Date }>(
-            `INSERT INTO messages (workspace_id, channel_id, author_id, client_msg_id, kind, body)
-             VALUES ($1, $2, $3, $4, 'user', $5)
+            `INSERT INTO messages (workspace_id, channel_id, author_id, client_msg_id, kind, body, parent_id)
+             VALUES ($1, $2, $3, $4, 'user', $5, $6)
              ON CONFLICT (channel_id, author_id, client_msg_id) DO NOTHING
              RETURNING id, created_at`,
-            [workspaceId, channelId, principal.userId, body.clientMsgId, body.body],
+            [
+              workspaceId,
+              channelId,
+              principal.userId,
+              body.clientMsgId,
+              body.body,
+              body.parentId ?? null,
+            ],
           );
 
           const isNew = insertRes.rows.length > 0;
           let messageId: string;
+          let parentMeta: { replyCount: number; lastReplyAt: Date } | null = null;
 
           if (isNew) {
             messageId = insertRes.rows[0]!.id;
@@ -381,18 +420,36 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               );
             }
 
-            // Update channel latest user message pointer forward-only
-            await advanceChannelLastMessage(client, channelId, messageId, createdAt);
+            if (body.parentId) {
+              // Atomically update parent thread metadata; skip channel unread pointer for thread replies
+              const updParent = await client.query<{ reply_count: number; last_reply_at: Date }>(
+                `UPDATE messages
+                 SET reply_count = reply_count + 1,
+                     last_reply_at = NOW()
+                 WHERE id = $1 AND channel_id = $2
+                 RETURNING reply_count, last_reply_at`,
+                [body.parentId, channelId],
+              );
+              if (updParent.rows[0]) {
+                parentMeta = {
+                  replyCount: Number(updParent.rows[0].reply_count),
+                  lastReplyAt: updParent.rows[0].last_reply_at,
+                };
+              }
+            } else {
+              // Update channel latest user message pointer forward-only
+              await advanceChannelLastMessage(client, channelId, messageId, createdAt);
 
-            // Author has immediately read their own newly sent message
-            await client.query(
-              `UPDATE channel_members
-               SET last_read_message_id = $1
-               WHERE channel_id = $2
-                 AND user_id = $3
-                 AND (last_read_message_id IS NULL OR last_read_message_id < $1)`,
-              [messageId, channelId, principal.userId],
-            );
+              // Author has immediately read their own newly sent message
+              await client.query(
+                `UPDATE channel_members
+                 SET last_read_message_id = $1
+                 WHERE channel_id = $2
+                   AND user_id = $3
+                   AND (last_read_message_id IS NULL OR last_read_message_id < $1)`,
+                [messageId, channelId, principal.userId],
+              );
+            }
 
             // Resolve mentions if provided (silently drop invalid/ineligible users)
             if (uniqueMentions.length > 0) {
@@ -435,7 +492,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               const targetMentionUserIds = insertedMentions
                 .map((r) => r.user_id)
                 .filter((uid) => uid !== principal.userId);
-              if (targetMentionUserIds.length > 0) {
+              if (!body.parentId && targetMentionUserIds.length > 0) {
                 await client.query(
                   `UPDATE channel_members
                    SET unread_mention_count = unread_mention_count + 1
@@ -462,7 +519,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             principal.userId,
           );
 
-          return { isNew, hydrated: hydrated! };
+          return { isNew, hydrated: hydrated!, parentMeta };
         },
       );
 
@@ -474,17 +531,24 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       }
 
       if ("error" in result) {
-        return reply.status(400).send({
-          error: {
-            code: "INVALID_ATTACHMENTS",
-            message:
-              "One or more attachments are missing, unready, already attached, or unauthorized",
-            requestId: request.id,
-          },
-        });
-      }
-
-      if ("error" in result) {
+        if (result.error === "PARENT_NOT_FOUND") {
+          return reply.status(404).send({
+            error: {
+              code: "NOT_FOUND",
+              message: "Parent message not found",
+              requestId: request.id,
+            },
+          });
+        }
+        if (result.error === "CANNOT_NEST_THREADS") {
+          return reply.status(400).send({
+            error: {
+              code: "CANNOT_NEST_THREADS",
+              message: "Cannot reply to a thread reply; threads are 1-level deep",
+              requestId: request.id,
+            },
+          });
+        }
         return reply.status(400).send({
           error: {
             code: "INVALID_ATTACHMENTS",
@@ -496,16 +560,35 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       }
 
       if (result.isNew) {
+        const publicMessage = toPublicDto(result.hydrated);
         await publishWorkspaceEvent(
           valkey,
           {
             type: "message.created",
             workspaceId,
             channelId,
-            data: toPublicDto(result.hydrated),
+            data: publicMessage,
           },
           request.log,
         );
+
+        if (body.parentId && result.parentMeta) {
+          await publishWorkspaceEvent(
+            valkey,
+            {
+              type: "message.thread_reply",
+              workspaceId,
+              channelId,
+              data: {
+                parentId: body.parentId,
+                replyCount: result.parentMeta.replyCount,
+                lastReplyAt: result.parentMeta.lastReplyAt,
+                reply: publicMessage,
+              },
+            },
+            request.log,
+          );
+        }
 
         if (result.hydrated.kind === "user" && deps.unfurlDispatcher) {
           const targets = extractGitHubTargets(body.body);
@@ -590,9 +673,10 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             pageCte = `
               WITH p AS (
                 SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
+                       m.parent_id, m.reply_count, m.last_reply_at,
                        m.edited_at, m.deleted_at, m.created_at
                 FROM messages m
-                WHERE m.channel_id = $1 AND m.id > $2::uuid
+                WHERE m.channel_id = $1 AND m.parent_id IS NULL AND m.id > $2::uuid
                 ORDER BY m.id ASC
                 LIMIT $3
               )
@@ -603,9 +687,10 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             pageCte = `
               WITH p AS (
                 SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
+                       m.parent_id, m.reply_count, m.last_reply_at,
                        m.edited_at, m.deleted_at, m.created_at
                 FROM messages m
-                WHERE m.channel_id = $1 AND m.id < $2::uuid
+                WHERE m.channel_id = $1 AND m.parent_id IS NULL AND m.id < $2::uuid
                 ORDER BY m.id DESC
                 LIMIT $3
               )
@@ -616,9 +701,10 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             pageCte = `
               WITH p AS (
                 SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
+                       m.parent_id, m.reply_count, m.last_reply_at,
                        m.edited_at, m.deleted_at, m.created_at
                 FROM messages m
-                WHERE m.channel_id = $1
+                WHERE m.channel_id = $1 AND m.parent_id IS NULL
                 ORDER BY m.id DESC
                 LIMIT $2
               )
@@ -637,6 +723,9 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               p.client_msg_id,
               p.kind,
               p.body,
+              p.parent_id,
+              p.reply_count,
+              p.last_reply_at,
               p.edited_at,
               p.deleted_at,
               p.created_at,
@@ -666,6 +755,156 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
         const mapped = mapChannelAccessDenial(result.denial);
         return reply.status(mapped.status).send({
           error: { code: mapped.code, message: mapped.message, requestId: request.id },
+        });
+      }
+
+      return reply.status(200).send(result);
+    },
+  );
+
+  // GET /workspaces/:workspaceId/channels/:channelId/messages/:messageId/thread
+  fastify.get(
+    "/workspaces/:workspaceId/channels/:channelId/messages/:messageId/thread",
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "Get parent message and paginated thread replies",
+        bearerAuth: true,
+        params: messageParamSchema,
+        querystring: listThreadQuerySchema,
+        response: { 200: threadMessagesResponseSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
+    async (request, reply) => {
+      const { workspaceId, role: workspaceRole } = request.membership!;
+      const principal = request.principal!;
+      const paramsObj = request.params as { channelId?: string; messageId?: string };
+      const channelId = parseUuidParam(paramsObj.channelId);
+      const messageId = parseUuidParam(paramsObj.messageId);
+      if (!channelId || !messageId) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Message not found", requestId: request.id },
+        });
+      }
+
+      const query = listThreadQuerySchema.parse(request.query ?? {});
+      const effectiveLimit = query.limit;
+
+      const result = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const access = await canAccessChannel(
+            client,
+            { userId: principal.userId, workspaceRole },
+            channelId,
+            "read",
+          );
+          if (!access.allowed) {
+            return { denial: access.reason ?? "NOT_FOUND" };
+          }
+
+          const parentRow = await fetchHydratedMessageById(
+            client,
+            channelId,
+            messageId,
+            principal.userId,
+          );
+          if (!parentRow) {
+            return { error: "NOT_FOUND" as const };
+          }
+          if (parentRow.parent_id !== null) {
+            return { error: "CANNOT_NEST_THREADS" as const };
+          }
+
+          const limitPlusOne = effectiveLimit + 1;
+          const pageCte = query.cursor
+            ? `
+              WITH p AS (
+                SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
+                       m.parent_id, m.reply_count, m.last_reply_at,
+                       m.edited_at, m.deleted_at, m.created_at
+                FROM messages m
+                WHERE m.channel_id = $1 AND m.parent_id = $2 AND m.id > $3::uuid
+                ORDER BY m.id ASC
+                LIMIT $4
+              )
+            `
+            : `
+              WITH p AS (
+                SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
+                       m.parent_id, m.reply_count, m.last_reply_at,
+                       m.edited_at, m.deleted_at, m.created_at
+                FROM messages m
+                WHERE m.channel_id = $1 AND m.parent_id = $2
+                ORDER BY m.id ASC
+                LIMIT $3
+              )
+            `;
+          const viewerParam = query.cursor ? "$5::uuid" : "$4::uuid";
+          const sqlParams = query.cursor
+            ? [channelId, messageId, query.cursor, limitPlusOne, principal.userId]
+            : [channelId, messageId, limitPlusOne, principal.userId];
+
+          const sql = `
+            ${pageCte}
+            SELECT
+              p.id,
+              p.channel_id,
+              p.author_id,
+              p.client_msg_id,
+              p.kind,
+              p.body,
+              p.parent_id,
+              p.reply_count,
+              p.last_reply_at,
+              p.edited_at,
+              p.deleted_at,
+              p.created_at,
+              u.display_name AS author_display_name,
+              COALESCE(r.reactions, '[]'::json) AS reactions,
+              COALESCE(mn.mentions, '[]'::json) AS mentions,
+              COALESCE(uf.unfurls, '[]'::json) AS unfurls,
+              COALESCE(atch.attachments, '[]'::json) AS attachments
+            FROM p
+            ${MESSAGE_LATERAL_JOINS.replace("$viewerId::uuid", viewerParam)}
+            ORDER BY p.id ASC
+          `;
+
+          const rowsRes = await client.query<HydratedMessageRow>(sql, sqlParams);
+          const hasMore = rowsRes.rows.length > effectiveLimit;
+          const sliced = rowsRes.rows.slice(0, effectiveLimit);
+          const replies = sliced.map((row) => toViewerDto(row, principal.userId));
+          const nextCursor = hasMore && replies.length > 0 ? replies[replies.length - 1]!.id : null;
+
+          return {
+            parentMessage: toViewerDto(parentRow, principal.userId),
+            replies,
+            nextCursor,
+          };
+        },
+      );
+
+      if ("denial" in result) {
+        const mapped = mapChannelAccessDenial(result.denial);
+        return reply.status(mapped.status).send({
+          error: { code: mapped.code, message: mapped.message, requestId: request.id },
+        });
+      }
+
+      if ("error" in result) {
+        if (result.error === "CANNOT_NEST_THREADS") {
+          return reply.status(400).send({
+            error: {
+              code: "CANNOT_NEST_THREADS",
+              message: "Nested threads are not supported",
+              requestId: request.id,
+            },
+          });
+        }
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Message not found", requestId: request.id },
         });
       }
 

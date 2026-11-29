@@ -6,6 +6,7 @@ import {
   FileArchive,
   FileText,
   Loader2,
+  MessageSquare,
   Pencil,
   RefreshCw,
   SmilePlus,
@@ -45,6 +46,22 @@ interface MessageListProps {
   onSaveEdit: (messageId: string, newBody: string) => Promise<void>;
   onDeleteMessage: (messageId: string) => Promise<void>;
   onToggleReaction: (messageId: string, emoji: string, currentlyReacted: boolean) => void;
+  onOpenThread?: (messageId: string) => void;
+}
+
+function formatRelativeReplyTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+  if (diffSec < 60) return "just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
 function formatMessageTime(iso: string): string {
@@ -144,6 +161,7 @@ export function MessageList({
   onSaveEdit,
   onDeleteMessage,
   onToggleReaction,
+  onOpenThread,
 }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const nearBottomRef = useRef(true);
@@ -702,35 +720,74 @@ export function MessageList({
                             )}
                           </div>
                         )}
+
+                        {/* Thread reply count pill */}
+                        {!isDeleted &&
+                          !isOptimistic &&
+                          !msg.parentId &&
+                          (msg.replyCount ?? 0) > 0 && (
+                            <div className="mt-1.5">
+                              <button
+                                type="button"
+                                data-testid={`thread-reply-pill-${msg.id}`}
+                                onClick={() => onOpenThread?.(msg.id)}
+                                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-border/70 bg-surface/60 hover:bg-surface text-xs text-primary font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                              >
+                                <span aria-hidden="true">💬</span>
+                                <span>
+                                  {msg.replyCount} {msg.replyCount === 1 ? "reply" : "replies"}
+                                </span>
+                                {msg.lastReplyAt && (
+                                  <span className="text-[11px] font-normal text-muted">
+                                    · {formatRelativeReplyTime(msg.lastReplyAt)}
+                                  </span>
+                                )}
+                              </button>
+                            </div>
+                          )}
                       </div>
 
                       {/* Message action toolbar */}
-                      {(canEdit || canDelete) && !isEditing && (
-                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
-                          {canEdit && (
-                            <button
-                              type="button"
-                              onClick={() => startEdit(msg)}
-                              aria-label="Edit message"
-                              title="Edit message"
-                              className="p-1 rounded text-muted hover:text-text hover:bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                          {canDelete && (
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTargetId(msg.id)}
-                              aria-label="Delete message"
-                              title="Delete message"
-                              className="p-1 rounded text-muted hover:text-danger hover:bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      )}
+                      {(canEdit ||
+                        canDelete ||
+                        (Boolean(onOpenThread) && !isDeleted && !isOptimistic && !msg.parentId)) &&
+                        !isEditing && (
+                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                            {onOpenThread && !isDeleted && !isOptimistic && !msg.parentId && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenThread(msg.id)}
+                                aria-label="Reply in thread"
+                                title="Reply in thread"
+                                className="p-1 rounded text-muted hover:text-text hover:bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                              >
+                                <MessageSquare className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => startEdit(msg)}
+                                aria-label="Edit message"
+                                title="Edit message"
+                                className="p-1 rounded text-muted hover:text-text hover:bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTargetId(msg.id)}
+                                aria-label="Delete message"
+                                title="Delete message"
+                                className="p-1 rounded text-muted hover:text-danger hover:bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        )}
                     </div>
                   </div>
                 )}

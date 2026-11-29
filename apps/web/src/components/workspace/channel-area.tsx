@@ -86,6 +86,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
 
   const drawerOpen = useUiStore((s) => s.drawerOpen);
   const toggleDrawer = useUiStore((s) => s.toggleDrawer);
+  const openThread = useUiStore((s) => s.openThread);
   const searchOpen = useUiStore((s) => s.searchOpen);
   const setSearchOpen = useUiStore((s) => s.setSearchOpen);
   const showToast = useUiStore((s) => s.showToast);
@@ -715,6 +716,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         onToggleReaction={(id, emoji, currentlyReacted) => {
           void handleToggleReaction(id, emoji, currentlyReacted);
         }}
+        onOpenThread={(messageId) => openThread(messageId)}
       />
 
       {/* Message Composer */}

@@ -2,11 +2,14 @@ import { create } from "zustand";
 import { apiClient, handleRefreshFailure, requestTokenRefresh } from "../lib/api-client";
 import {
   applyServerEvent,
+  applyThreadServerEvent,
   clearAllMessageCaches,
   clearWorkspaceMessageCaches,
   messageKeys,
+  threadKeys,
   type ChannelMessageCache,
   type MessageDto,
+  type ThreadCache,
 } from "../lib/message-cache";
 import { markChannelRead } from "../lib/messages-api";
 import { queryClient } from "../lib/query-client";
@@ -261,6 +264,7 @@ const MESSAGE_EVENT_TYPES = new Set([
   "message.updated",
   "message.deleted",
   "message.unfurl",
+  "message.thread_reply",
   "reaction.added",
   "reaction.removed",
 ]);
@@ -469,13 +473,19 @@ export function handleRealtimeFrame(frame: RealtimeIncomingFrame): void {
       return applyServerEvent(prev, frame, currentUserId);
     });
 
+    // Also update any active/cached thread drawer caches in this channel
+    queryClient.setQueriesData<ThreadCache>(
+      { queryKey: threadKeys.channel(frame.workspaceId, frame.channelId) },
+      (prev) => applyThreadServerEvent(prev, frame, currentUserId),
+    );
+
     if (frame.type === "message.created") {
       const msg = frame.data as MessageDto | undefined;
       if (msg?.authorId) {
         clearTypingUser(frame.workspaceId, frame.channelId, msg.authorId);
       }
 
-      if (msg && msg.kind === "user" && msg.authorId !== currentUserId) {
+      if (msg && !msg.parentId && msg.kind === "user" && msg.authorId !== currentUserId) {
         const isTabVisible =
           typeof document === "undefined" || document.visibilityState === "visible";
         const isViewingLiveBottom =

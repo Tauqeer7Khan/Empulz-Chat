@@ -20,6 +20,9 @@ export interface MessageDto {
   };
   kind: "user" | "system";
   body: string | null;
+  parentId?: string | null;
+  replyCount?: number;
+  lastReplyAt?: string | null;
   createdAt: string;
   editedAt: string | null;
   deletedAt: string | null;
@@ -42,6 +45,12 @@ export interface ChannelMessageCache {
   hasMore: boolean;
 }
 
+export interface ThreadCache {
+  parentMessage: CachedMessage;
+  replies: CachedMessage[];
+  nextCursor: string | null;
+}
+
 export const EMPTY_MESSAGE_CACHE: ChannelMessageCache = {
   messages: [],
   hasMore: false,
@@ -54,12 +63,22 @@ export const messageKeys = {
     ["messages", workspaceId, channelId] as const,
 };
 
+export const threadKeys = {
+  all: ["thread"] as const,
+  workspace: (workspaceId: string) => ["thread", workspaceId] as const,
+  channel: (workspaceId: string, channelId: string) => ["thread", workspaceId, channelId] as const,
+  detail: (workspaceId: string, channelId: string, parentId: string) =>
+    ["thread", workspaceId, channelId, parentId] as const,
+};
+
 export function clearAllMessageCaches(client: QueryClient): void {
   client.removeQueries({ queryKey: messageKeys.all });
+  client.removeQueries({ queryKey: threadKeys.all });
 }
 
 export function clearWorkspaceMessageCaches(client: QueryClient, workspaceId: string): void {
   client.removeQueries({ queryKey: messageKeys.workspace(workspaceId) });
+  client.removeQueries({ queryKey: threadKeys.workspace(workspaceId) });
 }
 
 function compareUuidAscending(a: string, b: string): number {
@@ -269,7 +288,7 @@ export function applyServerEvent(
 
   if (frame.type === "message.created") {
     const incoming = frame.data as MessageDto | undefined;
-    if (!incoming || !incoming.id) return base;
+    if (!incoming || !incoming.id || incoming.parentId) return base;
 
     // Dedupe by message id
     if (base.messages.some((m) => m.id === incoming.id)) {
@@ -285,6 +304,28 @@ export function applyServerEvent(
     return {
       ...base,
       messages: sortAndPartition([...base.messages, { ...incoming }]),
+    };
+  }
+
+  if (frame.type === "message.thread_reply") {
+    const payload = frame.data as
+      { parentId?: string; replyCount?: number; lastReplyAt?: string | null } | undefined;
+    if (!payload?.parentId) return base;
+
+    return {
+      ...base,
+      messages: base.messages.map((m) =>
+        m.id === payload.parentId
+          ? {
+              ...m,
+              replyCount:
+                typeof payload.replyCount === "number"
+                  ? payload.replyCount
+                  : (m.replyCount ?? 0) + 1,
+              lastReplyAt: payload.lastReplyAt ?? frame.ts ?? m.lastReplyAt ?? null,
+            }
+          : m,
+      ),
     };
   }
 
@@ -433,4 +474,84 @@ export function applyServerEvent(
   }
 
   return base;
+}
+
+export function applyThreadServerEvent(
+  existing: ThreadCache | undefined,
+  frame: RealtimeIncomingFrame,
+  currentUserId: string,
+): ThreadCache | undefined {
+  if (!existing) return existing;
+
+  if (frame.type === "message.created") {
+    const incoming = frame.data as MessageDto | undefined;
+    if (!incoming || incoming.parentId !== existing.parentMessage.id) {
+      return existing;
+    }
+    // Strip parentId temporarily so applyServerEvent appends to replies cache
+    const replyAsListMsg: MessageDto = { ...incoming, parentId: null };
+    const nextReplies = applyServerEvent(
+      { messages: existing.replies, hasMore: Boolean(existing.nextCursor) },
+      { ...frame, data: replyAsListMsg },
+      currentUserId,
+    );
+    return {
+      ...existing,
+      replies: nextReplies.messages.map((m) => ({ ...m, parentId: existing.parentMessage.id })),
+    };
+  }
+
+  if (frame.type === "message.thread_reply") {
+    const payload = frame.data as
+      | {
+          parentId?: string;
+          replyCount?: number;
+          lastReplyAt?: string | null;
+          reply?: MessageDto;
+        }
+      | undefined;
+    if (!payload?.parentId || payload.parentId !== existing.parentMessage.id) {
+      return existing;
+    }
+    const nextParent: CachedMessage = {
+      ...existing.parentMessage,
+      replyCount:
+        typeof payload.replyCount === "number"
+          ? payload.replyCount
+          : (existing.parentMessage.replyCount ?? 0) + 1,
+      lastReplyAt: payload.lastReplyAt ?? frame.ts ?? existing.parentMessage.lastReplyAt ?? null,
+    };
+
+    if (!payload.reply) {
+      return { ...existing, parentMessage: nextParent };
+    }
+
+    const nextReplies = applyServerEvent(
+      { messages: existing.replies, hasMore: Boolean(existing.nextCursor) },
+      { ...frame, type: "message.created", data: { ...payload.reply, parentId: null } },
+      currentUserId,
+    );
+    return {
+      ...existing,
+      parentMessage: nextParent,
+      replies: nextReplies.messages.map((m) => ({ ...m, parentId: existing.parentMessage.id })),
+    };
+  }
+
+  const nextParentState = applyServerEvent(
+    { messages: [existing.parentMessage], hasMore: false },
+    frame,
+    currentUserId,
+  );
+  const nextRepliesState = applyServerEvent(
+    { messages: existing.replies, hasMore: Boolean(existing.nextCursor) },
+    frame,
+    currentUserId,
+  );
+
+  return {
+    ...existing,
+    parentMessage: nextParentState.messages[0] ?? existing.parentMessage,
+    replies: nextRepliesState.messages,
+  };
 }

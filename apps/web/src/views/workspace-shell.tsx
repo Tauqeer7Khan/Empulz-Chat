@@ -7,6 +7,7 @@ import { WorkspaceRail } from "../components/workspace/workspace-rail";
 import { ChannelSidebar } from "../components/workspace/channel-sidebar";
 import { ChannelArea } from "../components/workspace/channel-area";
 import { ChannelMembersDrawer } from "../components/workspace/channel-members-drawer";
+import { ThreadDrawer } from "../components/chat/thread-drawer";
 import { MessageSearchModal } from "../components/workspace/message-search-modal";
 import { ApiError } from "../lib/api-client";
 import {
@@ -37,6 +38,8 @@ export function WorkspaceShell() {
   const currentUserId = useAuthStore((s) => s.user?.id ?? "");
   const drawerOpen = useUiStore((s) => s.drawerOpen);
   const setDrawerOpen = useUiStore((s) => s.setDrawerOpen);
+  const activeThreadParentId = useUiStore((s) => s.activeThreadParentId);
+  const closeThread = useUiStore((s) => s.closeThread);
   const searchOpen = useUiStore((s) => s.searchOpen);
   const setSearchOpen = useUiStore((s) => s.setSearchOpen);
   const toggleSearch = useUiStore((s) => s.toggleSearch);
@@ -72,13 +75,19 @@ export function WorkspaceShell() {
     if (prev && workspaceId && prev !== workspaceId) {
       clearWorkspaceCache(prev);
       setDrawerOpen(false);
+      closeThread();
       setSearchOpen(false);
     }
     prevWorkspaceIdRef.current = workspaceId;
     if (workspaceId) {
       setLastWorkspaceId(workspaceId);
     }
-  }, [workspaceId, setDrawerOpen, setSearchOpen]);
+  }, [workspaceId, setDrawerOpen, closeThread, setSearchOpen]);
+
+  // Close thread drawer when switching channels
+  useEffect(() => {
+    closeThread();
+  }, [channelId, closeThread]);
 
   const workspacesQuery = useQuery({
     queryKey: workspaceKeys.all,
@@ -267,13 +276,24 @@ export function WorkspaceShell() {
         />
       )}
 
-      {/* Zone 4: Context Right Drawer */}
+      {/* Zone 4: Context Right Drawer (Members OR Active Thread) */}
       {drawerOpen && activeChannel && (
         <ChannelMembersDrawer
           workspaceId={workspaceId}
           channel={activeChannel}
           myRole={activeWorkspace.role}
           onClose={() => setDrawerOpen(false)}
+        />
+      )}
+
+      {!drawerOpen && activeThreadParentId && activeChannel && (
+        <ThreadDrawer
+          workspaceId={workspaceId}
+          channel={activeChannel}
+          parentId={activeThreadParentId}
+          currentUserId={currentUserId}
+          members={membersQuery.data ?? []}
+          onClose={closeThread}
         />
       )}
 

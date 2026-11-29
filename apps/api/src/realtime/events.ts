@@ -6,6 +6,7 @@ export type WorkspaceEventType =
   | "message.updated"
   | "message.deleted"
   | "message.unfurl"
+  | "message.thread_reply"
   | "reaction.added"
   | "reaction.removed"
   | "typing.started"

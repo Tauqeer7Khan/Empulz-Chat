@@ -18,6 +18,9 @@ export interface PublicMessageDto {
   };
   kind: "user" | "system";
   body: string | null;
+  parentId?: string | null;
+  replyCount?: number;
+  lastReplyAt?: Date | string | null;
   createdAt: Date | string;
   editedAt: Date | string | null;
   deletedAt: Date | string | null;

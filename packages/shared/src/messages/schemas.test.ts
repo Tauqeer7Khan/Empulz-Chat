@@ -6,6 +6,7 @@ import {
   presignAttachmentSchema,
   editMessageSchema,
   listMessagesQuerySchema,
+  listThreadQuerySchema,
   searchMessagesQuerySchema,
   MAX_ATTACHMENT_SIZE_BYTES,
   ALLOWED_ATTACHMENT_MIME_TYPES,
@@ -49,9 +50,31 @@ describe("Message & Emoji Schemas", () => {
       const parsed = sendMessageSchema.parse({
         clientMsgId: "550e8400-e29b-41d4-a716-446655440000", // UUIDv4
         body: "  Hello\tworld\nLine 2  ",
+        parentId: "01936b8e-7c00-7000-8000-000000000009",
         mentions: ["01936b8e-7c00-7000-8000-000000000001"],
       });
       expect(parsed.body).toBe("Hello\tworld\nLine 2");
+      expect(parsed.parentId).toBe("01936b8e-7c00-7000-8000-000000000009");
+    });
+
+    it("rejects invalid parentId and parses listThreadQuerySchema", () => {
+      expect(
+        createMessageSchema.safeParse({
+          clientMsgId: "550e8400-e29b-41d4-a716-446655440000",
+          body: "reply",
+          parentId: "not-a-uuid",
+        }).success,
+      ).toBe(false);
+      expect(listThreadQuerySchema.parse({})).toEqual({ limit: 50 });
+      expect(
+        listThreadQuerySchema.parse({
+          cursor: "01936b8e-7c00-7000-8000-000000000001",
+          limit: "25",
+        }),
+      ).toEqual({
+        cursor: "01936b8e-7c00-7000-8000-000000000001",
+        limit: 25,
+      });
     });
 
     it("rejects empty/whitespace-only bodies, 4001 chars, control chars, >20 mentions, and extra keys", () => {
