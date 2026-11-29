@@ -13,6 +13,8 @@ import {
   type ThreadCache,
 } from "../lib/message-cache";
 import { markChannelRead } from "../lib/messages-api";
+import { onNetworkOnline, pingNetworkHealth, syncRealtimeStatusToNetwork } from "../lib/network";
+import { clearOutbox, drainOutbox } from "../lib/outbox";
 import { queryClient } from "../lib/query-client";
 import { RealtimeClient, type RealtimeIncomingFrame, type RealtimeStatus } from "../lib/realtime";
 import {
@@ -564,10 +566,16 @@ export const realtimeClient = new RealtimeClient({
   isDev: import.meta.env.DEV,
   onStatusChange: (status) => {
     useRealtimeStore.setState({ status });
+    syncRealtimeStatusToNetwork(status);
   },
   onAuthed: ({ isReconnect }) => {
     if (isReconnect) {
       useRealtimeStore.setState((s) => ({ reconnectSeq: s.reconnectSeq + 1 }));
+      for (const wsId of realtimeClient.getDesiredWorkspaces()) {
+        void queryClient.invalidateQueries({ queryKey: workspaceKeys.channels(wsId) });
+        void queryClient.invalidateQueries({ queryKey: workspaceKeys.presence(wsId) });
+      }
+      void drainOutbox();
     }
   },
   onFrame: handleRealtimeFrame,
@@ -591,6 +599,8 @@ export function connectRealtime(): void {
 
 export function disconnectRealtime(): void {
   realtimeClient.disconnect();
+  clearOutbox();
+  syncRealtimeStatusToNetwork("idle");
   for (const timer of typingTimers.values()) {
     clearTimeout(timer);
   }
@@ -626,3 +636,20 @@ export function sendRealtimeTyping(workspaceId: string, channelId: string): bool
 export function manualReconnectRealtime(): void {
   realtimeClient.manualReconnect();
 }
+
+export function retryConnectionNow(): void {
+  void pingNetworkHealth();
+  if (realtimeClient.getDesiredWorkspaces().size > 0 && realtimeClient.getStatus() !== "open") {
+    realtimeClient.manualReconnect();
+  }
+  void drainOutbox();
+}
+
+syncRealtimeStatusToNetwork(realtimeClient.getStatus());
+
+onNetworkOnline(() => {
+  if (realtimeClient.getDesiredWorkspaces().size > 0 && realtimeClient.getStatus() !== "open") {
+    realtimeClient.manualReconnect();
+  }
+  void drainOutbox();
+});

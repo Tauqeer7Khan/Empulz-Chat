@@ -20,22 +20,18 @@ import {
 import { hasRole, type WorkspaceRole } from "@empulz/shared";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
-import { ApiError } from "../../lib/api-client";
 import {
-  addOptimisticMessage,
   applyServerEvent,
-  discardOptimisticMessage,
   EMPTY_MESSAGE_CACHE,
-  markOptimisticFailed,
   mergePage,
   messageKeys,
   pinKeys,
-  resolveOptimisticMessage,
   toggleOptimisticReaction,
   type CachedMessage,
   type ChannelMessageCache,
   type MessageDto,
 } from "../../lib/message-cache";
+import { discardOutboxItem, enqueueOutboxMessage, retryOutboxItem } from "../../lib/outbox";
 import {
   addReaction,
   catchUpChannelMessages,
@@ -44,7 +40,6 @@ import {
   listMessages,
   listPinnedMessages,
   pinMessage,
-  postMessage,
   removeReaction,
   unpinMessage,
 } from "../../lib/messages-api";
@@ -288,88 +283,46 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
     }
   };
 
-  const dispatchMessagePost = async (
-    clientMsgId: string,
-    body: string,
-    mentions: string[],
-    attachmentIds?: string[],
-  ) => {
-    try {
-      const serverMessage = await postMessage(workspaceId, channel.id, {
-        clientMsgId,
-        body,
-        mentions,
-        attachmentIds,
-      });
-      queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
-        resolveOptimisticMessage(prev, clientMsgId, serverMessage),
-      );
-    } catch (err) {
-      let errorMessage = "Failed to send";
-      let retryAfterSeconds: number | undefined;
-      if (err instanceof ApiError && err.statusCode === 429) {
-        retryAfterSeconds = err.retryAfter;
-        errorMessage = err.retryAfter ? `Slow down — retry in ${err.retryAfter}s` : "Slow down";
-      } else if (err instanceof Error && err.message) {
-        errorMessage = err.message;
-      }
-
-      queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
-        markOptimisticFailed(prev, clientMsgId, { errorMessage, retryAfterSeconds }),
-      );
-    }
-  };
-
   const handleSendMessage = (
     body: string,
     mentions: string[],
     attachmentIds?: string[],
     attachments?: CachedMessage["attachments"],
   ) => {
-    const clientMsgId = crypto.randomUUID();
-    queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
-      addOptimisticMessage(prev, {
-        clientMsgId,
-        channelId: channel.id,
-        authorId: currentUserId,
-        authorDisplayName: currentUserDisplayName,
-        body,
-        mentions,
-        attachmentIds,
-        attachments,
-      }),
-    );
-    void dispatchMessagePost(clientMsgId, body, mentions, attachmentIds);
+    void enqueueOutboxMessage({
+      workspaceId,
+      channelId: channel.id,
+      authorId: currentUserId,
+      authorDisplayName: currentUserDisplayName,
+      body,
+      mentions,
+      attachmentIds,
+      attachments,
+    });
   };
 
   const handleRetrySend = (message: CachedMessage) => {
     if (!message.clientMsgId || message.body === null) return;
-    const clientMsgId = message.clientMsgId;
-    const body = message.body;
     const mentions = message.optimisticMentions ?? message.mentions ?? [];
     const attachmentIds =
       message.optimisticAttachmentIds ?? message.attachments?.map((att) => att.id);
 
-    queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
-      addOptimisticMessage(prev, {
-        clientMsgId,
-        channelId: channel.id,
-        authorId: currentUserId,
-        authorDisplayName: currentUserDisplayName,
-        body,
-        mentions,
-        attachmentIds,
-        attachments: message.attachments,
-        createdAt: message.createdAt,
-      }),
-    );
-    void dispatchMessagePost(clientMsgId, body, mentions, attachmentIds);
+    void retryOutboxItem(message.clientMsgId, undefined, {
+      clientMsgId: message.clientMsgId,
+      workspaceId,
+      channelId: channel.id,
+      authorId: currentUserId,
+      authorDisplayName: currentUserDisplayName,
+      body: message.body,
+      mentions,
+      attachmentIds,
+      attachments: message.attachments,
+      createdAt: message.createdAt,
+    });
   };
 
   const handleDiscardPending = (clientMsgId: string) => {
-    queryClient.setQueryData<ChannelMessageCache>(cacheKey, (prev) =>
-      discardOptimisticMessage(prev, clientMsgId),
-    );
+    discardOutboxItem(clientMsgId, workspaceId, channel.id);
   };
 
   const handleLoadOlder = async () => {
@@ -748,15 +701,6 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
       </header>
 
       {/* Realtime status banners */}
-      {realtimeStatus === "reconnecting" && (
-        <div
-          role="status"
-          className="px-4 py-1 text-xs bg-surface/60 border-b border-border text-muted flex items-center gap-1.5"
-        >
-          <Loader2 className="h-3 w-3 animate-spin" />
-          Reconnecting...
-        </div>
-      )}
       {realtimeStatus === "closed_elsewhere" && (
         <div
           role="alert"
