@@ -12,6 +12,13 @@ import {
   setLastWorkspaceId,
   workspaceKeys,
 } from "../lib/workspace-api";
+import {
+  AUTH_LABEL_CLASS,
+  AuthAlertBanner,
+  AuthBrandHeader,
+  AuthShell,
+  authInputClass,
+} from "../components/auth/auth-shell";
 
 export function OnboardingView() {
   const navigate = useNavigate();
@@ -28,6 +35,13 @@ export function OnboardingView() {
   const [joinError, setJoinError] = useState<string | null>(null);
   const [isJoining, setIsJoining] = useState(false);
   const inviteInputRef = useRef<HTMLInputElement>(null);
+
+  const previewSlug = wsName
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,39 +102,40 @@ export function OnboardingView() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-background text-text flex items-center justify-center p-6">
-      <div className="w-full max-w-3xl space-y-8">
-        <div className="text-center space-y-2">
-          <h1 className="text-2xl font-bold tracking-tight text-text">Welcome to {BRAND_NAME}</h1>
-          <p className="text-sm text-muted">
-            Create a new workspace for your team or join an existing one with an invite link.
-          </p>
-        </div>
+    <AuthShell maxWidthClass="max-w-3xl">
+      <div className="w-full space-y-8">
+        <AuthBrandHeader
+          title={`Welcome to ${BRAND_NAME}`}
+          badge="onboarding"
+          subtitle="Create a new workspace for your team or join an existing one with an invite link."
+        />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Card 1: Create a workspace */}
           <section
             aria-labelledby="create-workspace-heading"
-            className="bg-surface border border-border rounded-xl p-6 shadow-sm flex flex-col justify-between space-y-5"
+            className="bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-2xl p-6 shadow-2xl flex flex-col justify-between space-y-5"
           >
             <div className="space-y-2">
-              <div className="h-10 w-10 rounded-lg bg-primary/10 border border-primary/20 text-primary flex items-center justify-center">
+              <div className="h-10 w-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-500 dark:text-indigo-400 flex items-center justify-center">
                 <Building2 className="h-5 w-5" />
               </div>
-              <h2 id="create-workspace-heading" className="text-lg font-semibold text-text">
+              <h2
+                id="create-workspace-heading"
+                className="text-lg font-semibold text-[var(--text-primary)]"
+              >
                 Create a workspace
               </h2>
-              <p className="text-xs text-muted">
-                Start fresh with a new workspace and auto-created #general channel.
+              <p className="text-xs text-[var(--text-muted)]">
+                Start fresh with a new workspace and auto-created{" "}
+                <code className="font-mono text-indigo-500 dark:text-indigo-300">#general</code>{" "}
+                channel.
               </p>
             </div>
 
             <form onSubmit={handleCreateSubmit} noValidate className="space-y-4">
               <div className="space-y-1.5">
-                <label
-                  htmlFor="onboarding-ws-name"
-                  className="block text-xs font-semibold text-text"
-                >
+                <label htmlFor="onboarding-ws-name" className={AUTH_LABEL_CLASS}>
                   Workspace name
                 </label>
                 <input
@@ -132,17 +147,21 @@ export function OnboardingView() {
                   placeholder="Acme Engineering"
                   aria-invalid={!!createError}
                   aria-describedby={createError ? "onboarding-create-error" : undefined}
-                  className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm text-text placeholder-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                  className={authInputClass(!!createError)}
                 />
                 {createError && (
                   <p
                     id="onboarding-create-error"
                     role="alert"
-                    className="text-xs text-danger font-medium"
+                    className="text-xs text-rose-500 font-medium"
                   >
                     {createError}
                   </p>
                 )}
+              </div>
+
+              <div className="px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-[11.5px] text-indigo-500 dark:text-indigo-300 truncate">
+                empulz.chat/w/{previewSlug || "workspace"}
               </div>
 
               <Button type="submit" disabled={isCreating} className="w-full gap-2">
@@ -155,26 +174,30 @@ export function OnboardingView() {
           {/* Card 2: Join with an invite link */}
           <section
             aria-labelledby="join-invite-heading"
-            className="bg-surface border border-border rounded-xl p-6 shadow-sm flex flex-col justify-between space-y-5"
+            className="bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-2xl p-6 shadow-2xl flex flex-col justify-between space-y-5"
           >
             <div className="space-y-2">
-              <div className="h-10 w-10 rounded-lg bg-primary/10 border border-primary/20 text-primary flex items-center justify-center">
+              <div className="h-10 w-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-500 dark:text-indigo-400 flex items-center justify-center">
                 <Link2 className="h-5 w-5" />
               </div>
-              <h2 id="join-invite-heading" className="text-lg font-semibold text-text">
+              <h2
+                id="join-invite-heading"
+                className="text-lg font-semibold text-[var(--text-primary)]"
+              >
                 Join with an invite link
               </h2>
-              <p className="text-xs text-muted">
+              <p className="text-xs text-[var(--text-muted)]">
                 Paste a workspace invite link or raw token shared by an admin.
               </p>
             </div>
 
             <form onSubmit={handleJoinSubmit} noValidate className="space-y-4">
+              {joinError && joinError.toLowerCase().includes("too many attempts") && (
+                <AuthAlertBanner message={joinError} />
+              )}
+
               <div className="space-y-1.5">
-                <label
-                  htmlFor="onboarding-invite-token"
-                  className="block text-xs font-semibold text-text"
-                >
+                <label htmlFor="onboarding-invite-token" className={AUTH_LABEL_CLASS}>
                   Invite link or token
                 </label>
                 <input
@@ -186,13 +209,13 @@ export function OnboardingView() {
                   placeholder="http://localhost:5173/invite#t=..."
                   aria-invalid={!!joinError}
                   aria-describedby={joinError ? "onboarding-join-error" : undefined}
-                  className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm text-text placeholder-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                  className={authInputClass(!!joinError, "font-mono text-xs")}
                 />
-                {joinError && (
+                {joinError && !joinError.toLowerCase().includes("too many attempts") && (
                   <p
                     id="onboarding-join-error"
                     role="alert"
-                    className="text-xs text-danger font-medium"
+                    className="text-xs text-rose-500 font-medium"
                   >
                     {joinError}
                   </p>
@@ -207,6 +230,6 @@ export function OnboardingView() {
           </section>
         </div>
       </div>
-    </div>
+    </AuthShell>
   );
 }

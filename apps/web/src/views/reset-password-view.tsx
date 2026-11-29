@@ -1,10 +1,19 @@
 import React, { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { BRAND_NAME, resetPasswordConfirmSchema } from "@empulz/shared";
+import { resetPasswordConfirmSchema } from "@empulz/shared";
 import { CheckCircle2, Eye, EyeOff, Loader2, XCircle } from "lucide-react";
 import { confirmPasswordReset } from "../lib/auth-api";
 import { formatAuthErrorMessage } from "../lib/error-formatter";
 import { useAuthStore } from "../stores/auth";
+import {
+  AUTH_LABEL_CLASS,
+  AuthAlertBanner,
+  AuthBrandHeader,
+  AuthCard,
+  AuthShell,
+  PasswordStrengthMeter,
+  authInputClass,
+} from "../components/auth/auth-shell";
 
 export function ResetPasswordView() {
   const [searchParams] = useSearchParams();
@@ -67,58 +76,49 @@ export function ResetPasswordView() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12 text-text">
-      <div className="w-full max-w-md bg-surface border border-border rounded-xl shadow-xl p-8 space-y-6">
-        <div className="flex flex-col items-center text-center space-y-2">
-          <div className="h-12 w-12 rounded-xl bg-primary text-primary-foreground flex items-center justify-center text-xl font-black shadow-md">
-            E
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-text">{BRAND_NAME}</h1>
-          <p className="text-sm text-muted">Choose a new password</p>
-        </div>
+    <AuthShell>
+      <AuthCard>
+        <AuthBrandHeader badge="reset-password" subtitle="Choose a new password" />
 
         {!token ? (
           <div role="alert" className="space-y-4 text-center py-2">
-            <XCircle className="h-10 w-10 text-danger mx-auto" />
-            <p className="text-sm text-danger">
+            <div className="mx-auto h-12 w-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center">
+              <XCircle className="h-6 w-6 text-rose-500" />
+            </div>
+            <p className="text-sm text-rose-600 dark:text-rose-400">
               Password reset link is missing a valid token. Request a new link to continue.
             </p>
             <Link
               to="/forgot-password"
-              className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+              className="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
             >
               Request Password Reset
             </Link>
           </div>
         ) : succeeded ? (
           <div role="status" className="space-y-4 text-center py-2">
-            <CheckCircle2 className="h-10 w-10 text-success mx-auto" />
+            <div className="mx-auto h-12 w-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
+              <CheckCircle2 className="h-7 w-7 text-emerald-500" />
+            </div>
             <div className="space-y-1">
-              <h2 className="text-lg font-semibold text-text">Password updated</h2>
-              <p className="text-sm text-muted">
+              <h2 className="text-lg font-semibold text-[var(--text-primary)]">Password updated</h2>
+              <p className="text-sm text-[var(--text-secondary)]">
                 Your password has been reset. Please log in with your new password.
               </p>
             </div>
             <Link
               to="/login"
-              className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+              className="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
             >
               Sign In
             </Link>
           </div>
         ) : (
           <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
-            {formError && (
-              <div
-                role="alert"
-                className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-danger text-sm"
-              >
-                {formError}
-              </div>
-            )}
+            {formError && <AuthAlertBanner message={formError} />}
 
             <div className="space-y-1.5">
-              <label htmlFor="new-password" className="block text-xs font-semibold text-text">
+              <label htmlFor="new-password" className={AUTH_LABEL_CLASS}>
                 New Password
               </label>
               <div className="relative">
@@ -134,30 +134,31 @@ export function ResetPasswordView() {
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="At least 10 characters"
-                  className={`w-full px-3 py-2 pr-10 rounded-lg bg-surface border text-sm text-text placeholder-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-                    fieldErrors.newPassword
-                      ? "border-danger focus-visible:ring-danger"
-                      : "border-border"
-                  }`}
+                  className={authInputClass(Boolean(fieldErrors.newPassword), "pr-10 font-mono")}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute inset-y-0 right-0 px-3 flex items-center text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-r-lg"
+                  className="absolute inset-y-0 right-0 px-3 flex items-center text-[var(--text-muted)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-r-lg cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
+              <PasswordStrengthMeter password={newPassword} />
               {fieldErrors.newPassword && (
-                <p id="new-password-error" role="alert" className="text-xs text-danger font-medium">
+                <p
+                  id="new-password-error"
+                  role="alert"
+                  className="text-xs text-rose-500 font-medium"
+                >
                   {fieldErrors.newPassword}
                 </p>
               )}
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="confirm-password" className="block text-xs font-semibold text-text">
+              <label htmlFor="confirm-password" className={AUTH_LABEL_CLASS}>
                 Confirm New Password
               </label>
               <input
@@ -172,15 +173,13 @@ export function ResetPasswordView() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter your new password"
-                className={`w-full px-3 py-2 rounded-lg bg-surface border text-sm text-text placeholder-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-                  fieldErrors.confirm ? "border-danger focus-visible:ring-danger" : "border-border"
-                }`}
+                className={authInputClass(Boolean(fieldErrors.confirm), "font-mono")}
               />
               {fieldErrors.confirm && (
                 <p
                   id="confirm-password-error"
                   role="alert"
-                  className="text-xs text-danger font-medium"
+                  className="text-xs text-rose-500 font-medium"
                 >
                   {fieldErrors.confirm}
                 </p>
@@ -191,7 +190,7 @@ export function ResetPasswordView() {
               type="submit"
               disabled={isSubmitting}
               aria-busy={isSubmitting}
-              className="w-full py-2.5 px-4 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
             >
               {isSubmitting ? (
                 <>
@@ -204,7 +203,7 @@ export function ResetPasswordView() {
             </button>
           </form>
         )}
-      </div>
-    </div>
+      </AuthCard>
+    </AuthShell>
   );
 }

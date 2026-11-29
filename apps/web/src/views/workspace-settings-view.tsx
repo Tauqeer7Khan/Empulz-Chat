@@ -7,12 +7,14 @@ import {
   Check,
   Copy,
   GitBranch,
-  Link2,
   Loader2,
   LogOut,
   Mail,
+  Puzzle,
   ScrollText,
+  Shield,
   ShieldAlert,
+  Sparkles,
   Trash2,
   Users,
 } from "lucide-react";
@@ -49,6 +51,15 @@ import { useAuthStore } from "../stores/auth";
 import { setWorkspacePresenceSnapshot, useRealtimeStore } from "../stores/realtime";
 import { useUiStore } from "../stores/ui";
 
+type SettingsTab = "overview" | "members" | "invites" | "integrations" | "audit-logs";
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0]}${parts[1]![0]}`.toUpperCase();
+}
+
 export function WorkspaceSettingsView() {
   const { workspaceId } = useParams<{ workspaceId: string }>();
   const location = useLocation();
@@ -61,8 +72,6 @@ export function WorkspaceSettingsView() {
     workspaceId ? s.presenceByWorkspace[workspaceId] : undefined,
   );
 
-  const [activeTab, setActiveTab] = useState<"members" | "invites" | "audit-logs">("members");
-  const [actionError, setActionError] = useState<string | null>(null);
   const [githubConnectedBanner, setGithubConnectedBanner] = useState(() => {
     const searchStr =
       location.search || (typeof window !== "undefined" ? window.location.search : "");
@@ -73,6 +82,16 @@ export function WorkspaceSettingsView() {
       location.search || (typeof window !== "undefined" ? window.location.search : "");
     return new URLSearchParams(searchStr).get("google") === "connected";
   });
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
+    const searchStr =
+      location.search || (typeof window !== "undefined" ? window.location.search : "");
+    const params = new URLSearchParams(searchStr);
+    if (params.get("github") === "connected" || params.get("google") === "connected") {
+      return "integrations";
+    }
+    return "members";
+  });
+  const [actionError, setActionError] = useState<string | null>(null);
   const handledOAuthReturnRef = useRef(false);
   const [isGitHubPending, setIsGitHubPending] = useState(false);
   const [isGooglePending, setIsGooglePending] = useState(false);
@@ -383,7 +402,10 @@ export function WorkspaceSettingsView() {
 
   if (workspacesQuery.isLoading || !activeWorkspace) {
     return (
-      <div role="status" className="flex-1 flex items-center justify-center p-6 text-sm text-muted">
+      <div
+        role="status"
+        className="flex-1 flex items-center justify-center p-6 text-sm text-[var(--text-muted)]"
+      >
         Loading workspace settings...
       </div>
     );
@@ -391,11 +413,14 @@ export function WorkspaceSettingsView() {
 
   const members = membersQuery.data ?? [];
   const invites = invitesQuery.data ?? [];
-  const joinedChannels = (channelsQuery.data ?? []).filter((c) => c.isMember);
+  const allChannels = channelsQuery.data ?? [];
+  const joinedChannels = allChannels.filter((c) => c.isMember);
   const effectiveFeedChannelId =
     feedChannelId && joinedChannels.some((c) => c.id === feedChannelId)
       ? feedChannelId
       : (joinedChannels[0]?.id ?? "");
+
+  const onlineCount = members.filter((m) => Boolean(presenceMap?.[m.id])).length;
 
   const handlePostGitHubFeed = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -424,32 +449,79 @@ export function WorkspaceSettingsView() {
     }
   };
 
+  const tabs: {
+    id: SettingsTab;
+    label: string;
+    icon: React.ReactNode;
+    visible: boolean;
+  }[] = [
+    {
+      id: "overview",
+      label: "Overview",
+      icon: <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />,
+      visible: true,
+    },
+    {
+      id: "members",
+      label: `Members (${members.length})`,
+      icon: <Users className="h-3.5 w-3.5" aria-hidden="true" />,
+      visible: true,
+    },
+    {
+      id: "invites",
+      label: "Invites & SMTP",
+      icon: <Mail className="h-3.5 w-3.5" aria-hidden="true" />,
+      visible: canManageInvites,
+    },
+    {
+      id: "integrations",
+      label: "Integrations (2)",
+      icon: <Puzzle className="h-3.5 w-3.5" aria-hidden="true" />,
+      visible: true,
+    },
+    {
+      id: "audit-logs",
+      label: "Audit Logs",
+      icon: <ScrollText className="h-3.5 w-3.5" aria-hidden="true" />,
+      visible: canManageInvites,
+    },
+  ];
+
   return (
-    <div className="flex flex-1 overflow-hidden min-h-0 bg-background text-text">
+    <div className="flex flex-1 overflow-hidden min-h-0 bg-[var(--bg-canvas)] text-[var(--text-primary)] select-text">
       <WorkspaceRail workspaces={workspaces} activeWorkspaceId={workspaceId} />
 
-      <main id="main-content" className="flex-1 overflow-y-auto p-6">
-        <div className="max-w-3xl mx-auto space-y-6">
-          <div className="flex items-center justify-between gap-4 border-b border-border pb-4">
-            <div className="space-y-1">
-              <Link
-                to={`/w/${workspaceId}`}
-                className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-text"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Back to {activeWorkspace.name}
-              </Link>
-              <h1 className="text-xl font-bold text-text">{activeWorkspace.name} Settings</h1>
-            </div>
-            <span className="text-xs px-2.5 py-1 rounded-full bg-surface border border-border text-muted uppercase tracking-wider font-semibold">
-              Your role: {myRole}
-            </span>
+      <main id="main-content" className="flex-1 overflow-y-auto">
+        {/* Sticky 56px Header */}
+        <header className="h-[56px] px-6 border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex items-center justify-between gap-4 sticky top-0 z-10">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link
+              to={`/w/${workspaceId}`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] text-[12.5px] font-medium text-[var(--text-primary)] transition-colors shrink-0"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Back to {activeWorkspace.name}</span>
+            </Link>
+            <div className="h-4 w-px bg-[var(--border-hairline)] shrink-0" />
+            <h1 className="text-[14.5px] font-semibold text-[var(--text-primary)] flex items-center gap-2 truncate">
+              <span className="truncate">{activeWorkspace.name} Settings</span>
+              <span className="hidden md:inline-block px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/25 font-mono text-[11px] text-indigo-500 dark:text-indigo-300">
+                /w/{activeWorkspace.slug}/settings
+              </span>
+            </h1>
           </div>
 
+          <span className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)] uppercase tracking-wider font-mono font-semibold shrink-0">
+            <Shield className="h-3 w-3 text-emerald-500 dark:text-emerald-400" aria-hidden="true" />
+            Your role: {myRole}
+          </span>
+        </header>
+
+        <div className="max-w-5xl mx-auto p-6 space-y-6">
           {actionError && (
             <div
               role="alert"
-              className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-danger text-sm"
+              className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-sm"
             >
               {actionError}
             </div>
@@ -489,381 +561,254 @@ export function WorkspaceSettingsView() {
             </div>
           )}
 
-          {/* Integrations Section */}
-          <section aria-label="Integrations" className="space-y-3">
-            <h2 className="text-sm font-semibold text-text">Integrations</h2>
-            <div
-              data-testid="integration-github"
-              className="bg-surface border border-border rounded-xl p-4 space-y-4"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <GitBranch className="h-4 w-4 text-text" />
-                    <span className="text-sm font-semibold text-text">GitHub</span>
-                    {githubStatusQuery.data && !githubStatusQuery.data.configured ? (
-                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-background border border-border text-muted">
-                        Not configured on server
-                      </span>
-                    ) : githubStatusQuery.data?.connected ? (
-                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-medium">
-                        Connected as @{githubStatusQuery.data.externalUsername}
-                      </span>
-                    ) : githubStatusQuery.isSuccess ? (
-                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-background border border-border text-muted">
-                        Not connected
-                      </span>
-                    ) : null}
-                  </div>
-
-                  {githubStatusQuery.isLoading ? (
-                    <p className="text-xs text-muted">Checking GitHub connection status...</p>
-                  ) : githubStatusQuery.data && !githubStatusQuery.data.configured ? (
-                    <p className="text-xs text-muted">
-                      GitHub OAuth is not configured on this server. Ask an operator to set GitHub
-                      OAuth credentials.
-                    </p>
-                  ) : githubStatusQuery.data?.connected ? (
-                    <p className="text-xs text-muted">
-                      {githubStatusQuery.data.scopes
-                        ? `Scopes: ${githubStatusQuery.data.scopes}`
-                        : "Connected for private issue, PR, and repository link previews."}
-                    </p>
-                  ) : (
-                    <p className="text-xs text-muted">
-                      Connect your GitHub account to unfurl private repositories, issues, and pull
-                      requests in chat.
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {githubStatusQuery.data?.connected ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={isGitHubPending}
-                      onClick={() => void handleDisconnectGitHub()}
-                      className="gap-1.5"
-                    >
-                      {isGitHubPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      Disconnect
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      disabled={
-                        isGitHubPending ||
-                        githubStatusQuery.isLoading ||
-                        githubStatusQuery.data?.configured === false
-                      }
-                      onClick={() => void handleConnectGitHub()}
-                      className="gap-1.5"
-                    >
-                      {isGitHubPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      Connect GitHub
-                    </Button>
-                  )}
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-border/60 space-y-2.5">
-                <h3 className="text-xs font-semibold text-text">
-                  Post Repo Activity Feed to Channel
-                </h3>
-                {joinedChannels.length === 0 ? (
-                  <p className="text-xs text-muted">
-                    Join a channel to post repository activity feeds.
-                  </p>
-                ) : (
-                  <form
-                    onSubmit={handlePostGitHubFeed}
-                    className="flex flex-wrap items-end gap-2.5"
-                  >
-                    <label className="space-y-1 flex-1 min-w-[180px]">
-                      <span className="block text-[11px] font-medium text-muted">Repository</span>
-                      <input
-                        type="text"
-                        data-testid="github-feed-repo-input"
-                        value={feedRepo}
-                        onChange={(e) => setFeedRepo(e.target.value)}
-                        placeholder="facebook/react"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                      />
-                    </label>
-
-                    <label className="space-y-1 min-w-[160px]">
-                      <span className="block text-[11px] font-medium text-muted">Channel</span>
-                      <select
-                        data-testid="github-feed-channel-select"
-                        aria-label="Target channel for GitHub feed"
-                        value={effectiveFeedChannelId}
-                        onChange={(e) => setFeedChannelId(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                      >
-                        {joinedChannels.map((ch) => (
-                          <option key={ch.id} value={ch.id}>
-                            {ch.type === "dm"
-                              ? `DM: ${ch.otherUser?.displayName ?? "Direct Message"}`
-                              : `#${ch.name}`}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    <Button
-                      type="submit"
-                      size="sm"
-                      variant="outline"
-                      data-testid="github-feed-submit-btn"
-                      disabled={isPostingFeed || !feedRepo.trim() || !effectiveFeedChannelId}
-                      className="gap-1.5 text-xs"
-                    >
-                      {isPostingFeed && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      Post Activity Feed
-                    </Button>
-                  </form>
-                )}
-
-                {feedSuccessMessage && (
-                  <p
-                    role="status"
-                    className="text-xs text-emerald-700 dark:text-emerald-300 font-medium"
-                  >
-                    {feedSuccessMessage}
-                  </p>
-                )}
-                {feedErrorMessage && (
-                  <p role="alert" className="text-xs text-danger">
-                    {feedErrorMessage}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div
-              data-testid="integration-google-calendar"
-              className="bg-surface border border-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-4"
-            >
-              <div className="space-y-1 max-w-xl">
-                <div className="flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-text" />
-                  <span className="text-sm font-semibold text-text">Google Calendar</span>
-                  {googleStatusQuery.data && !googleStatusQuery.data.configured ? (
-                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-background border border-border text-muted">
-                      Not configured on server
-                    </span>
-                  ) : googleStatusQuery.data?.connected ? (
-                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-medium">
-                      Connected as {googleStatusQuery.data.accountEmail ?? "Google account"}
-                    </span>
-                  ) : googleStatusQuery.isSuccess ? (
-                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-background border border-border text-muted">
-                      Not connected
-                    </span>
-                  ) : null}
-                </div>
-
-                {googleStatusQuery.isLoading ? (
-                  <p className="text-xs text-muted">Checking Google Calendar status...</p>
-                ) : googleStatusQuery.data && !googleStatusQuery.data.configured ? (
-                  <p className="text-xs text-muted">
-                    Google Calendar OAuth is not configured on this server. Ask an operator to set
-                    Google OAuth credentials.
-                  </p>
-                ) : (
-                  <p className="text-xs text-muted">
-                    Automatically sets your status to 📅 &apos;In a meeting&apos; during scheduled
-                    Google Calendar events without overriding your manual status.
-                  </p>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                {googleStatusQuery.data?.connected ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={isGooglePending}
-                    onClick={() => void handleDisconnectGoogle()}
-                    className="gap-1.5"
-                  >
-                    {isGooglePending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    Disconnect
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    disabled={
-                      isGooglePending ||
-                      googleStatusQuery.isLoading ||
-                      googleStatusQuery.data?.configured === false
-                    }
-                    onClick={() => void handleConnectGoogle()}
-                    className="gap-1.5"
-                  >
-                    {isGooglePending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    Connect Google Calendar
-                  </Button>
-                )}
-              </div>
-            </div>
-          </section>
-
-          {/* Tabs */}
+          {/* Horizontal Tab Switcher */}
           <div
             role="tablist"
             aria-label="Workspace settings sections"
-            className="flex gap-2 border-b border-border"
+            className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-[var(--bg-sidebar)] border border-[var(--border-hairline)]"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "members"}
-              onClick={() => setActiveTab("members")}
-              className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
-                activeTab === "members"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted hover:text-text"
-              }`}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Users className="h-4 w-4" />
-                Members
-              </span>
-            </button>
-
-            {canManageInvites && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "invites"}
-                onClick={() => setActiveTab("invites")}
-                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
-                  activeTab === "invites"
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted hover:text-text"
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Link2 className="h-4 w-4" />
-                  Invites
-                </span>
-              </button>
-            )}
-
-            {canManageInvites && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "audit-logs"}
-                onClick={() => setActiveTab("audit-logs")}
-                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
-                  activeTab === "audit-logs"
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted hover:text-text"
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <ScrollText className="h-4 w-4" />
-                  Audit Logs
-                </span>
-              </button>
-            )}
+            {tabs
+              .filter((t) => t.visible)
+              .map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === t.id}
+                  onClick={() => setActiveTab(t.id)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-colors cursor-pointer ${
+                    activeTab === t.id
+                      ? "bg-indigo-600 text-white shadow-xs"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                  }`}
+                >
+                  {t.icon}
+                  <span>{t.label}</span>
+                </button>
+              ))}
           </div>
+
+          {/* Overview Tab */}
+          {activeTab === "overview" && (
+            <section aria-label="Overview" className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="md:col-span-2 p-5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-4">
+                <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+                  Workspace Identity &amp; Routing
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="overview-ws-name"
+                      className="block text-[11px] font-mono uppercase text-[var(--text-muted)] mb-1"
+                    >
+                      Workspace Name
+                    </label>
+                    <input
+                      id="overview-ws-name"
+                      type="text"
+                      readOnly
+                      value={activeWorkspace.name}
+                      className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[13.5px] text-[var(--text-primary)]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="overview-ws-slug"
+                      className="block text-[11px] font-mono uppercase text-[var(--text-muted)] mb-1"
+                    >
+                      Canonical URL Slug
+                    </label>
+                    <input
+                      id="overview-ws-slug"
+                      type="text"
+                      readOnly
+                      value={`empulz.chat/w/${activeWorkspace.slug}`}
+                      className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-[12.5px] text-[var(--text-muted)]"
+                    />
+                  </div>
+                </div>
+                <div className="pt-3 border-t border-[var(--border-hairline)] grid grid-cols-3 gap-3 text-center">
+                  <div className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)]">
+                    <div className="text-xl font-bold font-mono text-[var(--text-primary)] tabular-nums">
+                      {members.length}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)]">Workspace Members</div>
+                  </div>
+                  <div className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)]">
+                    <div className="text-xl font-bold font-mono text-emerald-500 dark:text-emerald-400 tabular-nums">
+                      {onlineCount}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)]">Online Now</div>
+                  </div>
+                  <div className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)]">
+                    <div className="text-xl font-bold font-mono text-indigo-500 dark:text-indigo-400 tabular-nums">
+                      {allChannels.length}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)]">Channels</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-4">
+                <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+                  Storage &amp; Governance
+                </h2>
+                <div className="space-y-2 text-[12px] text-[var(--text-secondary)]">
+                  <div className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-[11.5px] flex items-center justify-between">
+                    <span className="text-[var(--text-muted)]">Created</span>
+                    <span className="text-[var(--text-primary)]">
+                      {new Date(activeWorkspace.createdAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                  <p>• Max upload per file: 10 MB (up to 5 files/message)</p>
+                  <p>• Row-Level Security (RLS) tenant isolation active</p>
+                  <p>• Signed S3/R2 &amp; local attachment streaming supported</p>
+                </div>
+              </div>
+            </section>
+          )}
 
           {/* Members Tab */}
           {activeTab === "members" && (
             <section aria-label="Members" className="space-y-6">
               {membersQuery.isLoading ? (
-                <div role="status" className="text-sm text-muted">
+                <div role="status" className="text-sm text-[var(--text-muted)]">
                   Loading members...
                 </div>
               ) : membersQuery.isError ? (
                 <div role="alert" className="space-y-2">
-                  <p className="text-sm text-danger">Failed to load members.</p>
+                  <p className="text-sm text-rose-500">Failed to load members.</p>
                   <Button size="sm" variant="outline" onClick={() => membersQuery.refetch()}>
                     Retry
                   </Button>
                 </div>
               ) : (
-                <div className="bg-surface border border-border rounded-xl divide-y divide-border">
-                  {members.map((member) => {
-                    const isSelf = member.id === currentUserId;
-                    const canChangeRole = isOwner && !isSelf;
-                    const canRemove =
-                      !isSelf &&
-                      (isOwner || (hasRole(myRole, "admin") && !hasRole(member.role, "admin")));
+                <div className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] overflow-hidden shadow-sm">
+                  <div className="px-5 py-4 border-b border-[var(--border-hairline)]">
+                    <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+                      Workspace Member Governance
+                    </h2>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      Manage RBAC roles (Owner, Admin, Member) or remove workspace members.
+                    </p>
+                  </div>
 
-                    return (
-                      <div
-                        key={member.id}
-                        className="p-4 flex flex-wrap items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <PresenceDot online={Boolean(presenceMap?.[member.id])} />
-                            <span className="font-medium text-sm text-text">
-                              {member.displayName}
-                            </span>
-                            {isSelf && (
-                              <span className="text-[11px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-medium">
-                                You
-                              </span>
-                            )}
-                            <span className="text-[11px] px-2 py-0.5 rounded bg-background border border-border text-muted uppercase tracking-wider">
-                              {member.role}
-                            </span>
-                          </div>
-                          {member.email && (
-                            <p className="text-xs text-muted mt-0.5">{member.email}</p>
-                          )}
-                        </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-[13px]">
+                      <thead>
+                        <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)] font-mono text-[11px] uppercase text-[var(--text-muted)]">
+                          <th className="py-3 px-4">Member</th>
+                          <th className="py-3 px-4">Role (RBAC)</th>
+                          <th className="py-3 px-4">Presence &amp; Status</th>
+                          <th className="py-3 px-4">Joined</th>
+                          <th className="py-3 px-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--border-hairline)]">
+                        {members.map((member) => {
+                          const isSelf = member.id === currentUserId;
+                          const canChangeRole = isOwner && !isSelf;
+                          const canRemove =
+                            !isSelf &&
+                            (isOwner ||
+                              (hasRole(myRole, "admin") && !hasRole(member.role, "admin")));
+                          const isOnline = Boolean(presenceMap?.[member.id]);
 
-                        <div className="flex items-center gap-2">
-                          {canChangeRole && (
-                            <select
-                              aria-label={`Role for ${member.displayName}`}
-                              value={member.role}
-                              onChange={(e) =>
-                                handleRoleChange(member.id, e.target.value as WorkspaceRole)
-                              }
-                              className="px-2.5 py-1.5 rounded-md bg-background border border-border text-xs text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                            >
-                              {WORKSPACE_ROLES.map((r) => (
-                                <option key={r} value={r}>
-                                  {r}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-
-                          {canRemove && (
-                            <Button
-                              size="sm"
-                              variant="danger"
-                              onClick={() => handleRemoveMember(member.id, member.displayName)}
-                              className="gap-1 text-xs"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              Remove
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
+                          return (
+                            <tr key={member.id} className="hover:bg-[var(--bg-hover)]">
+                              <td className="py-3 px-4">
+                                <div className="flex items-center gap-2.5">
+                                  <div className="w-8 h-8 rounded-lg bg-indigo-600/90 text-white flex items-center justify-center text-xs font-semibold shrink-0">
+                                    {getInitials(member.displayName)}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-semibold text-[var(--text-primary)] truncate">
+                                        {member.displayName}
+                                      </span>
+                                      {isSelf && (
+                                        <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-medium">
+                                          You
+                                        </span>
+                                      )}
+                                    </div>
+                                    {member.email && (
+                                      <div className="font-mono text-[11.5px] text-[var(--text-muted)] truncate">
+                                        {member.email}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4">
+                                {canChangeRole ? (
+                                  <select
+                                    aria-label={`Role for ${member.displayName}`}
+                                    value={member.role}
+                                    onChange={(e) =>
+                                      handleRoleChange(member.id, e.target.value as WorkspaceRole)
+                                    }
+                                    className="px-2.5 py-1 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                  >
+                                    {WORKSPACE_ROLES.map((r) => (
+                                      <option key={r} value={r}>
+                                        {r}
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <span className="text-[11px] px-2 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-[var(--text-secondary)] uppercase tracking-wider">
+                                    {member.role}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                                  <PresenceDot online={isOnline} />
+                                  <span>
+                                    {member.customStatusText
+                                      ? `${member.customStatusEmoji ?? ""} ${member.customStatusText}`.trim()
+                                      : isOnline
+                                        ? "online"
+                                        : "offline"}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 font-mono text-[11.5px] text-[var(--text-muted)] whitespace-nowrap">
+                                {new Date(member.joinedAt).toLocaleDateString()}
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                {canRemove && (
+                                  <Button
+                                    size="sm"
+                                    variant="danger"
+                                    onClick={() =>
+                                      handleRemoveMember(member.id, member.displayName)
+                                    }
+                                    className="gap-1 text-xs"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    Remove
+                                  </Button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
 
               {/* Leave Workspace */}
-              <div className="p-4 rounded-xl border border-danger/30 bg-danger/5 flex flex-wrap items-center justify-between gap-4">
+              <div className="p-4 rounded-xl border border-rose-500/30 bg-rose-500/5 flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1">
-                  <div className="flex items-center gap-1.5 text-sm font-semibold text-text">
-                    <ShieldAlert className="h-4 w-4 text-danger" />
+                  <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
+                    <ShieldAlert className="h-4 w-4 text-rose-500" />
                     Leave workspace
                   </div>
-                  <p className="text-xs text-muted">
+                  <p className="text-xs text-[var(--text-muted)]">
                     Leaving removes your access to channels in {activeWorkspace.name}.
                   </p>
                 </div>
@@ -883,106 +828,127 @@ export function WorkspaceSettingsView() {
           {/* Invites Tab (Admin+) */}
           {activeTab === "invites" && canManageInvites && (
             <section aria-label="Invites" className="space-y-6">
-              <form
-                onSubmit={handleSendEmailInvite}
-                className="bg-surface border border-border rounded-xl p-5 space-y-4"
-              >
-                <div className="flex items-center gap-2">
-                  <Mail className="h-4 w-4 text-primary" aria-hidden="true" />
-                  <h2 className="text-sm font-semibold text-text">Invite by Email</h2>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="space-y-1 sm:col-span-2">
-                    <label htmlFor="invite-email" className="block text-xs font-medium text-text">
-                      Email address
-                    </label>
-                    <input
-                      id="invite-email"
-                      type="email"
-                      required
-                      value={inviteEmail}
-                      onChange={(e) => setInviteEmail(e.target.value)}
-                      placeholder="teammate@company.com"
-                      className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm text-text"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label htmlFor="invite-role" className="block text-xs font-medium text-text">
-                      Role
-                    </label>
-                    <select
-                      id="invite-role"
-                      value={inviteRole}
-                      onChange={(e) => setInviteRole(e.target.value as "member" | "admin")}
-                      className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm text-text"
-                    >
-                      <option value="member">Member</option>
-                      <option value="admin">Admin</option>
-                    </select>
-                  </div>
-                </div>
-                <Button
-                  type="submit"
-                  disabled={isSendingEmailInvite || !inviteEmail.trim()}
-                  className="gap-1.5"
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <form
+                  onSubmit={handleSendEmailInvite}
+                  className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-5 space-y-4 shadow-sm"
                 >
-                  {isSendingEmailInvite && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Send Invite
-                </Button>
-              </form>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Mail className="h-4 w-4 text-indigo-500" aria-hidden="true" />
+                      <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+                        Invite by Email
+                      </h2>
+                    </div>
+                    <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono text-[10.5px]">
+                      SMTP Dispatcher
+                    </span>
+                  </div>
 
-              <form
-                onSubmit={handleCreateInvite}
-                className="bg-surface border border-border rounded-xl p-5 space-y-4"
-              >
-                <h2 className="text-sm font-semibold text-text">Create invite link</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="invite-max-uses"
-                      className="block text-xs font-medium text-text"
-                    >
-                      Max uses (optional)
-                    </label>
-                    <input
-                      id="invite-max-uses"
-                      type="number"
-                      min={1}
-                      value={maxUsesInput}
-                      onChange={(e) => setMaxUsesInput(e.target.value)}
-                      placeholder="Unlimited"
-                      className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm text-text"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="space-y-1 sm:col-span-2">
+                      <label
+                        htmlFor="invite-email"
+                        className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+                      >
+                        Email address
+                      </label>
+                      <input
+                        id="invite-email"
+                        type="email"
+                        required
+                        value={inviteEmail}
+                        onChange={(e) => setInviteEmail(e.target.value)}
+                        placeholder="teammate@company.com"
+                        className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="invite-role"
+                        className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+                      >
+                        Role
+                      </label>
+                      <select
+                        id="invite-role"
+                        value={inviteRole}
+                        onChange={(e) => setInviteRole(e.target.value as "member" | "admin")}
+                        className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)]"
+                      >
+                        <option value="member">Member</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <label htmlFor="invite-expires" className="block text-xs font-medium text-text">
-                      Expires in hours (1-168)
-                    </label>
-                    <input
-                      id="invite-expires"
-                      type="number"
-                      min={1}
-                      max={168}
-                      value={expiresHoursInput}
-                      onChange={(e) => setExpiresHoursInput(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm text-text"
-                    />
+                  <Button
+                    type="submit"
+                    disabled={isSendingEmailInvite || !inviteEmail.trim()}
+                    className="gap-1.5"
+                  >
+                    {isSendingEmailInvite && <Loader2 className="h-4 w-4 animate-spin" />}
+                    Send Invite
+                  </Button>
+                </form>
+
+                <form
+                  onSubmit={handleCreateInvite}
+                  className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-5 space-y-4 shadow-sm"
+                >
+                  <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+                    Create invite link
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="invite-max-uses"
+                        className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+                      >
+                        Max uses (optional)
+                      </label>
+                      <input
+                        id="invite-max-uses"
+                        type="number"
+                        min={1}
+                        value={maxUsesInput}
+                        onChange={(e) => setMaxUsesInput(e.target.value)}
+                        placeholder="Unlimited"
+                        className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="invite-expires"
+                        className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+                      >
+                        Expires in hours (1-168)
+                      </label>
+                      <input
+                        id="invite-expires"
+                        type="number"
+                        min={1}
+                        max={168}
+                        value={expiresHoursInput}
+                        onChange={(e) => setExpiresHoursInput(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)]"
+                      />
+                    </div>
                   </div>
-                </div>
-                <Button type="submit" disabled={isCreatingInvite} className="gap-1.5">
-                  {isCreatingInvite && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Create invite
-                </Button>
-              </form>
+                  <Button type="submit" disabled={isCreatingInvite} className="gap-1.5">
+                    {isCreatingInvite && <Loader2 className="h-4 w-4 animate-spin" />}
+                    Create invite
+                  </Button>
+                </form>
+              </div>
 
               {/* Show full invite link ONCE */}
               {createdInviteLink && (
                 <div
                   role="status"
-                  className="p-4 rounded-xl border border-primary/40 bg-primary/5 space-y-2"
+                  className="p-4 rounded-xl border border-indigo-500/40 bg-indigo-500/10 space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-primary">
+                    <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-300">
                       Invite created — copy it now, it won&apos;t be shown again.
                     </span>
                     <Button
@@ -999,7 +965,7 @@ export function WorkspaceSettingsView() {
                       {copied ? "Copied" : "Copy"}
                     </Button>
                   </div>
-                  <code className="block p-2.5 rounded bg-background border border-border text-xs break-all select-all">
+                  <code className="block p-2.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-xs break-all select-all">
                     {createdInviteLink}
                   </code>
                 </div>
@@ -1007,13 +973,15 @@ export function WorkspaceSettingsView() {
 
               {/* Existing invites list (no tokens) */}
               <div className="space-y-2">
-                <h2 className="text-sm font-semibold text-text">Existing invites</h2>
+                <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                  Existing invites
+                </h2>
                 {invitesQuery.isLoading ? (
-                  <p className="text-xs text-muted">Loading invites...</p>
+                  <p className="text-xs text-[var(--text-muted)]">Loading invites...</p>
                 ) : invites.length === 0 ? (
-                  <p className="text-xs text-muted">No invites created yet.</p>
+                  <p className="text-xs text-[var(--text-muted)]">No invites created yet.</p>
                 ) : (
-                  <div className="bg-surface border border-border rounded-xl divide-y divide-border">
+                  <div className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl divide-y divide-[var(--border-hairline)]">
                     {invites.map((inv) => {
                       const isRevoked = Boolean(inv.revokedAt);
                       const isAccepted = Boolean(inv.acceptedAt);
@@ -1028,21 +996,21 @@ export function WorkspaceSettingsView() {
                         >
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono text-text">
+                              <span className="font-mono text-[var(--text-primary)]">
                                 {inv.email || `${inv.id.slice(0, 8)}...`}
                               </span>
                               {inv.role && (
-                                <span className="px-2 py-0.5 rounded bg-background border border-border text-muted uppercase">
+                                <span className="px-2 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)] uppercase font-mono">
                                   {inv.role}
                                 </span>
                               )}
                               <span
-                                className={`px-2 py-0.5 rounded font-medium ${
+                                className={`px-2 py-0.5 rounded font-mono font-medium ${
                                   isActive
-                                    ? "bg-primary/10 text-primary"
+                                    ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300"
                                     : isAccepted
                                       ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                                      : "bg-danger/10 text-danger"
+                                      : "bg-rose-500/15 text-rose-600 dark:text-rose-300"
                                 }`}
                               >
                                 {isAccepted
@@ -1056,7 +1024,7 @@ export function WorkspaceSettingsView() {
                                         : "Active"}
                               </span>
                             </div>
-                            <p className="text-muted">
+                            <p className="text-[var(--text-muted)] font-mono text-[11px]">
                               Uses: {inv.useCount} / {inv.maxUses ?? "∞"} • Expires:{" "}
                               {new Date(inv.expiresAt).toLocaleString()}
                             </p>
@@ -1076,6 +1044,252 @@ export function WorkspaceSettingsView() {
                     })}
                   </div>
                 )}
+              </div>
+            </section>
+          )}
+
+          {/* Integrations Tab */}
+          {activeTab === "integrations" && (
+            <section aria-label="Integrations" className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {/* GitHub Card */}
+              <div
+                data-testid="integration-github"
+                className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-5 space-y-4 shadow-sm"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-700 flex items-center justify-center shrink-0">
+                      <GitBranch className="h-5 w-5 text-indigo-400" />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[14.5px] font-semibold text-[var(--text-primary)]">
+                          GitHub
+                        </span>
+                        {githubStatusQuery.data && !githubStatusQuery.data.configured ? (
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
+                            Not configured on server
+                          </span>
+                        ) : githubStatusQuery.data?.connected ? (
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-medium">
+                            Connected as @{githubStatusQuery.data.externalUsername}
+                          </span>
+                        ) : githubStatusQuery.isSuccess ? (
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
+                            Not connected
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {githubStatusQuery.isLoading ? (
+                        <p className="text-xs text-[var(--text-muted)]">
+                          Checking GitHub connection status...
+                        </p>
+                      ) : githubStatusQuery.data && !githubStatusQuery.data.configured ? (
+                        <p className="text-xs text-[var(--text-muted)]">
+                          GitHub OAuth is not configured on this server. Ask an operator to set
+                          GitHub OAuth credentials.
+                        </p>
+                      ) : githubStatusQuery.data?.connected ? (
+                        <p className="text-xs text-[var(--text-muted)]">
+                          {githubStatusQuery.data.scopes
+                            ? `Scopes: ${githubStatusQuery.data.scopes}`
+                            : "Connected for private issue, PR, and repository link previews."}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-[var(--text-muted)]">
+                          Connect your GitHub account to unfurl private repositories, issues, and
+                          pull requests in chat.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {githubStatusQuery.data?.connected ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={isGitHubPending}
+                        onClick={() => void handleDisconnectGitHub()}
+                        className="gap-1.5"
+                      >
+                        {isGitHubPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        Disconnect
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        disabled={
+                          isGitHubPending ||
+                          githubStatusQuery.isLoading ||
+                          githubStatusQuery.data?.configured === false
+                        }
+                        onClick={() => void handleConnectGitHub()}
+                        className="gap-1.5"
+                      >
+                        {isGitHubPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        Connect GitHub
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-[var(--border-hairline)] space-y-2.5">
+                  <h3 className="text-xs font-semibold text-[var(--text-primary)]">
+                    Post Repo Activity Feed to Channel
+                  </h3>
+                  {joinedChannels.length === 0 ? (
+                    <p className="text-xs text-[var(--text-muted)]">
+                      Join a channel to post repository activity feeds.
+                    </p>
+                  ) : (
+                    <form
+                      onSubmit={handlePostGitHubFeed}
+                      className="flex flex-wrap items-end gap-2.5"
+                    >
+                      <label className="space-y-1 flex-1 min-w-[160px]">
+                        <span className="block text-[11px] font-mono uppercase text-[var(--text-muted)]">
+                          Repository
+                        </span>
+                        <input
+                          type="text"
+                          data-testid="github-feed-repo-input"
+                          value={feedRepo}
+                          onChange={(e) => setFeedRepo(e.target.value)}
+                          placeholder="facebook/react"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        />
+                      </label>
+
+                      <label className="space-y-1 min-w-[150px]">
+                        <span className="block text-[11px] font-mono uppercase text-[var(--text-muted)]">
+                          Channel
+                        </span>
+                        <select
+                          data-testid="github-feed-channel-select"
+                          aria-label="Target channel for GitHub feed"
+                          value={effectiveFeedChannelId}
+                          onChange={(e) => setFeedChannelId(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        >
+                          {joinedChannels.map((ch) => (
+                            <option key={ch.id} value={ch.id}>
+                              {ch.type === "dm"
+                                ? `DM: ${ch.otherUser?.displayName ?? "Direct Message"}`
+                                : `#${ch.name}`}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <Button
+                        type="submit"
+                        size="sm"
+                        variant="outline"
+                        data-testid="github-feed-submit-btn"
+                        disabled={isPostingFeed || !feedRepo.trim() || !effectiveFeedChannelId}
+                        className="gap-1.5 text-xs"
+                      >
+                        {isPostingFeed && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        Post Activity Feed
+                      </Button>
+                    </form>
+                  )}
+
+                  {feedSuccessMessage && (
+                    <p
+                      role="status"
+                      className="text-xs text-emerald-700 dark:text-emerald-300 font-medium"
+                    >
+                      {feedSuccessMessage}
+                    </p>
+                  )}
+                  {feedErrorMessage && (
+                    <p role="alert" className="text-xs text-rose-500">
+                      {feedErrorMessage}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Google Calendar Card */}
+              <div
+                data-testid="integration-google-calendar"
+                className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-5 flex flex-col justify-between gap-4 shadow-sm"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 max-w-xl">
+                    <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0">
+                      <Calendar className="h-5 w-5 text-indigo-500 dark:text-indigo-400" />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[14.5px] font-semibold text-[var(--text-primary)]">
+                          Google Calendar
+                        </span>
+                        {googleStatusQuery.data && !googleStatusQuery.data.configured ? (
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
+                            Not configured on server
+                          </span>
+                        ) : googleStatusQuery.data?.connected ? (
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-medium">
+                            Connected as {googleStatusQuery.data.accountEmail ?? "Google account"}
+                          </span>
+                        ) : googleStatusQuery.isSuccess ? (
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
+                            Not connected
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {googleStatusQuery.isLoading ? (
+                        <p className="text-xs text-[var(--text-muted)]">
+                          Checking Google Calendar status...
+                        </p>
+                      ) : googleStatusQuery.data && !googleStatusQuery.data.configured ? (
+                        <p className="text-xs text-[var(--text-muted)]">
+                          Google Calendar OAuth is not configured on this server. Ask an operator to
+                          set Google OAuth credentials.
+                        </p>
+                      ) : (
+                        <p className="text-xs text-[var(--text-muted)]">
+                          Automatically sets your status to 📅 &apos;In a meeting&apos; during
+                          scheduled Google Calendar events without overriding your manual status.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end pt-3 border-t border-[var(--border-hairline)]">
+                  {googleStatusQuery.data?.connected ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={isGooglePending}
+                      onClick={() => void handleDisconnectGoogle()}
+                      className="gap-1.5"
+                    >
+                      {isGooglePending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      Disconnect
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      disabled={
+                        isGooglePending ||
+                        googleStatusQuery.isLoading ||
+                        googleStatusQuery.data?.configured === false
+                      }
+                      onClick={() => void handleConnectGoogle()}
+                      className="gap-1.5"
+                    >
+                      {isGooglePending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      Connect Google Calendar
+                    </Button>
+                  )}
+                </div>
               </div>
             </section>
           )}

@@ -13,6 +13,12 @@ import {
 } from "../lib/workspace-api";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
+import {
+  AuthAlertBanner,
+  AuthBrandHeader,
+  AuthCard,
+  AuthShell,
+} from "../components/auth/auth-shell";
 
 export function AcceptInviteView() {
   const { token = "" } = useParams<{ token: string }>();
@@ -63,70 +69,73 @@ export function AcceptInviteView() {
   };
 
   return (
-    <div className="flex-1 flex items-center justify-center bg-background text-text p-6">
-      <div className="w-full max-w-md bg-surface border border-border rounded-xl shadow-xl p-8 text-center space-y-6">
-        <div className="mx-auto h-12 w-12 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center">
-          <UserPlus className="h-6 w-6" aria-hidden="true" />
-        </div>
+    <AuthShell>
+      <AuthCard className="text-center">
+        <AuthBrandHeader badge="invite" subtitle="Workspace collaboration invitation" />
 
         {inviteQuery.isError || !inviteQuery.data ? (
           <div className="space-y-4">
-            <h1 className="text-xl font-bold text-text">Invitation unavailable</h1>
-            <p role="alert" className="text-sm text-danger">
+            <div className="mx-auto h-12 w-12 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-500 flex items-center justify-center">
+              <UserPlus className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <h1 className="text-xl font-bold text-[var(--text-primary)]">Invitation unavailable</h1>
+            <p role="alert" className="text-sm text-rose-500">
               This invitation link is invalid, expired, or has already been accepted.
             </p>
             <Link
               to="/"
-              className="inline-flex items-center justify-center px-4 py-2 rounded-md text-sm font-medium bg-primary text-primary-foreground hover:bg-primary-hover"
+              className="inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-500"
             >
               Go to workspaces
             </Link>
           </div>
         ) : (
           <div className="space-y-5">
-            <div className="space-y-2">
-              <p className="text-xs uppercase tracking-wider font-semibold text-primary">
+            <div className="p-4 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] space-y-2.5">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white font-bold text-lg flex items-center justify-center mx-auto shadow-md">
+                {inviteQuery.data.workspace.name.slice(0, 2).toUpperCase()}
+              </div>
+              <p className="text-[11px] font-mono uppercase tracking-wider font-semibold text-indigo-500 dark:text-indigo-400">
                 Workspace Invitation
               </p>
-              <h1 className="text-xl font-bold text-text">
+              <h1 className="text-xl font-bold text-[var(--text-primary)]">
                 Join {inviteQuery.data.workspace.name} as {inviteQuery.data.role}
               </h1>
-              <p className="text-sm text-muted">
-                <strong>{inviteQuery.data.inviter.displayName}</strong> invited you to collaborate
-                in <strong>{inviteQuery.data.workspace.name}</strong>.
+              <p className="text-sm text-[var(--text-secondary)]">
+                <strong className="text-[var(--text-primary)]">
+                  {inviteQuery.data.inviter.displayName}
+                </strong>{" "}
+                invited you to collaborate in{" "}
+                <strong className="text-[var(--text-primary)]">
+                  {inviteQuery.data.workspace.name}
+                </strong>
+                .
               </p>
               {inviteQuery.data.email && (
-                <p className="inline-flex items-center gap-1.5 text-xs text-muted font-mono bg-background border border-border px-2.5 py-1 rounded-full">
+                <p className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] font-mono bg-[var(--bg-elevated)] border border-[var(--border-hairline)] px-2.5 py-1 rounded-full">
                   <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{inviteQuery.data.email}</span>
                 </p>
               )}
             </div>
 
-            {acceptError && (
-              <p
-                role="alert"
-                className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-danger text-sm"
-              >
-                {acceptError}
-              </p>
-            )}
+            {acceptError && <AuthAlertBanner message={acceptError} />}
 
             {authStatus === "guest" ? (
               <div className="space-y-3 pt-1">
-                <p className="text-xs text-muted">
+                <p className="text-xs text-[var(--text-muted)]">
                   Sign in or create an account to accept this invitation.
                 </p>
                 <div className="flex flex-col sm:flex-row gap-3 justify-center">
                   <Link
                     to={loginHref}
-                    className="inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary/90"
+                    className="inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-500"
                   >
                     Sign In to Accept
                   </Link>
                   <Link
                     to={signupHref}
-                    className="inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-semibold border border-border bg-background hover:bg-surface text-text"
+                    className="inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-semibold border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)]"
                   >
                     Create Account to Accept
                   </Link>
@@ -162,7 +171,7 @@ export function AcceptInviteView() {
                   </Button>
                   <Link
                     to="/"
-                    className="inline-flex items-center justify-center px-4 py-2 rounded-md text-sm font-medium border border-border bg-background hover:bg-surface text-text"
+                    className="inline-flex items-center justify-center px-4 py-2 rounded-lg text-sm font-medium border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)]"
                   >
                     Cancel
                   </Link>
@@ -171,7 +180,7 @@ export function AcceptInviteView() {
             )}
           </div>
         )}
-      </div>
-    </div>
+      </AuthCard>
+    </AuthShell>
   );
 }

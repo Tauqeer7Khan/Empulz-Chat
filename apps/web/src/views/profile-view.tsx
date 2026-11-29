@@ -1,11 +1,12 @@
 import React, { useState, useRef } from "react";
 import { Link } from "react-router";
-import { ArrowLeft, CheckCircle2, Loader2, User } from "lucide-react";
+import { ArrowLeft, BadgeCheck, CheckCircle2, Loader2, User } from "lucide-react";
 import { displayNameSchema } from "@empulz/shared";
 import { useAuthStore, type AuthUser } from "../stores/auth";
 import { apiClient } from "../lib/api-client";
 import { formatAuthErrorMessage, type FormattedAuthError } from "../lib/error-formatter";
 import { ActiveSessionsCard } from "../components/auth/active-sessions-card";
+import { AUTH_LABEL_CLASS, AuthAlertBanner, authInputClass } from "../components/auth/auth-shell";
 import { ChangePasswordCard } from "../components/auth/change-password-card";
 import { PushNotificationsCard } from "../components/auth/push-notifications-card";
 
@@ -26,6 +27,16 @@ export function ProfileView() {
   const displayNameRef = useRef<HTMLInputElement>(null);
 
   const isUnchanged = displayName.trim() === (user?.displayName || "").trim();
+  const initialsSource = displayName.trim() || user?.displayName || "";
+  const initials = initialsSource
+    ? initialsSource
+        .split(" ")
+        .filter(Boolean)
+        .map((n) => n[0])
+        .join("")
+        .slice(0, 2)
+        .toUpperCase()
+    : "";
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -59,28 +70,34 @@ export function ProfileView() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-background p-6">
-      <div className="max-w-xl mx-auto space-y-6">
-        {/* Navigation / Header */}
-        <div className="flex items-center gap-3 border-b border-border pb-4">
+    <div className="flex-1 h-full overflow-y-auto bg-[var(--bg-canvas)] text-[var(--text-primary)] select-text">
+      {/* Sticky Top Bar */}
+      <header className="h-[56px] px-6 border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex items-center justify-between sticky top-0 z-10">
+        <div className="flex items-center gap-3 min-w-0">
           <Link
             to="/"
-            className="p-1.5 rounded-lg text-muted hover:text-text hover:bg-surface border border-transparent hover:border-border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             aria-label="Back to chat"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] text-[12.5px] font-medium text-[var(--text-primary)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 shrink-0"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to Workspace</span>
           </Link>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-text">Profile Settings</h1>
-            <p className="text-xs text-muted">Manage your personal account profile details</p>
-          </div>
+          <div className="h-4 w-px bg-[var(--border-hairline)] shrink-0" />
+          <h1 className="text-[14.5px] font-semibold text-[var(--text-primary)] flex items-center gap-2 truncate">
+            <span className="truncate">Profile Settings</span>
+            <span className="hidden sm:inline-block px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/25 font-mono text-[11px] text-indigo-500 dark:text-indigo-300">
+              /settings/profile
+            </span>
+          </h1>
         </div>
+      </header>
 
+      <div className="max-w-4xl mx-auto p-6 space-y-6">
         {/* Feedback Messages */}
         {successMessage && (
           <div
             role="status"
-            className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-sm flex items-center gap-2"
+            className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-sm flex items-center gap-2"
           >
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             <span>{successMessage}</span>
@@ -88,99 +105,89 @@ export function ProfileView() {
         )}
 
         {formError && (
-          <div
-            role="alert"
-            className="p-3.5 rounded-lg bg-danger/10 border border-danger/30 text-danger text-sm flex flex-col gap-1"
-          >
-            <span>{formError.message}</span>
-            {formError.requestId && (
-              <span className="text-xs text-muted font-mono">
-                Request ID: {formError.requestId}
+          <AuthAlertBanner message={formError.message} requestId={formError.requestId} />
+        )}
+
+        {/* 1. Profile Identity Card */}
+        <section className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-6 space-y-5 shadow-sm">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+              Identity &amp; Profile
+            </h2>
+            {user?.emailVerified && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-mono text-[11px]">
+                <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                Verified Email
               </span>
             )}
           </div>
-        )}
 
-        {/* Profile Card */}
-        <div className="bg-surface border border-border rounded-xl p-6 space-y-6 shadow-sm">
-          {/* Avatar representation */}
-          <div className="flex items-center gap-4">
-            <div className="h-16 w-16 rounded-full bg-primary/10 border border-primary/20 text-primary flex items-center justify-center text-xl font-bold">
-              {user?.displayName ? (
-                user.displayName
-                  .split(" ")
-                  .map((n) => n[0])
-                  .join("")
-                  .slice(0, 2)
-                  .toUpperCase()
-              ) : (
-                <User className="h-8 w-8 text-primary" />
-              )}
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-text">{user?.displayName || "User"}</p>
-              <p className="text-xs text-muted font-mono">{user?.email || "No email"}</p>
-            </div>
-          </div>
+          <form onSubmit={handleSubmit} noValidate className="space-y-5">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
+              <div
+                aria-label="Avatar preview"
+                className="h-16 w-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-700 text-white flex items-center justify-center text-xl font-bold shadow-md shrink-0"
+              >
+                {initials || <User className="h-7 w-7" />}
+              </div>
 
-          <form onSubmit={handleSubmit} noValidate className="space-y-4">
-            {/* Email Field (Read-only) */}
-            <div className="space-y-1.5">
-              <label htmlFor="email" className="block text-xs font-semibold text-text">
-                Email Address
-              </label>
-              <input
-                id="email"
-                type="email"
-                disabled
-                value={user?.email || ""}
-                className="w-full px-3 py-2 rounded-lg bg-background/50 border border-border text-sm text-muted cursor-not-allowed select-none"
-              />
-              <p className="text-xs text-muted">Email address cannot be changed.</p>
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 flex-1 w-full">
+                <div className="space-y-1.5">
+                  <label htmlFor="displayName" className={AUTH_LABEL_CLASS}>
+                    Display Name
+                  </label>
+                  <input
+                    ref={displayNameRef}
+                    id="displayName"
+                    name="displayName"
+                    type="text"
+                    required
+                    aria-invalid={!!fieldError}
+                    aria-describedby={fieldError ? "displayName-error" : undefined}
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    className={authInputClass(!!fieldError)}
+                    placeholder="Your display name"
+                  />
+                  {fieldError && (
+                    <p
+                      id="displayName-error"
+                      role="alert"
+                      className="text-xs text-rose-500 font-medium mt-1"
+                    >
+                      {fieldError}
+                    </p>
+                  )}
+                </div>
 
-            {/* Display Name Field (Editable) */}
-            <div className="space-y-1.5">
-              <label htmlFor="displayName" className="block text-xs font-semibold text-text">
-                Display Name
-              </label>
-              <input
-                ref={displayNameRef}
-                id="displayName"
-                name="displayName"
-                type="text"
-                required
-                aria-invalid={!!fieldError}
-                aria-describedby={fieldError ? "displayName-error" : undefined}
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                className={`w-full px-3 py-2 rounded-lg bg-surface border text-sm text-text placeholder-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-                  fieldError ? "border-danger focus-visible:ring-danger" : "border-border"
-                }`}
-                placeholder="Your display name"
-              />
-              {fieldError && (
-                <p
-                  id="displayName-error"
-                  role="alert"
-                  className="text-xs text-danger font-medium mt-1"
-                >
-                  {fieldError}
-                </p>
-              )}
+                <div className="space-y-1.5">
+                  <label htmlFor="email" className={AUTH_LABEL_CLASS}>
+                    Email Address
+                  </label>
+                  <input
+                    id="email"
+                    type="email"
+                    disabled
+                    value={user?.email || ""}
+                    className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)]/70 border border-[var(--border-hairline)] font-mono text-[12.5px] text-[var(--text-muted)] cursor-not-allowed select-none"
+                  />
+                </div>
+              </div>
             </div>
 
-            {/* Save Button */}
-            <div className="pt-2">
+            <div className="flex items-center justify-between gap-3 pt-3 border-t border-[var(--border-hairline)]">
+              <p className="text-xs text-[var(--text-muted)]">
+                Display initials update automatically across channels and threads.
+              </p>
               <button
                 type="submit"
                 disabled={isSubmitting || isUnchanged}
                 aria-busy={isSubmitting}
-                className="py-2.5 px-5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+                className="py-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer shrink-0"
               >
                 {isSubmitting ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     <span>Saving...</span>
                   </>
                 ) : (
@@ -189,12 +196,16 @@ export function ProfileView() {
               </button>
             </div>
           </form>
-        </div>
+        </section>
 
-        {/* Notifications / Security & Password / Active Sessions */}
-        <PushNotificationsCard />
-        <ChangePasswordCard />
+        {/* 2. Active Multi-Device Sessions */}
         <ActiveSessionsCard />
+
+        {/* 3. Security Password Rotation & Web Push */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+          <ChangePasswordCard />
+          <PushNotificationsCard />
+        </div>
       </div>
     </div>
   );

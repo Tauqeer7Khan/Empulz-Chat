@@ -147,45 +147,59 @@ export function PushNotificationsCard() {
 
   const statusBadgeClass =
     status === "enabled"
-      ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
       : status === "blocked"
-        ? "bg-danger/15 text-danger border-danger/30"
-        : "bg-background text-muted border-border";
+        ? "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30"
+        : "bg-[var(--bg-canvas)] text-[var(--text-muted)] border-[var(--border-hairline)]";
 
   return (
     <section
       aria-labelledby="push-notifications-heading"
-      className="bg-surface border border-border rounded-xl p-6 space-y-4 shadow-sm"
+      className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-6 space-y-4 shadow-sm"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            {status === "enabled" ? (
-              <Bell className="h-4 w-4 text-primary" />
-            ) : (
-              <BellOff className="h-4 w-4 text-muted" />
-            )}
-            <h2 id="push-notifications-heading" className="text-base font-semibold text-text">
+      <div className="flex items-start gap-2.5">
+        <div className="mt-0.5 p-2 rounded-lg bg-indigo-500/15 border border-indigo-500/25 text-indigo-500 dark:text-indigo-400">
+          {status === "enabled" ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
+        </div>
+        <div className="space-y-1 flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2
+              id="push-notifications-heading"
+              className="text-[15px] font-semibold text-[var(--text-primary)]"
+            >
               Push Notifications
             </h2>
             <span
               data-testid="push-status-badge"
-              className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass}`}
+              className={`rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium ${statusBadgeClass}`}
             >
               {statusLabel}
             </span>
           </div>
-          <p className="text-xs text-muted">
-            Receive desktop alerts for direct messages and @mentions when you are offline.
+          <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+            VAPID Web Push via{" "}
+            <code className="font-mono text-indigo-500 dark:text-indigo-300">/sw.js</code> for
+            direct messages and <code className="font-mono">@mentions</code> when you are offline.
           </p>
         </div>
+      </div>
 
+      {errorMessage && (
+        <div
+          role="alert"
+          className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs"
+        >
+          {errorMessage}
+        </div>
+      )}
+
+      <div className="pt-1">
         {status === "enabled" ? (
           <button
             type="button"
             onClick={() => void handleDisable()}
             disabled={isBusy}
-            className="py-2 px-4 rounded-lg border border-border bg-background hover:bg-surface text-text font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+            className="py-2 px-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
           >
             {isBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Disable Push Notifications
@@ -195,22 +209,13 @@ export function PushNotificationsCard() {
             type="button"
             onClick={() => void handleEnable()}
             disabled={isBusy || status === "blocked" || status === "unsupported"}
-            className="py-2 px-4 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+            className="py-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
           >
             {isBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Enable Push Notifications
           </button>
         )}
       </div>
-
-      {errorMessage && (
-        <div
-          role="alert"
-          className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-danger text-xs"
-        >
-          {errorMessage}
-        </div>
-      )}
     </section>
   );
 }

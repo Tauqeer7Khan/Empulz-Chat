@@ -511,6 +511,9 @@ describe("DC-5b GitHub Integration Web UI Tests", () => {
       </QueryClientProvider>,
     );
 
+    const integrationsTab = await screen.findByRole("tab", { name: /integrations/i });
+    fireEvent.click(integrationsTab);
+
     const repoInput = await screen.findByTestId("github-feed-repo-input");
     const channelSelect = screen.getByTestId("github-feed-channel-select");
     const submitBtn = screen.getByTestId("github-feed-submit-btn");

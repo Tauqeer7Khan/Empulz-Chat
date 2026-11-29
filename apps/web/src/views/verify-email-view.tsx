@@ -1,11 +1,18 @@
 import React, { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { CheckCircle2, Loader2, MailWarning, XCircle } from "lucide-react";
-import { BRAND_NAME } from "@empulz/shared";
 import { Button } from "../components/ui/button";
 import { confirmEmailVerification, requestEmailVerification } from "../lib/auth-api";
 import { formatAuthErrorMessage } from "../lib/error-formatter";
 import { useAuthStore } from "../stores/auth";
+import {
+  AUTH_LABEL_CLASS,
+  AuthAlertBanner,
+  AuthBrandHeader,
+  AuthCard,
+  AuthShell,
+  authInputClass,
+} from "../components/auth/auth-shell";
 
 type VerifyState = "loading" | "success" | "error" | "missing";
 
@@ -82,28 +89,25 @@ export function VerifyEmailView() {
   };
 
   return (
-    <div className="flex-1 flex items-center justify-center bg-background px-4 py-12 text-text">
-      <div className="w-full max-w-md bg-surface border border-border rounded-xl shadow-xl p-8 space-y-6 text-center">
-        <div className="flex flex-col items-center space-y-2">
-          <div className="h-12 w-12 rounded-xl bg-primary text-primary-foreground flex items-center justify-center text-xl font-black shadow-md">
-            E
-          </div>
-          <h1 className="text-xl font-bold tracking-tight text-text">{BRAND_NAME}</h1>
-        </div>
+    <AuthShell>
+      <AuthCard className="text-center">
+        <AuthBrandHeader badge="verify-email" subtitle="Account email address verification" />
 
         {state === "loading" && (
           <div role="status" className="space-y-3 py-4">
-            <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto" />
-            <p className="text-sm text-muted">Verifying your email address...</p>
+            <Loader2 className="h-8 w-8 animate-spin text-indigo-500 mx-auto" />
+            <p className="text-sm text-[var(--text-secondary)]">Verifying your email address...</p>
           </div>
         )}
 
         {state === "success" && (
           <div className="space-y-4 py-2">
-            <CheckCircle2 className="h-10 w-10 text-success mx-auto" />
+            <div className="mx-auto h-12 w-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
+              <CheckCircle2 className="h-7 w-7 text-emerald-500" />
+            </div>
             <div className="space-y-1">
-              <h2 className="text-lg font-semibold text-text">Email verified</h2>
-              <p className="text-sm text-muted">
+              <h2 className="text-lg font-semibold text-[var(--text-primary)]">Email verified</h2>
+              <p className="text-sm text-[var(--text-secondary)]">
                 Your email address has been confirmed successfully.
               </p>
             </div>
@@ -111,14 +115,14 @@ export function VerifyEmailView() {
               {authStatus === "authed" ? (
                 <Link
                   to="/"
-                  className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+                  className="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
                 >
                   Go to Chat
                 </Link>
               ) : (
                 <Link
                   to="/login"
-                  className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+                  className="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
                 >
                   Sign In
                 </Link>
@@ -129,52 +133,49 @@ export function VerifyEmailView() {
 
         {(state === "error" || state === "missing") && (
           <div className="space-y-4 py-2">
-            {state === "error" ? (
-              <XCircle className="h-10 w-10 text-danger mx-auto" />
-            ) : (
-              <MailWarning className="h-10 w-10 text-muted mx-auto" />
-            )}
+            <div className="mx-auto h-12 w-12 rounded-2xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] flex items-center justify-center">
+              {state === "error" ? (
+                <XCircle className="h-6 w-6 text-rose-500" />
+              ) : (
+                <MailWarning className="h-6 w-6 text-[var(--text-muted)]" />
+              )}
+            </div>
             <div className="space-y-1">
-              <h2 className="text-lg font-semibold text-text">
+              <h2 className="text-lg font-semibold text-[var(--text-primary)]">
                 {state === "missing"
                   ? "Verification link incomplete"
                   : "Invalid or expired verification link"}
               </h2>
-              <p className="text-sm text-muted">
+              <p className="text-sm text-[var(--text-secondary)]">
                 {state === "error" && errorMessage
                   ? errorMessage
                   : "Request a fresh verification email below."}
               </p>
             </div>
 
-            {resendFeedback && (
-              <div
-                role="status"
-                className="rounded-lg border border-border bg-surface/60 px-3 py-2 text-xs text-text"
-              >
-                {resendFeedback}
-              </div>
-            )}
-            {resendError && (
-              <div
-                role="alert"
-                className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger"
-              >
-                {resendError}
-              </div>
-            )}
+            {resendFeedback && <AuthAlertBanner variant="info" message={resendFeedback} />}
+            {resendError && <AuthAlertBanner variant="error" message={resendError} />}
 
-            <form onSubmit={(e) => void handleRequestNewLink(e)} className="space-y-3 pt-1">
+            <form
+              onSubmit={(e) => void handleRequestNewLink(e)}
+              className="space-y-3 pt-1 text-left"
+            >
               {!currentUser && (
-                <input
-                  type="email"
-                  required
-                  value={resendEmail}
-                  onChange={(e) => setResendEmail(e.target.value)}
-                  placeholder="Enter your account email"
-                  aria-label="Account email"
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-text placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                />
+                <div className="space-y-1.5">
+                  <label htmlFor="resend-email" className={AUTH_LABEL_CLASS}>
+                    Account email
+                  </label>
+                  <input
+                    id="resend-email"
+                    type="email"
+                    required
+                    value={resendEmail}
+                    onChange={(e) => setResendEmail(e.target.value)}
+                    placeholder="Enter your account email"
+                    aria-label="Account email"
+                    className={authInputClass(false)}
+                  />
+                </div>
               )}
               <Button type="submit" disabled={resendSending} className="w-full">
                 {resendSending && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
@@ -183,7 +184,7 @@ export function VerifyEmailView() {
             </form>
           </div>
         )}
-      </div>
-    </div>
+      </AuthCard>
+    </AuthShell>
   );
 }

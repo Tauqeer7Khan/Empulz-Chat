@@ -1,11 +1,20 @@
 import React, { useState, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
-import { BRAND_NAME, signupSchema } from "@empulz/shared";
+import { signupSchema } from "@empulz/shared";
 import { useAuthStore, type AuthUser } from "../stores/auth";
 import { apiClient } from "../lib/api-client";
 import { formatAuthErrorMessage, type FormattedAuthError } from "../lib/error-formatter";
 import { sanitizeNext } from "../components/route-guards";
+import {
+  AUTH_LABEL_CLASS,
+  AuthAlertBanner,
+  AuthBrandHeader,
+  AuthCard,
+  AuthShell,
+  PasswordStrengthMeter,
+  authInputClass,
+} from "../components/auth/auth-shell";
 
 interface SignupResponse {
   accessToken: string;
@@ -91,37 +100,20 @@ export function SignupView() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12 text-text">
-      <div className="w-full max-w-md bg-surface border border-border rounded-xl shadow-xl p-8 space-y-6">
-        {/* Brand Header */}
-        <div className="flex flex-col items-center text-center space-y-2">
-          <div className="h-12 w-12 rounded-xl bg-primary text-primary-foreground flex items-center justify-center text-xl font-black shadow-md">
-            E
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-text">{BRAND_NAME}</h1>
-          <p className="text-sm text-muted">Create your account</p>
-        </div>
+    <AuthShell>
+      <AuthCard>
+        <AuthBrandHeader badge="signup" subtitle="Create your Empulz engineer account" />
 
         {/* Global Error Alert */}
         {formError && (
-          <div
-            role="alert"
-            className="p-3.5 rounded-lg bg-danger/10 border border-danger/30 text-danger text-sm flex flex-col gap-1"
-          >
-            <span>{formError.message}</span>
-            {formError.requestId && (
-              <span className="text-xs text-muted font-mono">
-                Request ID: {formError.requestId}
-              </span>
-            )}
-          </div>
+          <AuthAlertBanner message={formError.message} requestId={formError.requestId} />
         )}
 
         {/* Signup Form */}
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {/* Display Name Field */}
           <div className="space-y-1.5">
-            <label htmlFor="displayName" className="block text-xs font-semibold text-text">
+            <label htmlFor="displayName" className={AUTH_LABEL_CLASS}>
               Display Name
             </label>
             <input
@@ -135,18 +127,14 @@ export function SignupView() {
               aria-describedby={fieldErrors.displayName ? "displayName-error" : undefined}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className={`w-full px-3 py-2 rounded-lg bg-surface border text-sm text-text placeholder-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-                fieldErrors.displayName
-                  ? "border-danger focus-visible:ring-danger"
-                  : "border-border"
-              }`}
+              className={authInputClass(!!fieldErrors.displayName)}
               placeholder="Alex Rivers"
             />
             {fieldErrors.displayName && (
               <p
                 id="displayName-error"
                 role="alert"
-                className="text-xs text-danger font-medium mt-1"
+                className="text-xs text-rose-500 font-medium mt-1"
               >
                 {fieldErrors.displayName}
               </p>
@@ -155,7 +143,7 @@ export function SignupView() {
 
           {/* Email Field */}
           <div className="space-y-1.5">
-            <label htmlFor="email" className="block text-xs font-semibold text-text">
+            <label htmlFor="email" className={AUTH_LABEL_CLASS}>
               Email Address
             </label>
             <input
@@ -169,13 +157,11 @@ export function SignupView() {
               aria-describedby={fieldErrors.email ? "email-error" : undefined}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className={`w-full px-3 py-2 rounded-lg bg-surface border text-sm text-text placeholder-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-                fieldErrors.email ? "border-danger focus-visible:ring-danger" : "border-border"
-              }`}
+              className={authInputClass(!!fieldErrors.email)}
               placeholder="you@example.com"
             />
             {fieldErrors.email && (
-              <p id="email-error" role="alert" className="text-xs text-danger font-medium mt-1">
+              <p id="email-error" role="alert" className="text-xs text-rose-500 font-medium mt-1">
                 {fieldErrors.email}
               </p>
             )}
@@ -183,7 +169,7 @@ export function SignupView() {
 
           {/* Password Field */}
           <div className="space-y-1.5">
-            <label htmlFor="password" className="block text-xs font-semibold text-text">
+            <label htmlFor="password" className={AUTH_LABEL_CLASS}>
               Password (min 10 characters)
             </label>
             <div className="relative">
@@ -198,22 +184,25 @@ export function SignupView() {
                 aria-describedby={fieldErrors.password ? "password-error" : undefined}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className={`w-full px-3 py-2 pr-10 rounded-lg bg-surface border text-sm text-text placeholder-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-                  fieldErrors.password ? "border-danger focus-visible:ring-danger" : "border-border"
-                }`}
+                className={authInputClass(!!fieldErrors.password, "pr-10 font-mono")}
                 placeholder="••••••••••"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute inset-y-0 right-0 px-3 flex items-center text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-r-lg"
+                className="absolute inset-y-0 right-0 px-3 flex items-center text-[var(--text-muted)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-r-lg cursor-pointer"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
+            <PasswordStrengthMeter password={password} />
             {fieldErrors.password && (
-              <p id="password-error" role="alert" className="text-xs text-danger font-medium mt-1">
+              <p
+                id="password-error"
+                role="alert"
+                className="text-xs text-rose-500 font-medium mt-1"
+              >
                 {fieldErrors.password}
               </p>
             )}
@@ -224,7 +213,7 @@ export function SignupView() {
             type="submit"
             disabled={isSubmitting}
             aria-busy={isSubmitting}
-            className="w-full mt-2 py-2.5 px-4 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full mt-2 py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
           >
             {isSubmitting ? (
               <>
@@ -238,16 +227,16 @@ export function SignupView() {
         </form>
 
         {/* Footer Link */}
-        <div className="text-center pt-2 text-xs text-muted">
+        <div className="text-center pt-2 border-t border-[var(--border-hairline)] text-xs text-[var(--text-muted)]">
           Already have an account?{" "}
           <Link
             to={loginLink}
-            className="font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded px-1"
+            className="font-semibold text-indigo-500 dark:text-indigo-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded px-1"
           >
             Sign in
           </Link>
         </div>
-      </div>
-    </div>
+      </AuthCard>
+    </AuthShell>
   );
 }

@@ -1,9 +1,17 @@
 import React, { useRef, useState } from "react";
 import { Link } from "react-router";
-import { BRAND_NAME, forgotPasswordRequestSchema } from "@empulz/shared";
+import { forgotPasswordRequestSchema } from "@empulz/shared";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { requestPasswordReset } from "../lib/auth-api";
 import { formatAuthErrorMessage } from "../lib/error-formatter";
+import {
+  AUTH_LABEL_CLASS,
+  AuthAlertBanner,
+  AuthBrandHeader,
+  AuthCard,
+  AuthShell,
+  authInputClass,
+} from "../components/auth/auth-shell";
 
 export function ForgotPasswordView() {
   const emailRef = useRef<HTMLInputElement>(null);
@@ -37,26 +45,22 @@ export function ForgotPasswordView() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12 text-text">
-      <div className="w-full max-w-md bg-surface border border-border rounded-xl shadow-xl p-8 space-y-6">
-        <div className="flex flex-col items-center text-center space-y-2">
-          <div className="h-12 w-12 rounded-xl bg-primary text-primary-foreground flex items-center justify-center text-xl font-black shadow-md">
-            E
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-text">{BRAND_NAME}</h1>
-          <p className="text-sm text-muted">Reset your password</p>
-        </div>
+    <AuthShell>
+      <AuthCard>
+        <AuthBrandHeader badge="recovery" subtitle="Reset your password" />
 
         {submitted ? (
           <div role="status" className="space-y-4 text-center py-2">
-            <CheckCircle2 className="h-10 w-10 text-success mx-auto" />
-            <p className="text-sm text-text">
+            <div className="mx-auto h-12 w-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
+              <CheckCircle2 className="h-7 w-7 text-emerald-500" />
+            </div>
+            <p className="text-sm text-[var(--text-primary)]">
               If an account exists for that email, we&apos;ve sent reset instructions.
             </p>
             <div className="pt-2">
               <Link
                 to="/login"
-                className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+                className="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
               >
                 Return to sign in
               </Link>
@@ -64,17 +68,14 @@ export function ForgotPasswordView() {
           </div>
         ) : (
           <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
-            {formError && (
-              <div
-                role="alert"
-                className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-danger text-sm"
-              >
-                {formError}
-              </div>
-            )}
+            {formError && <AuthAlertBanner message={formError} />}
+
+            <p className="text-xs text-[var(--text-muted)]">
+              Single-use reset tokens expire after 15 minutes and invalidate prior links.
+            </p>
 
             <div className="space-y-1.5">
-              <label htmlFor="reset-email" className="block text-xs font-semibold text-text">
+              <label htmlFor="reset-email" className={AUTH_LABEL_CLASS}>
                 Email Address
               </label>
               <input
@@ -89,12 +90,14 @@ export function ForgotPasswordView() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className={`w-full px-3 py-2 rounded-lg bg-surface border text-sm text-text placeholder-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-                  fieldError ? "border-danger focus-visible:ring-danger" : "border-border"
-                }`}
+                className={authInputClass(Boolean(fieldError))}
               />
               {fieldError && (
-                <p id="reset-email-error" role="alert" className="text-xs text-danger font-medium">
+                <p
+                  id="reset-email-error"
+                  role="alert"
+                  className="text-xs text-rose-500 font-medium"
+                >
                   {fieldError}
                 </p>
               )}
@@ -104,7 +107,7 @@ export function ForgotPasswordView() {
               type="submit"
               disabled={isSubmitting}
               aria-busy={isSubmitting}
-              className="w-full py-2.5 px-4 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
             >
               {isSubmitting ? (
                 <>
@@ -116,17 +119,17 @@ export function ForgotPasswordView() {
               )}
             </button>
 
-            <div className="text-center pt-1 text-xs text-muted">
+            <div className="text-center pt-2 border-t border-[var(--border-hairline)] text-xs text-[var(--text-muted)]">
               <Link
                 to="/login"
-                className="font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded px-1"
+                className="font-semibold text-indigo-500 dark:text-indigo-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded px-1"
               >
                 Return to sign in
               </Link>
             </div>
           </form>
         )}
-      </div>
-    </div>
+      </AuthCard>
+    </AuthShell>
   );
 }
