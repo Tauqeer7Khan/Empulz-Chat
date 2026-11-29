@@ -8,7 +8,6 @@ import {
   listMessagesQuerySchema,
   listThreadQuerySchema,
   pinnedMessagesResponseSchema,
-  searchMessagesQuerySchema,
   threadMessagesResponseSchema,
   extractSpecialMentions,
   reactionEmojiSchema,
@@ -19,7 +18,6 @@ import {
   type AttachmentDto,
   type MessageUnfurlDto,
   type ParsedMentionDto,
-  type SearchMessageItemDto,
 } from "@empulz/shared";
 import type { AppDependencies } from "../app.js";
 import { createRequireAuth } from "../auth/middleware.js";
@@ -50,9 +48,7 @@ import {
   openApiDoc,
   pinMessageResponseSchema,
   reactionParamSchema,
-  searchMessagesResponseSchema,
   unpinMessageResponseSchema,
-  workspaceIdParamSchema,
 } from "../openapi.js";
 
 interface RawHydratedAttachment {
@@ -332,13 +328,6 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
     prefix: "msg_write",
     limit: 30,
     windowSeconds: 10,
-    keyExtractor: (req) => req.principal?.userId ?? null,
-  });
-
-  const searchRateLimiter = createRateLimiter(valkey as unknown as ValkeyRateLimitClient, {
-    prefix: "msg_search",
-    limit: 20,
-    windowSeconds: 60,
     keyExtractor: (req) => req.principal?.userId ?? null,
   });
 
@@ -2073,131 +2062,6 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       }
 
       return reply.status(200).send(result);
-    },
-  );
-
-  // GET /workspaces/:workspaceId/messages/search
-  // Full-text search scoped strictly by tenant RLS and caller's channel_members rows using keyset cursor pagination
-  fastify.get(
-    "/workspaces/:workspaceId/messages/search",
-    {
-      ...openApiDoc({
-        tags: ["Search"],
-        summary: "Full-text search messages across joined channels",
-        bearerAuth: true,
-        params: workspaceIdParamSchema,
-        querystring: searchMessagesQuerySchema,
-        response: { 200: searchMessagesResponseSchema },
-      }),
-      preHandler: [requireAuth, requireWorkspaceMember, searchRateLimiter],
-    },
-    async (request, reply) => {
-      const { workspaceId } = request.membership!;
-      const principal = request.principal!;
-      const query = searchMessagesQuerySchema.parse(request.query ?? {});
-
-      interface SearchRow {
-        id: string;
-        channel_id: string;
-        channel_name: string | null;
-        channel_type: "public" | "private" | "dm";
-        author_id: string;
-        author_display_name: string | null;
-        author_avatar_url: string | null;
-        body: string;
-        created_at: Date;
-        edited_at: Date | null;
-        attachments: RawHydratedAttachment[] | null;
-      }
-
-      const data = await withTenantContext(
-        pool,
-        { workspaceId, userId: principal.userId },
-        async (_tx, client) => {
-          const limitPlusOne = query.limit + 1;
-          const res = await client.query<SearchRow>(
-            `SELECT
-               m.id,
-               m.channel_id,
-               c.name AS channel_name,
-               c.type AS channel_type,
-               m.author_id,
-               u.display_name AS author_display_name,
-               u.avatar_url AS author_avatar_url,
-               m.body,
-               m.created_at,
-               m.edited_at,
-               COALESCE(atch.attachments, '[]'::json) AS attachments
-             FROM messages m
-             INNER JOIN channel_members cm
-               ON cm.channel_id = m.channel_id
-              AND cm.user_id = $1::uuid
-             INNER JOIN channels c
-               ON c.id = m.channel_id
-              AND c.workspace_id = $2::uuid
-             LEFT JOIN users u
-               ON u.id = m.author_id
-             LEFT JOIN LATERAL (
-               SELECT json_agg(
-                 json_build_object(
-                   'id', att.id,
-                   'fileName', att.file_name,
-                   'fileSize', att.file_size,
-                   'mimeType', att.mime_type,
-                   'storageKey', att.storage_key,
-                   'createdAt', att.created_at
-                 )
-                 ORDER BY att.created_at ASC, att.id ASC
-               ) AS attachments
-               FROM attachments att
-               WHERE att.message_id = m.id
-                 AND att.status = 'ready'
-             ) atch ON TRUE
-             WHERE m.workspace_id = $2::uuid
-               AND m.deleted_at IS NULL
-               AND m.kind = 'user'
-               AND to_tsvector('english', m.body) @@ websearch_to_tsquery('english', $3)
-               AND ($4::uuid IS NULL OR m.channel_id = $4::uuid)
-               AND ($5::uuid IS NULL OR m.author_id = $5::uuid)
-               AND ($6::uuid IS NULL OR m.id < $6::uuid)
-             ORDER BY m.id DESC
-             LIMIT $7`,
-            [
-              principal.userId,
-              workspaceId,
-              query.q,
-              query.channelId ?? null,
-              query.authorId ?? null,
-              query.before ?? null,
-              limitPlusOne,
-            ],
-          );
-
-          const hasMore = res.rows.length > query.limit;
-          const sliced = res.rows.slice(0, query.limit);
-          const nextCursor = hasMore && sliced.length > 0 ? sliced[sliced.length - 1]!.id : null;
-
-          const items: SearchMessageItemDto[] = sliced.map((row) => ({
-            id: row.id,
-            channelId: row.channel_id,
-            channelName: row.channel_name,
-            channelType: row.channel_type,
-            author: {
-              id: row.author_id,
-              displayName: row.author_display_name ?? "Unknown User",
-              avatarUrl: row.author_avatar_url ?? null,
-            },
-            body: row.body,
-            createdAt: row.created_at,
-            editedAt: row.edited_at,
-            attachments: mapAttachmentRows(row.attachments),
-          }));
-
-          return { items, nextCursor };
-        },
-      );
-
-      return reply.status(200).send({ data });
     },
   );
 };

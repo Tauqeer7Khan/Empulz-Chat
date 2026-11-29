@@ -19,6 +19,7 @@ import { authRoutes } from "./auth/routes.js";
 import { workspaceRoutes } from "./workspaces/routes.js";
 import { channelRoutes } from "./channels/routes.js";
 import { messageRoutes } from "./messages/routes.js";
+import { searchRoutes } from "./search/routes.js";
 import { githubIntegrationRoutes } from "./integrations/github-routes.js";
 import { googleIntegrationRoutes } from "./integrations/google-routes.js";
 import { storageRoutes } from "./storage/routes.js";
@@ -436,6 +437,7 @@ export async function buildApp(
   });
   await app.register(channelRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(messageRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(searchRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(githubIntegrationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(googleIntegrationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(storageRoutes, { prefix: "/api/v1", deps: effectiveDeps });

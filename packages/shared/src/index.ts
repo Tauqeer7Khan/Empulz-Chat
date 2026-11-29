@@ -6,6 +6,8 @@ export * from "./workspaces/schemas.js";
 export * from "./workspaces/roles.js";
 export * from "./channels/schemas.js";
 export * from "./messages/schemas.js";
+export * from "./search/schemas.js";
+export * from "./search/query-parser.js";
 export * from "./ws/schemas.js";
 export * from "./integrations/schemas.js";
 export * from "./push/schemas.js";

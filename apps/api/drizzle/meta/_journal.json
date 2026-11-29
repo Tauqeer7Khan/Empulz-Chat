@@ -134,6 +134,13 @@
       "when": 1795778800000,
       "tag": "0018_push_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795778900000,
+      "tag": "0019_search_trgm_operators",
+      "breakpoints": true
     }
   ]
 }

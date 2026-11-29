@@ -275,6 +275,11 @@ export const searchMessagesResponseSchema = z.object({
         channelId: z.string().uuid(),
         channelName: z.string().nullable(),
         channelType: z.enum(["public", "private", "dm"]),
+        author: z.object({
+          id: z.string().uuid(),
+          displayName: z.string(),
+          avatarUrl: z.string().nullable(),
+        }),
         body: z.string(),
         createdAt: z.string(),
         editedAt: z.string().nullable(),
