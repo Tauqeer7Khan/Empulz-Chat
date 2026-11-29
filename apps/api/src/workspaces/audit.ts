@@ -18,6 +18,7 @@ export interface TenantAuditParams {
     | "channel.joined"
     | "channel.left"
     | "channel.member_added"
+    | "channel.member_removed"
     | "channel.updated"
     | "message.deleted"
     | "integration.github.connected"

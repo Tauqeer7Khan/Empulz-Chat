@@ -86,8 +86,10 @@ export interface PublicOrPrivateChannelDto {
   type: "public" | "private";
   name: string;
   topic: string | null;
+  description?: string | null;
   createdBy: string;
   archivedAt: string | null;
+  archivedBy?: string | null;
   createdAt: string;
   isMember: boolean;
   lastMessageId?: string | null;
@@ -364,7 +366,7 @@ export async function leaveChannel(workspaceId: string, channelId: string): Prom
 export async function updateChannel(
   workspaceId: string,
   channelId: string,
-  input: { name?: string; topic?: string | null },
+  input: { name?: string; topic?: string | null; description?: string | null },
 ): Promise<PublicOrPrivateChannelDto> {
   const data = await apiClient<{ channel: PublicOrPrivateChannelDto }>(
     `/workspaces/${workspaceId}/channels/${channelId}`,
@@ -374,6 +376,19 @@ export async function updateChannel(
     },
   );
   return data.channel;
+}
+
+export async function removeChannelMember(
+  workspaceId: string,
+  channelId: string,
+  userId: string,
+): Promise<void> {
+  await apiClient<{ ok: boolean }>(
+    `/workspaces/${workspaceId}/channels/${channelId}/members/${userId}`,
+    {
+      method: "DELETE",
+    },
+  );
 }
 
 export async function archiveChannel(workspaceId: string, channelId: string): Promise<void> {

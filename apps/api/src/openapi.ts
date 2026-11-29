@@ -164,6 +164,12 @@ export const channelParamSchema = z.object({
   channelId: z.string().uuid(),
 });
 
+export const channelMemberParamSchema = z.object({
+  workspaceId: z.string().uuid(),
+  channelId: z.string().uuid(),
+  userId: z.string().uuid(),
+});
+
 export const messageParamSchema = z.object({
   workspaceId: z.string().uuid(),
   channelId: z.string().uuid(),
@@ -233,7 +239,9 @@ export const channelDtoSchema = z.object({
   type: z.enum(["public", "private", "dm"]),
   name: z.string().nullable(),
   topic: z.string().nullable(),
+  description: z.string().nullable().optional(),
   archivedAt: z.string().nullable(),
+  archivedBy: z.string().uuid().nullable().optional(),
   createdAt: z.string(),
   isMember: z.boolean().optional(),
   hasUnread: z.boolean().optional(),

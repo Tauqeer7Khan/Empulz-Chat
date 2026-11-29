@@ -272,6 +272,7 @@ export function WorkspaceShell() {
         <ChannelMembersDrawer
           workspaceId={workspaceId}
           channel={activeChannel}
+          myRole={activeWorkspace.role}
           onClose={() => setDrawerOpen(false)}
         />
       )}

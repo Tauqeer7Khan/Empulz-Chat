@@ -12,6 +12,7 @@ import {
   MessageSquare,
   Pencil,
   Search,
+  Settings2,
   Users,
   X,
 } from "lucide-react";
@@ -94,6 +95,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   const [isSavingTopic, setIsSavingTopic] = useState(false);
 
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
+  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
   const [isJoining, setIsJoining] = useState(false);
@@ -106,7 +108,10 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   const isDm = channel.type === "dm";
   const isGeneral = !isDm && channel.name === "general";
   const isArchived = !isDm && Boolean(channel.archivedAt);
-  const canManage = !isDm && (hasRole(myRole, "admin") || channel.createdBy === currentUserId);
+  const isAdminOrOwner = hasRole(myRole, "admin");
+  const canManage = !isDm && (isAdminOrOwner || channel.createdBy === currentUserId);
+  const canEditTopic = !isDm && (channel.isMember || canManage);
+  const canArchive = !isDm && !isGeneral && isAdminOrOwner;
 
   const displayName = isDm ? (channel.otherUser?.displayName ?? "Direct Message") : channel.name;
   const cacheKey = messageKeys.channel(workspaceId, channel.id);
@@ -259,9 +264,6 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         queryKey: workspaceKeys.channelDetail(workspaceId, channel.id),
       });
       setArchiveConfirmOpen(false);
-      if (!isArchived) {
-        navigate(`/w/${workspaceId}`, { replace: true });
-      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Action failed", "error");
     } finally {
@@ -470,7 +472,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
             </span>
           )}
 
-          {/* Topic (inline editable for managers on non-DM channels) */}
+          {/* Topic (inline editable for channel members/managers on non-DM channels) */}
           {!isDm && (
             <div className="flex items-center gap-1.5 min-w-0 ml-2">
               <span className="text-muted text-xs">|</span>
@@ -481,7 +483,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
                     aria-label="Channel topic"
                     value={topicDraft}
                     onChange={(e) => setTopicDraft(e.target.value)}
-                    maxLength={250}
+                    maxLength={255}
                     placeholder="Add a topic"
                     className="px-2 py-0.5 rounded border border-border bg-surface text-xs text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                   />
@@ -508,10 +510,10 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
                 </form>
               ) : (
                 <div className="flex items-center gap-1 min-w-0">
-                  <span className="text-xs text-muted truncate">
-                    {channel.topic || (canManage ? "Add a topic" : "No topic set")}
+                  <span className="text-xs text-muted truncate" data-testid="channel-topic-text">
+                    {channel.topic || (canEditTopic ? "Add a topic" : "No topic set")}
                   </span>
-                  {canManage && (
+                  {canEditTopic && (
                     <button
                       type="button"
                       onClick={startEditingTopic}
@@ -543,7 +545,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
             </Button>
           )}
 
-          {canManage && !isGeneral && (
+          {canArchive && (
             <Button
               variant="outline"
               size="sm"
@@ -562,6 +564,70 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
                 </>
               )}
             </Button>
+          )}
+
+          {!isDm && (
+            <div className="relative">
+              <Button
+                variant="outline"
+                size="sm"
+                data-testid="channel-settings-menu-button"
+                aria-label="Channel settings"
+                aria-expanded={settingsMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setSettingsMenuOpen((open) => !open)}
+                className="gap-1.5 text-xs"
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+              </Button>
+              {settingsMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Channel settings menu"
+                  className="absolute right-0 mt-1 w-44 rounded-lg border border-border bg-surface shadow-lg py-1 z-20 text-xs"
+                >
+                  {canEditTopic && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setSettingsMenuOpen(false);
+                        startEditingTopic();
+                      }}
+                      className="w-full text-left px-3 py-1.5 hover:bg-background text-text cursor-pointer"
+                    >
+                      Edit Topic
+                    </button>
+                  )}
+                  {canArchive && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setSettingsMenuOpen(false);
+                        setArchiveConfirmOpen(true);
+                      }}
+                      className="w-full text-left px-3 py-1.5 hover:bg-background text-text cursor-pointer"
+                    >
+                      {isArchived ? "Unarchive Channel" : "Archive Channel"}
+                    </button>
+                  )}
+                  {!isGeneral && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setSettingsMenuOpen(false);
+                        void handleLeaveChannel();
+                      }}
+                      className="w-full text-left px-3 py-1.5 hover:bg-background text-danger cursor-pointer"
+                    >
+                      Leave Channel
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           )}
 
           <Button
@@ -657,6 +723,8 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         workspaceId={workspaceId}
         channelName={displayName}
         isArchived={isArchived}
+        canUnarchive={canArchive}
+        onUnarchive={() => setArchiveConfirmOpen(true)}
         isMember={channel.isMember}
         isJoining={isJoining}
         members={membersQuery.data ?? []}

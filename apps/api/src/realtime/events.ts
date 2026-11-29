@@ -11,7 +11,11 @@ export type WorkspaceEventType =
   | "typing.started"
   | "presence.changed"
   | "member.status_updated"
-  | "workspace.member_added";
+  | "workspace.member_added"
+  | "channel.updated"
+  | "channel.archived"
+  | "channel.unarchived"
+  | "channel.member_removed";
 
 export interface WorkspaceEvent<T = unknown> {
   v: 1;

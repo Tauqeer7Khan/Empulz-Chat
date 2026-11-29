@@ -14,6 +14,7 @@ import { createRequireWorkspaceMember, canAccessChannel, hasRole } from "../auth
 import { withTenantContext } from "../security/rls-context.js";
 import {
   channelDtoSchema,
+  channelMemberParamSchema,
   channelParamSchema,
   genericOkSchema,
   openApiDoc,
@@ -212,9 +213,11 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                c.type,
                c.name,
                c.topic,
+               c.description,
                c.created_by,
                c.dm_hash,
                c.archived_at,
+               c.archived_by,
                c.created_at,
                c.last_message_id,
                c.last_message_at,
@@ -246,7 +249,7 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
              ) dm_other ON c.type = 'dm'
              WHERE c.workspace_id = app_current_workspace_id()
                AND (
-                 (c.type = 'public' AND c.archived_at IS NULL)
+                 (c.type = 'public' AND (c.archived_at IS NULL OR my_m.user_id IS NOT NULL))
                  OR
                  (c.type = 'private' AND my_m.user_id IS NOT NULL)
                  OR
@@ -269,9 +272,11 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             type: "public" | "private" | "dm";
             name: string | null;
             topic: string | null;
+            description: string | null;
             created_by: string;
             dm_hash: string | null;
             archived_at: Date | null;
+            archived_by: string | null;
             created_at: Date;
             last_message_id: string | null;
             last_message_at: Date | null;
@@ -317,8 +322,10 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               type: row.type,
               name: row.name,
               topic: row.topic,
+              description: row.description,
               createdBy: row.created_by,
               archivedAt: row.archived_at,
+              archivedBy: row.archived_by,
               createdAt: row.created_at,
               lastMessageId: row.last_message_id,
               lastMessageAt: row.last_message_at,
@@ -376,8 +383,8 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
 
           const res = await client.query(
             `SELECT 
-               c.id, c.workspace_id, c.type, c.name, c.topic, c.created_by,
-               c.dm_hash, c.archived_at, c.created_at,
+               c.id, c.workspace_id, c.type, c.name, c.topic, c.description, c.created_by,
+               c.dm_hash, c.archived_at, c.archived_by, c.created_at,
                (cm.user_id IS NOT NULL) AS is_member
              FROM channels c
              LEFT JOIN channel_members cm ON cm.channel_id = c.id AND cm.user_id = $2
@@ -393,8 +400,10 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               type: row.type,
               name: row.name,
               topic: row.topic,
+              description: row.description ?? null,
               createdBy: row.created_by,
               archivedAt: row.archived_at,
+              archivedBy: row.archived_by ?? null,
               createdAt: row.created_at,
               isMember: Boolean(row.is_member),
             },
@@ -937,6 +946,7 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           pool,
           { workspaceId, userId: principal.userId },
           async (_tx, client) => {
+            const isTopicOnlyUpdate = body.name === undefined && body.description === undefined;
             const access = await canAccessChannel(
               client,
               { userId: principal.userId, workspaceRole },
@@ -944,12 +954,21 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               "manage",
             );
 
-            if (!access.allowed) {
+            let permitted = access.allowed;
+            if (!permitted && access.reason === "FORBIDDEN" && isTopicOnlyUpdate) {
+              const memCheck = await client.query(
+                `SELECT 1 FROM channel_members WHERE channel_id = $1 AND user_id = $2`,
+                [channelId, principal.userId],
+              );
+              permitted = memCheck.rows.length > 0;
+            }
+
+            if (!permitted) {
               return { error: access.reason ?? "NOT_FOUND" };
             }
 
             const chRes = await client.query(
-              `SELECT id, type, name, topic FROM channels WHERE id = $1`,
+              `SELECT id, type, name, topic, description FROM channels WHERE id = $1`,
               [channelId],
             );
             const channel = chRes.rows[0];
@@ -967,15 +986,17 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
 
             const newName = body.name ?? channel.name;
             const newTopic = body.topic !== undefined ? body.topic : channel.topic;
+            const newDescription =
+              body.description !== undefined ? body.description : channel.description;
 
             let updRes;
             try {
               updRes = await client.query(
                 `UPDATE channels 
-                 SET name = $1, topic = $2 
-                 WHERE id = $3 
-                 RETURNING id, workspace_id, type, name, topic, created_by, archived_at, created_at`,
-                [newName, newTopic, channelId],
+                 SET name = $1, topic = $2, description = $3
+                 WHERE id = $4 
+                 RETURNING id, workspace_id, type, name, topic, description, created_by, archived_at, archived_by, created_at`,
+                [newName, newTopic, newDescription, channelId],
               );
             } catch (err: unknown) {
               const pgErr = err as { code?: string };
@@ -1004,8 +1025,10 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                 type: updated.type,
                 name: updated.name,
                 topic: updated.topic,
+                description: updated.description ?? null,
                 createdBy: updated.created_by,
                 archivedAt: updated.archived_at,
+                archivedBy: updated.archived_by ?? null,
                 createdAt: updated.created_at,
               },
             };
@@ -1052,6 +1075,19 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           }
         }
 
+        if ("channel" in result) {
+          await publishWorkspaceEvent(
+            valkey,
+            {
+              type: "channel.updated",
+              workspaceId,
+              channelId,
+              data: { channel: result.channel },
+            },
+            request.log,
+          );
+        }
+
         return reply.status(200).send(result);
       } catch (err: unknown) {
         const pgErr = err as { code?: string };
@@ -1069,7 +1105,7 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
     },
   );
 
-  // POST /workspaces/:workspaceId/channels/:channelId/archive (manage; #general cannot be archived)
+  // POST /workspaces/:workspaceId/channels/:channelId/archive (admin+; #general cannot be archived)
   fastify.post(
     "/workspaces/:workspaceId/channels/:channelId/archive",
     {
@@ -1097,19 +1133,22 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
         pool,
         { workspaceId, userId: principal.userId },
         async (_tx, client) => {
-          const access = await canAccessChannel(
+          const readAccess = await canAccessChannel(
             client,
             { userId: principal.userId, workspaceRole },
             channelId,
-            "manage",
+            "read",
           );
-
-          if (!access.allowed) {
-            return { error: access.reason ?? "NOT_FOUND" };
+          if (!readAccess.allowed) {
+            return { error: readAccess.reason ?? "NOT_FOUND" };
+          }
+          if (!hasRole(workspaceRole, "admin")) {
+            return { error: "FORBIDDEN" as const };
           }
 
           const chRes = await client.query(
-            `SELECT id, type, name, archived_at FROM channels WHERE id = $1`,
+            `SELECT id, workspace_id, type, name, topic, description, created_by, archived_at, archived_by, created_at
+             FROM channels WHERE id = $1`,
             [channelId],
           );
           const channel = chRes.rows[0];
@@ -1126,13 +1165,32 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           }
 
           if (channel.archived_at !== null) {
-            return { status: "ok", channel };
+            return {
+              status: "ok",
+              alreadyArchived: true,
+              channel: {
+                id: channel.id,
+                workspaceId: channel.workspace_id,
+                type: channel.type,
+                name: channel.name,
+                topic: channel.topic,
+                description: channel.description ?? null,
+                createdBy: channel.created_by,
+                archivedAt: channel.archived_at,
+                archivedBy: channel.archived_by ?? null,
+                createdAt: channel.created_at,
+              },
+            };
           }
 
           const upd = await client.query(
-            `UPDATE channels SET archived_at = NOW() WHERE id = $1 RETURNING id, archived_at`,
-            [channelId],
+            `UPDATE channels
+             SET archived_at = NOW(), archived_by = $2
+             WHERE id = $1
+             RETURNING id, workspace_id, type, name, topic, description, created_by, archived_at, archived_by, created_at`,
+            [channelId, principal.userId],
           );
+          const updated = upd.rows[0];
 
           await recordTenantAuditLog(client, {
             workspaceId,
@@ -1144,7 +1202,22 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             userAgent: request.headers["user-agent"],
           });
 
-          return { status: "ok", channel: upd.rows[0] };
+          return {
+            status: "ok",
+            alreadyArchived: false,
+            channel: {
+              id: updated.id,
+              workspaceId: updated.workspace_id,
+              type: updated.type,
+              name: updated.name,
+              topic: updated.topic,
+              description: updated.description ?? null,
+              createdBy: updated.created_by,
+              archivedAt: updated.archived_at,
+              archivedBy: updated.archived_by ?? null,
+              createdAt: updated.created_at,
+            },
+          };
         },
       );
 
@@ -1177,13 +1250,33 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             },
           });
         }
+        return reply.status(403).send({
+          error: { code: "FORBIDDEN", message: "Forbidden", requestId: request.id },
+        });
       }
 
-      return reply.status(200).send(result);
+      if (!result.alreadyArchived) {
+        await publishWorkspaceEvent(
+          valkey,
+          {
+            type: "channel.archived",
+            workspaceId,
+            channelId,
+            data: {
+              channelId,
+              archivedAt: result.channel.archivedAt,
+              archivedBy: result.channel.archivedBy,
+            },
+          },
+          request.log,
+        );
+      }
+
+      return reply.status(200).send({ status: "ok", channel: result.channel });
     },
   );
 
-  // POST /workspaces/:workspaceId/channels/:channelId/unarchive (manage)
+  // POST /workspaces/:workspaceId/channels/:channelId/unarchive (admin+)
   fastify.post(
     "/workspaces/:workspaceId/channels/:channelId/unarchive",
     {
@@ -1211,19 +1304,22 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
         pool,
         { workspaceId, userId: principal.userId },
         async (_tx, client) => {
-          const access = await canAccessChannel(
+          const readAccess = await canAccessChannel(
             client,
             { userId: principal.userId, workspaceRole },
             channelId,
-            "manage",
+            "read",
           );
-
-          if (!access.allowed) {
-            return { error: access.reason ?? "NOT_FOUND" };
+          if (!readAccess.allowed) {
+            return { error: readAccess.reason ?? "NOT_FOUND" };
+          }
+          if (!hasRole(workspaceRole, "admin")) {
+            return { error: "FORBIDDEN" as const };
           }
 
           const chRes = await client.query(
-            `SELECT id, type, name, archived_at FROM channels WHERE id = $1`,
+            `SELECT id, workspace_id, type, name, topic, description, created_by, archived_at, archived_by, created_at
+             FROM channels WHERE id = $1`,
             [channelId],
           );
           const channel = chRes.rows[0];
@@ -1232,13 +1328,32 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           }
 
           if (channel.archived_at === null) {
-            return { status: "ok", channel };
+            return {
+              status: "ok",
+              alreadyUnarchived: true,
+              channel: {
+                id: channel.id,
+                workspaceId: channel.workspace_id,
+                type: channel.type,
+                name: channel.name,
+                topic: channel.topic,
+                description: channel.description ?? null,
+                createdBy: channel.created_by,
+                archivedAt: null,
+                archivedBy: null,
+                createdAt: channel.created_at,
+              },
+            };
           }
 
           const upd = await client.query(
-            `UPDATE channels SET archived_at = NULL WHERE id = $1 RETURNING id, archived_at`,
+            `UPDATE channels
+             SET archived_at = NULL, archived_by = NULL
+             WHERE id = $1
+             RETURNING id, workspace_id, type, name, topic, description, created_by, archived_at, archived_by, created_at`,
             [channelId],
           );
+          const updated = upd.rows[0];
 
           await recordTenantAuditLog(client, {
             workspaceId,
@@ -1250,7 +1365,22 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             userAgent: request.headers["user-agent"],
           });
 
-          return { status: "ok", channel: upd.rows[0] };
+          return {
+            status: "ok",
+            alreadyUnarchived: false,
+            channel: {
+              id: updated.id,
+              workspaceId: updated.workspace_id,
+              type: updated.type,
+              name: updated.name,
+              topic: updated.topic,
+              description: updated.description ?? null,
+              createdBy: updated.created_by,
+              archivedAt: null,
+              archivedBy: null,
+              createdAt: updated.created_at,
+            },
+          };
         },
       );
 
@@ -1265,9 +1395,140 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             error: { code: "FORBIDDEN", message: "Forbidden", requestId: request.id },
           });
         }
+        return reply.status(403).send({
+          error: { code: "FORBIDDEN", message: "Forbidden", requestId: request.id },
+        });
       }
 
-      return reply.status(200).send(result);
+      if (!result.alreadyUnarchived) {
+        await publishWorkspaceEvent(
+          valkey,
+          {
+            type: "channel.unarchived",
+            workspaceId,
+            channelId,
+            data: { channelId, channel: result.channel },
+          },
+          request.log,
+        );
+      }
+
+      return reply.status(200).send({ status: "ok", channel: result.channel });
+    },
+  );
+
+  // DELETE /workspaces/:workspaceId/channels/:channelId/members/:userId (Admin/Owner or Creator moderation)
+  fastify.delete(
+    "/workspaces/:workspaceId/channels/:channelId/members/:userId",
+    {
+      ...openApiDoc({
+        tags: ["Channels"],
+        summary: "Remove a member from a channel (Admin/Owner or Channel Creator)",
+        bearerAuth: true,
+        params: channelMemberParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
+    async (request, reply) => {
+      const { workspaceId, role: workspaceRole } = request.membership!;
+      const principal = request.principal!;
+      const { channelId, userId: targetUserId } = channelMemberParamSchema.parse(request.params);
+
+      const result = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const access = await canAccessChannel(
+            client,
+            { userId: principal.userId, workspaceRole },
+            channelId,
+            "manage",
+          );
+          if (!access.allowed) {
+            return { error: access.reason ?? "NOT_FOUND" };
+          }
+
+          const chRes = await client.query<{ id: string; type: string; name: string | null }>(
+            `SELECT id, type, name FROM channels WHERE id = $1`,
+            [channelId],
+          );
+          const channel = chRes.rows[0];
+          if (!channel) {
+            return { error: "NOT_FOUND" };
+          }
+          if (channel.type === "dm") {
+            return { error: "CANNOT_REMOVE_FROM_DM" };
+          }
+
+          const delRes = await client.query<{ user_id: string }>(
+            `DELETE FROM channel_members
+             WHERE channel_id = $1 AND user_id = $2
+             RETURNING user_id`,
+            [channelId, targetUserId],
+          );
+          if (delRes.rows.length === 0) {
+            return { error: "MEMBER_NOT_FOUND" };
+          }
+
+          await recordTenantAuditLog(client, {
+            workspaceId,
+            actorId: principal.userId,
+            actorType: "user",
+            action: "channel.member_removed",
+            metadata: { channelId, targetUserId },
+            ipAddress: request.ip,
+            userAgent: request.headers["user-agent"],
+          });
+
+          return { ok: true as const };
+        },
+      );
+
+      if ("error" in result) {
+        if (result.error === "FORBIDDEN") {
+          return reply.status(403).send({
+            error: { code: "FORBIDDEN", message: "Forbidden", requestId: request.id },
+          });
+        }
+        if (result.error === "CANNOT_REMOVE_FROM_DM") {
+          return reply.status(400).send({
+            error: {
+              code: "BAD_REQUEST",
+              message: "Cannot remove members from direct messages",
+              requestId: request.id,
+            },
+          });
+        }
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Channel member not found", requestId: request.id },
+        });
+      }
+
+      await publishControlEvent(
+        valkey,
+        CTRL_MEMBERSHIP_CHANNEL,
+        {
+          type: "channel.member_removed",
+          workspaceId,
+          channelId,
+          userId: targetUserId,
+        },
+        request.log,
+      );
+
+      await publishWorkspaceEvent(
+        valkey,
+        {
+          type: "channel.member_removed",
+          workspaceId,
+          channelId,
+          data: { channelId, userId: targetUserId },
+        },
+        request.log,
+      );
+
+      return reply.status(200).send({ ok: true, status: "ok" });
     },
   );
 

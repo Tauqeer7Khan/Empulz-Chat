@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Archive,
   Compass,
   Hash,
   Loader2,
@@ -98,10 +99,10 @@ export function ChannelSidebar({
     ? (membersQuery.data ?? []).find((m) => m.id === currentUser.id)
     : undefined;
 
-  // Derived lists from single GET /channels response (archived channels hidden)
+  // Joined channels remain listed (archived channels rendered muted with an archive icon)
   const joinedChannels = channels.filter(
     (c): c is PublicOrPrivateChannelDto =>
-      (c.type === "public" || c.type === "private") && c.isMember && !c.archivedAt,
+      (c.type === "public" || c.type === "private") && c.isMember,
   );
   const unjoinedPublicChannels = channels.filter(
     (c): c is PublicOrPrivateChannelDto => c.type === "public" && !c.isMember && !c.archivedAt,
@@ -287,12 +288,15 @@ export function ChannelSidebar({
                     const isActive = ch.id === activeChannelId;
                     const isUnread = ch.hasUnread === true;
                     const mentionCount = ch.mentionCount ?? 0;
+                    const isChannelArchived = Boolean(ch.archivedAt);
                     return (
                       <Link
                         key={ch.id}
                         to={`/w/${workspace.id}/c/${ch.id}`}
                         aria-current={isActive ? "page" : undefined}
                         className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+                          isChannelArchived ? "opacity-60 " : ""
+                        }${
                           isActive
                             ? "bg-surface text-text font-medium shadow-xs"
                             : isUnread
@@ -301,7 +305,12 @@ export function ChannelSidebar({
                         }`}
                       >
                         <span className="flex items-center gap-2 min-w-0">
-                          {ch.type === "private" ? (
+                          {isChannelArchived ? (
+                            <Archive
+                              className="h-3.5 w-3.5 shrink-0"
+                              aria-label="Archived channel"
+                            />
+                          ) : ch.type === "private" ? (
                             <Lock className="h-3.5 w-3.5 shrink-0" aria-label="Private channel" />
                           ) : (
                             <Hash className="h-4 w-4 shrink-0" aria-hidden="true" />

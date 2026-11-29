@@ -18,6 +18,8 @@ interface MessageComposerProps {
   workspaceId?: string;
   channelName: string;
   isArchived: boolean;
+  canUnarchive?: boolean;
+  onUnarchive?: () => void;
   isMember: boolean;
   isJoining: boolean;
   members: WorkspaceMemberDto[];
@@ -134,6 +136,8 @@ export function MessageComposer({
   workspaceId = "",
   channelName,
   isArchived,
+  canUnarchive = false,
+  onUnarchive,
   isMember,
   isJoining,
   members,
@@ -203,8 +207,17 @@ export function MessageComposer({
   if (isArchived) {
     return (
       <div className="border-t border-border px-4 py-3 bg-surface/20">
-        <div className="rounded-md border border-border bg-surface/40 px-3 py-2 text-xs text-muted">
-          This channel is archived. New messages cannot be posted.
+        <div
+          role="status"
+          data-testid="archived-channel-banner"
+          className="rounded-md border border-border bg-surface/40 px-3 py-2 text-xs text-muted flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>This channel is archived. It is read-only.</span>
+          {canUnarchive && onUnarchive && (
+            <Button size="sm" variant="outline" onClick={onUnarchive} className="h-7 text-xs">
+              Unarchive Channel
+            </Button>
+          )}
         </div>
       </div>
     );

@@ -148,7 +148,11 @@ export interface WsEventFrame<T = unknown> {
     | "typing.started"
     | "presence.changed"
     | "member.status_updated"
-    | "workspace.member_added";
+    | "workspace.member_added"
+    | "channel.updated"
+    | "channel.archived"
+    | "channel.unarchived"
+    | "channel.member_removed";
   workspaceId: string;
   channelId?: string;
   ts: string;

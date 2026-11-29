@@ -25,7 +25,8 @@ export const createChannelSchema = z
 export const updateChannelSchema = z
   .object({
     name: channelNameSchema.optional(),
-    topic: z.string().trim().max(250, "Topic too long").nullable().optional(),
+    topic: z.string().trim().max(255, "Topic too long").nullable().optional(),
+    description: z.string().trim().max(1000, "Description too long").nullable().optional(),
     workspaceId: z.string().optional(), // Client-supplied workspaceId must be ignored
   })
   .strict();

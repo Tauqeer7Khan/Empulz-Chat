@@ -1,14 +1,17 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, UserPlus, X } from "lucide-react";
+import { Loader2, UserMinus, UserPlus, X } from "lucide-react";
+import { hasRole, type WorkspaceRole } from "@empulz/shared";
 import { Button } from "../ui/button";
 import {
   addChannelMember,
   listChannelMembers,
   listWorkspaceMembers,
+  removeChannelMember,
   workspaceKeys,
   type ChannelDto,
 } from "../../lib/workspace-api";
+import { useAuthStore } from "../../stores/auth";
 import { useUiStore } from "../../stores/ui";
 import { useRealtimeStore } from "../../stores/realtime";
 import { PresenceDot } from "./presence-dot";
@@ -16,16 +19,24 @@ import { PresenceDot } from "./presence-dot";
 interface ChannelMembersDrawerProps {
   workspaceId: string;
   channel: ChannelDto;
+  myRole?: WorkspaceRole;
   onClose: () => void;
 }
 
-export function ChannelMembersDrawer({ workspaceId, channel, onClose }: ChannelMembersDrawerProps) {
+export function ChannelMembersDrawer({
+  workspaceId,
+  channel,
+  myRole = "member",
+  onClose,
+}: ChannelMembersDrawerProps) {
   const queryClient = useQueryClient();
+  const currentUserId = useAuthStore((s) => s.user?.id ?? "");
   const showToast = useUiStore((s) => s.showToast);
   const presenceMap = useRealtimeStore((s) => s.presenceByWorkspace[workspaceId]);
 
   const [selectedUserId, setSelectedUserId] = useState("");
   const [isAdding, setIsAdding] = useState(false);
+  const [removingUserId, setRemovingUserId] = useState<string | null>(null);
 
   const channelMembersQuery = useQuery({
     queryKey: workspaceKeys.channelMembers(workspaceId, channel.id),
@@ -61,6 +72,26 @@ export function ChannelMembersDrawer({ workspaceId, channel, onClose }: ChannelM
       showToast(err instanceof Error ? err.message : "Failed to add member", "error");
     } finally {
       setIsAdding(false);
+    }
+  };
+
+  const canModerateMembers =
+    channel.type !== "dm" &&
+    (hasRole(myRole, "admin") || ("createdBy" in channel && channel.createdBy === currentUserId));
+
+  const handleRemoveMember = async (targetUserId: string, displayName: string) => {
+    if (removingUserId) return;
+    setRemovingUserId(targetUserId);
+    try {
+      await removeChannelMember(workspaceId, channel.id, targetUserId);
+      await queryClient.invalidateQueries({
+        queryKey: workspaceKeys.channelMembers(workspaceId, channel.id),
+      });
+      showToast(`Removed ${displayName} from channel`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to remove member", "error");
+    } finally {
+      setRemovingUserId(null);
     }
   };
 
@@ -165,9 +196,23 @@ export function ChannelMembersDrawer({ workspaceId, channel, onClose }: ChannelM
                       <div className="text-[11px] text-muted truncate">{member.email}</div>
                     )}
                   </div>
-                  <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-surface border border-border text-muted shrink-0">
-                    {member.role}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-surface border border-border text-muted">
+                      {member.role}
+                    </span>
+                    {canModerateMembers && member.userId !== currentUserId && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label={`Remove member ${member.displayName}`}
+                        disabled={removingUserId === member.userId}
+                        onClick={() => void handleRemoveMember(member.userId, member.displayName)}
+                        className="h-6 w-6 text-muted hover:text-danger"
+                      >
+                        <UserMinus className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </div>
                 </li>
               );
             })}

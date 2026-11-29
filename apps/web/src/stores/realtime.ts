@@ -370,6 +370,97 @@ export function handleRealtimeFrame(frame: RealtimeIncomingFrame): void {
     return;
   }
 
+  if (frame.type === "channel.updated" && frame.workspaceId && frame.channelId) {
+    const payload = frame.data as { channel?: Partial<ChannelDto> } | undefined;
+    if (payload?.channel) {
+      queryClient.setQueryData<ChannelDto[]>(workspaceKeys.channels(frame.workspaceId), (prev) => {
+        if (!Array.isArray(prev)) return prev;
+        return prev.map((ch) =>
+          ch.id === frame.channelId ? ({ ...ch, ...payload.channel } as ChannelDto) : ch,
+        );
+      });
+      queryClient.setQueryData<{ channel: ChannelDto }>(
+        workspaceKeys.channelDetail(frame.workspaceId, frame.channelId),
+        (prev) =>
+          prev?.channel ? { channel: { ...prev.channel, ...payload.channel } as ChannelDto } : prev,
+      );
+    } else {
+      void queryClient.invalidateQueries({ queryKey: workspaceKeys.channels(frame.workspaceId) });
+    }
+    return;
+  }
+
+  if (frame.type === "channel.archived" && frame.workspaceId && frame.channelId) {
+    const payload = frame.data as
+      { archivedAt?: string | null; archivedBy?: string | null } | undefined;
+    const archivedAt = payload?.archivedAt ?? new Date().toISOString();
+    const archivedBy = payload?.archivedBy ?? null;
+    queryClient.setQueryData<ChannelDto[]>(workspaceKeys.channels(frame.workspaceId), (prev) => {
+      if (!Array.isArray(prev)) return prev;
+      return prev.map((ch) =>
+        ch.id === frame.channelId && ch.type !== "dm" ? { ...ch, archivedAt, archivedBy } : ch,
+      );
+    });
+    queryClient.setQueryData<{ channel: ChannelDto }>(
+      workspaceKeys.channelDetail(frame.workspaceId, frame.channelId),
+      (prev) =>
+        prev?.channel && prev.channel.type !== "dm"
+          ? { channel: { ...prev.channel, archivedAt, archivedBy } }
+          : prev,
+    );
+    return;
+  }
+
+  if (frame.type === "channel.unarchived" && frame.workspaceId && frame.channelId) {
+    const payload = frame.data as { channel?: Partial<ChannelDto> } | undefined;
+    queryClient.setQueryData<ChannelDto[]>(workspaceKeys.channels(frame.workspaceId), (prev) => {
+      if (!Array.isArray(prev)) return prev;
+      return prev.map((ch) =>
+        ch.id === frame.channelId && ch.type !== "dm"
+          ? ({
+              ...ch,
+              ...(payload?.channel ?? {}),
+              archivedAt: null,
+              archivedBy: null,
+            } as ChannelDto)
+          : ch,
+      );
+    });
+    queryClient.setQueryData<{ channel: ChannelDto }>(
+      workspaceKeys.channelDetail(frame.workspaceId, frame.channelId),
+      (prev) =>
+        prev?.channel && prev.channel.type !== "dm"
+          ? {
+              channel: {
+                ...prev.channel,
+                ...(payload?.channel ?? {}),
+                archivedAt: null,
+                archivedBy: null,
+              } as ChannelDto,
+            }
+          : prev,
+    );
+    return;
+  }
+
+  if (frame.type === "channel.member_removed" && frame.workspaceId && frame.channelId) {
+    const payload = frame.data as { userId?: string } | undefined;
+    void queryClient.invalidateQueries({
+      queryKey: workspaceKeys.channelMembers(frame.workspaceId, frame.channelId),
+    });
+    void queryClient.invalidateQueries({ queryKey: workspaceKeys.channels(frame.workspaceId) });
+    if (payload?.userId && payload.userId === useAuthStore.getState().user?.id) {
+      queryClient.setQueryData<ChannelDto[]>(workspaceKeys.channels(frame.workspaceId), (prev) => {
+        if (!Array.isArray(prev)) return prev;
+        return prev.map((ch) =>
+          ch.id === frame.channelId && ch.type !== "dm" ? { ...ch, isMember: false } : ch,
+        );
+      });
+      useUiStore.getState().showToast("You were removed from the channel", "error");
+    }
+    return;
+  }
+
   if (MESSAGE_EVENT_TYPES.has(frame.type) && frame.workspaceId && frame.channelId) {
     const key = messageKeys.channel(frame.workspaceId, frame.channelId);
     const currentUserId = useAuthStore.getState().user?.id ?? "";

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, uuid, text, varchar, timestamp, unique, check } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, varchar, timestamp, unique, check, index } from "drizzle-orm/pg-core";
 import { workspaces } from "./workspaces.js";
 import { users } from "./users.js";
 
@@ -15,6 +15,7 @@ export const channels = pgTable(
     type: text("type").notNull(), // 'public' | 'private' | 'dm'
     name: varchar("name", { length: 80 }),
     topic: varchar("topic", { length: 250 }),
+    description: varchar("description", { length: 1000 }),
     createdBy: uuid("created_by")
       .references(() => users.id, { onDelete: "cascade" })
       .notNull(),
@@ -22,10 +23,12 @@ export const channels = pgTable(
     lastMessageId: uuid("last_message_id"),
     lastMessageAt: timestamp("last_message_at", { withTimezone: true, mode: "date" }),
     archivedAt: timestamp("archived_at", { withTimezone: true, mode: "date" }),
+    archivedBy: uuid("archived_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
   (table) => [
     unique("channels_id_workspace_id_unique").on(table.id, table.workspaceId),
+    index("idx_channels_workspace_archived").on(table.workspaceId, table.archivedAt),
     check(
       "channels_dm_and_name_check",
       sql`(type = 'dm' AND name IS NULL AND dm_hash IS NOT NULL) OR (type <> 'dm' AND name ~ '^[a-z0-9][a-z0-9_-]{0,79}$' AND dm_hash IS NULL)`,

@@ -70,11 +70,16 @@ describe("Channel Schemas", () => {
       expect(updateChannelSchema.parse({ name: "new-name" }).name).toBe("new-name");
       expect(updateChannelSchema.parse({ topic: "new topic" }).topic).toBe("new topic");
       expect(updateChannelSchema.parse({ topic: null }).topic).toBeNull();
+      expect(updateChannelSchema.parse({ description: "Team updates" }).description).toBe(
+        "Team updates",
+      );
       expect(updateChannelSchema.parse({})).toEqual({});
     });
 
-    it("rejects invalid names on update", () => {
+    it("rejects invalid names or oversized topic/description on update", () => {
       expect(() => updateChannelSchema.parse({ name: "Invalid Name" })).toThrow();
+      expect(() => updateChannelSchema.parse({ topic: "t".repeat(256) })).toThrow();
+      expect(() => updateChannelSchema.parse({ description: "d".repeat(1001) })).toThrow();
     });
   });
 

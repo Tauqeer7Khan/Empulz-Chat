@@ -354,6 +354,16 @@ export class WsRegistry {
     if (event.type === "channel.member_removed") {
       for (const entry of sockets) {
         entry.channelsByWorkspace.get(event.workspaceId)?.delete(event.channelId);
+        if (entry.channelsByWorkspace.has(event.workspaceId)) {
+          this.sendFrame(entry, {
+            v: WS_PROTOCOL_VERSION,
+            type: "channel.member_removed",
+            workspaceId: event.workspaceId,
+            channelId: event.channelId,
+            ts: new Date(this.now()).toISOString(),
+            data: { channelId: event.channelId, userId: event.userId },
+          });
+        }
       }
       return;
     }
