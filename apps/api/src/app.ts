@@ -34,6 +34,7 @@ import { publicWebhooksRoutes } from "./integrations/public-webhooks-routes.js";
 import { storageRoutes } from "./storage/routes.js";
 import type { StorageService } from "./storage/storage-service.js";
 import { pushRoutes } from "./push/routes.js";
+import { notificationPreferencesRoutes } from "./push/notification-preferences-routes.js";
 import { createBullMqPushDispatcher, type PushDispatcher } from "./push/push-queue.js";
 import {
   createBullMqCalendarSyncScheduler,
@@ -476,6 +477,7 @@ export async function buildApp(
   await app.register(publicWebhooksRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(storageRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(pushRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(notificationPreferencesRoutes, { prefix: "/api/v1", deps: effectiveDeps });
 
   // WebSocket gateway + dedicated per-process Valkey subscriber
   const wsController = createWsGatewayController(

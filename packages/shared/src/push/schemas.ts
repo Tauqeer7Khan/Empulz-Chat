@@ -56,3 +56,39 @@ export const pushNotificationJobSchema = z.object({
 });
 
 export type PushNotificationJobPayload = z.infer<typeof pushNotificationJobSchema>;
+
+export const NOTIFICATION_LEVELS = ["all", "mentions_only", "nothing", "muted"] as const;
+export type NotificationLevel = (typeof NOTIFICATION_LEVELS)[number];
+
+export const updateChannelNotificationPrefSchema = z
+  .object({
+    level: z.enum(NOTIFICATION_LEVELS),
+    mutedUntil: z.string().datetime().nullable().optional(),
+  })
+  .strict();
+
+export type UpdateChannelNotificationPrefInput = z.infer<
+  typeof updateChannelNotificationPrefSchema
+>;
+
+export function isValidIanaTimeZone(tz: string): boolean {
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const HH_MM_24H_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export const updateUserDndScheduleSchema = z
+  .object({
+    startTime: z.string().regex(HH_MM_24H_REGEX, "startTime must be HH:mm (24h)"),
+    endTime: z.string().regex(HH_MM_24H_REGEX, "endTime must be HH:mm (24h)"),
+    timezone: z.string().trim().min(1).max(64).refine(isValidIanaTimeZone, "Invalid IANA timezone"),
+    isEnabled: z.boolean(),
+  })
+  .strict();
+
+export type UpdateUserDndScheduleInput = z.infer<typeof updateUserDndScheduleSchema>;

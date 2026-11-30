@@ -24,3 +24,5 @@ export * from "./role-requests.js";
 export * from "./saved-messages.js";
 export * from "./message-reminders.js";
 export * from "./incoming-webhooks.js";
+export * from "./channel-notification-preferences.js";
+export * from "./user-dnd-schedules.js";

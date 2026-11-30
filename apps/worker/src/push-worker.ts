@@ -48,6 +48,63 @@ interface StoredPushSubscriptionRow {
   auth: string;
 }
 
+interface ChannelPrefRow {
+  level?: "all" | "mentions_only" | "nothing" | "muted";
+  muted_until?: Date | string | null;
+}
+
+interface DndScheduleRow {
+  start_time?: string;
+  end_time?: string;
+  timezone?: string;
+  is_enabled?: boolean;
+}
+
+function parseHhMmMinutes(hhmm: string): number | null {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hhmm.trim());
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+export function isWithinDndWindow(
+  startTime: string,
+  endTime: string,
+  timezone: string,
+  now: Date = new Date(),
+): boolean {
+  const startMin = parseHhMmMinutes(startTime);
+  const endMin = parseHhMmMinutes(endTime);
+  if (startMin === null || endMin === null || startMin === endMin) {
+    return false;
+  }
+
+  let currentHhMm: string;
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: timezone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(now);
+    const hour = parts.find((p) => p.type === "hour")?.value ?? "00";
+    const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
+    currentHhMm = `${hour === "24" ? "00" : hour}:${minute}`;
+  } catch {
+    const utcHour = String(now.getUTCHours()).padStart(2, "0");
+    const utcMin = String(now.getUTCMinutes()).padStart(2, "0");
+    currentHhMm = `${utcHour}:${utcMin}`;
+  }
+
+  const nowMin = parseHhMmMinutes(currentHhMm);
+  if (nowMin === null) return false;
+
+  if (startMin < endMin) {
+    return nowMin >= startMin && nowMin < endMin;
+  }
+  // Overnight window (e.g. 22:00 -> 08:00)
+  return nowMin >= startMin || nowMin < endMin;
+}
+
 function getHttpStatusCode(err: unknown): number | undefined {
   if (typeof err === "object" && err !== null && "statusCode" in err) {
     const code = (err as { statusCode?: unknown }).statusCode;
@@ -69,9 +126,56 @@ export async function processPushNotificationJob(
     vapidSubject?: string;
     sender?: WebPushSender;
     logger?: PushWorkerLogger;
+    now?: Date;
   },
 ): Promise<{ sent: number; removed: number; total: number }> {
   const payload = pushNotificationJobSchema.parse(rawPayload);
+  const now = deps.now ?? new Date();
+  const channelId =
+    typeof payload.data?.channelId === "string" ? payload.data.channelId : undefined;
+  const workspaceId =
+    typeof payload.data?.workspaceId === "string" ? payload.data.workspaceId : undefined;
+  const hasMention = payload.data?.isMention === false ? false : true;
+
+  if (channelId) {
+    const prefRes = await deps.db.query(
+      `SELECT level, muted_until
+       FROM channel_notification_preferences
+       WHERE user_id = $1 AND channel_id = $2`,
+      [payload.userId, channelId],
+    );
+    const pref = (prefRes.rows?.[0] ?? null) as ChannelPrefRow | null;
+    if (pref?.level === "nothing") {
+      return { sent: 0, removed: 0, total: 0 };
+    }
+    if (pref?.level === "muted") {
+      if (!pref.muted_until || new Date(pref.muted_until) > now) {
+        return { sent: 0, removed: 0, total: 0 };
+      }
+    }
+    if (pref?.level === "mentions_only" && !hasMention) {
+      return { sent: 0, removed: 0, total: 0 };
+    }
+  }
+
+  if (workspaceId) {
+    const dndRes = await deps.db.query(
+      `SELECT start_time, end_time, timezone, is_enabled
+       FROM user_dnd_schedules
+       WHERE user_id = $1 AND workspace_id = $2`,
+      [payload.userId, workspaceId],
+    );
+    const dnd = (dndRes.rows?.[0] ?? null) as DndScheduleRow | null;
+    if (
+      dnd?.is_enabled &&
+      dnd.start_time &&
+      dnd.end_time &&
+      isWithinDndWindow(dnd.start_time, dnd.end_time, dnd.timezone ?? "UTC", now)
+    ) {
+      return { sent: 0, removed: 0, total: 0 };
+    }
+  }
+
   const vapid = vapidConfigSchema.parse({
     VAPID_PUBLIC_KEY: deps.vapidPublicKey,
     VAPID_PRIVATE_KEY: deps.vapidPrivateKey,
