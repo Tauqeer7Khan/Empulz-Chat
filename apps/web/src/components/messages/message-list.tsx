@@ -3,6 +3,8 @@ import { hasRole, MAX_MESSAGE_BODY_LENGTH, type WorkspaceRole } from "@empulz/sh
 import {
   AlertCircle,
   ArrowDown,
+  Bookmark,
+  Clock,
   Download,
   FileArchive,
   FileText,
@@ -61,6 +63,13 @@ interface MessageListProps {
   onOpenThread?: (messageId: string) => void;
   onTogglePin?: (message: CachedMessage) => void;
   onStartDirectMessage?: (userId: string) => Promise<void> | void;
+  savedMessageIds?: Set<string>;
+  onToggleSave?: (message: CachedMessage, currentlySaved: boolean) => void;
+  onScheduleReminder?: (
+    message: CachedMessage,
+    input: { delaySeconds?: number; dueAt?: string },
+    label: string,
+  ) => void;
 }
 
 function formatRelativeReplyTime(iso: string | null | undefined): string {
@@ -179,6 +188,9 @@ export function MessageList({
   onOpenThread,
   onTogglePin,
   onStartDirectMessage,
+  savedMessageIds,
+  onToggleSave,
+  onScheduleReminder,
 }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const nearBottomRef = useRef(true);
@@ -195,6 +207,9 @@ export function MessageList({
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(null);
+  const [reminderTargetId, setReminderTargetId] = useState<string | null>(null);
+  const [customReminderAt, setCustomReminderAt] = useState("");
+  const [showCustomReminderInput, setShowCustomReminderInput] = useState(false);
   const [lightboxAttachment, setLightboxAttachment] = useState<AttachmentDto | null>(null);
   const [lightboxZoom, setLightboxZoom] = useState(100);
   const [mentionProfileUserId, setMentionProfileUserId] = useState<string | null>(null);
@@ -567,6 +582,163 @@ export function MessageList({
                               <Pin className="h-3.5 w-3.5" />
                             )}
                           </button>
+                        )}
+                        {onToggleSave && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleSave(msg, Boolean(savedMessageIds?.has(msg.id)))}
+                            aria-label={
+                              savedMessageIds?.has(msg.id) ? "Remove from saved items" : "Save item"
+                            }
+                            title={
+                              savedMessageIds?.has(msg.id) ? "Remove from saved items" : "Save item"
+                            }
+                            className={`p-1 rounded hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                              savedMessageIds?.has(msg.id)
+                                ? "text-indigo-400"
+                                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                            }`}
+                          >
+                            <Bookmark
+                              className={`h-3.5 w-3.5 ${
+                                savedMessageIds?.has(msg.id) ? "fill-current" : ""
+                              }`}
+                            />
+                          </button>
+                        )}
+                        {onScheduleReminder && (
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowCustomReminderInput(false);
+                                setReminderTargetId((prev) => (prev === msg.id ? null : msg.id));
+                              }}
+                              aria-label="Remind me"
+                              title="Remind me"
+                              className={`p-1 rounded hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                                reminderTargetId === msg.id
+                                  ? "text-indigo-400"
+                                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                              }`}
+                            >
+                              <Clock className="h-3.5 w-3.5" />
+                            </button>
+                            {reminderTargetId === msg.id && (
+                              <div
+                                role="dialog"
+                                aria-label="Schedule reminder"
+                                className="absolute right-0 top-full mt-1 z-30 w-56 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-1.5 shadow-xl text-xs"
+                              >
+                                <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                                  Remind me
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onScheduleReminder(
+                                      msg,
+                                      { delaySeconds: 20 * 60 },
+                                      "20 minutes",
+                                    );
+                                    setReminderTargetId(null);
+                                  }}
+                                  className="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-primary)] cursor-pointer"
+                                >
+                                  In 20 minutes
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onScheduleReminder(msg, { delaySeconds: 60 * 60 }, "1 hour");
+                                    setReminderTargetId(null);
+                                  }}
+                                  className="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-primary)] cursor-pointer"
+                                >
+                                  In 1 hour
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onScheduleReminder(
+                                      msg,
+                                      { delaySeconds: 3 * 60 * 60 },
+                                      "3 hours",
+                                    );
+                                    setReminderTargetId(null);
+                                  }}
+                                  className="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-primary)] cursor-pointer"
+                                >
+                                  In 3 hours
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const tomorrow = new Date();
+                                    tomorrow.setDate(tomorrow.getDate() + 1);
+                                    tomorrow.setHours(9, 0, 0, 0);
+                                    onScheduleReminder(
+                                      msg,
+                                      { dueAt: tomorrow.toISOString() },
+                                      "Tomorrow at 9:00 AM",
+                                    );
+                                    setReminderTargetId(null);
+                                  }}
+                                  className="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-primary)] cursor-pointer"
+                                >
+                                  Tomorrow at 9:00 AM
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setShowCustomReminderInput((v) => !v)}
+                                  className="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-primary)] cursor-pointer"
+                                >
+                                  Custom...
+                                </button>
+                                {showCustomReminderInput && (
+                                  <div className="mt-1 border-t border-[var(--border-subtle)] pt-1.5 px-1 space-y-1.5">
+                                    <input
+                                      type="datetime-local"
+                                      value={customReminderAt}
+                                      onChange={(e) => setCustomReminderAt(e.target.value)}
+                                      className="w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] text-[var(--text-primary)]"
+                                    />
+                                    <div className="flex justify-end gap-1">
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => setReminderTargetId(null)}
+                                        className="h-6 px-2 text-[11px]"
+                                      >
+                                        Cancel
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        disabled={!customReminderAt}
+                                        onClick={() => {
+                                          const parsed = new Date(customReminderAt);
+                                          if (Number.isNaN(parsed.getTime())) return;
+                                          onScheduleReminder(
+                                            msg,
+                                            { dueAt: parsed.toISOString() },
+                                            parsed.toLocaleString(),
+                                          );
+                                          setCustomReminderAt("");
+                                          setShowCustomReminderInput(false);
+                                          setReminderTargetId(null);
+                                        }}
+                                        className="h-6 px-2 text-[11px]"
+                                      >
+                                        Set
+                                      </Button>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         )}
                         {canEdit && (
                           <button

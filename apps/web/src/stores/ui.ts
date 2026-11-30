@@ -12,6 +12,7 @@ export interface UiState {
   sidebarOpen: boolean;
   drawerOpen: boolean;
   pinsOpen: boolean;
+  savedItemsOpen: boolean;
   activeThreadParentId: string | null;
   searchOpen: boolean;
   quickSwitcherOpen: boolean;
@@ -32,6 +33,8 @@ export interface UiState {
   toggleDrawer: () => void;
   setPinsOpen: (open: boolean) => void;
   togglePins: () => void;
+  setSavedItemsOpen: (open: boolean) => void;
+  toggleSavedItems: () => void;
   openThread: (parentId: string) => void;
   closeThread: () => void;
   setSearchOpen: (open: boolean) => void;
@@ -54,6 +57,7 @@ export const useUiStore = create<UiState>((set) => ({
   sidebarOpen: true,
   drawerOpen: false,
   pinsOpen: false,
+  savedItemsOpen: false,
   activeThreadParentId: null,
   searchOpen: false,
   quickSwitcherOpen: false,
@@ -69,6 +73,7 @@ export const useUiStore = create<UiState>((set) => ({
     set((s) => ({
       drawerOpen: open,
       pinsOpen: open ? false : s.pinsOpen,
+      savedItemsOpen: open ? false : s.savedItemsOpen,
       activeThreadParentId: open ? null : s.activeThreadParentId,
     })),
   toggleDrawer: () =>
@@ -77,6 +82,7 @@ export const useUiStore = create<UiState>((set) => ({
       return {
         drawerOpen: next,
         pinsOpen: next ? false : s.pinsOpen,
+        savedItemsOpen: next ? false : s.savedItemsOpen,
         activeThreadParentId: next ? null : s.activeThreadParentId,
       };
     }),
@@ -84,6 +90,7 @@ export const useUiStore = create<UiState>((set) => ({
     set((s) => ({
       pinsOpen: open,
       drawerOpen: open ? false : s.drawerOpen,
+      savedItemsOpen: open ? false : s.savedItemsOpen,
       activeThreadParentId: open ? null : s.activeThreadParentId,
     })),
   togglePins: () =>
@@ -92,11 +99,34 @@ export const useUiStore = create<UiState>((set) => ({
       return {
         pinsOpen: next,
         drawerOpen: next ? false : s.drawerOpen,
+        savedItemsOpen: next ? false : s.savedItemsOpen,
+        activeThreadParentId: next ? null : s.activeThreadParentId,
+      };
+    }),
+  setSavedItemsOpen: (open) =>
+    set((s) => ({
+      savedItemsOpen: open,
+      drawerOpen: open ? false : s.drawerOpen,
+      pinsOpen: open ? false : s.pinsOpen,
+      activeThreadParentId: open ? null : s.activeThreadParentId,
+    })),
+  toggleSavedItems: () =>
+    set((s) => {
+      const next = !s.savedItemsOpen;
+      return {
+        savedItemsOpen: next,
+        drawerOpen: next ? false : s.drawerOpen,
+        pinsOpen: next ? false : s.pinsOpen,
         activeThreadParentId: next ? null : s.activeThreadParentId,
       };
     }),
   openThread: (parentId) =>
-    set({ activeThreadParentId: parentId, drawerOpen: false, pinsOpen: false }),
+    set({
+      activeThreadParentId: parentId,
+      drawerOpen: false,
+      pinsOpen: false,
+      savedItemsOpen: false,
+    }),
   closeThread: () => set({ activeThreadParentId: null }),
   setSearchOpen: (open) => set({ searchOpen: open }),
   toggleSearch: () => set((s) => ({ searchOpen: !s.searchOpen })),

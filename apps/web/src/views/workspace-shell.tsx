@@ -9,6 +9,7 @@ import { ChannelArea } from "../components/workspace/channel-area";
 import { ChannelMembersDrawer } from "../components/workspace/channel-members-drawer";
 import { ThreadDrawer } from "../components/chat/thread-drawer";
 import { PinnedMessagesDrawer } from "../components/chat/pinned-messages-drawer";
+import { SavedItemsDrawer } from "../components/workspace/drawers/saved-items-drawer";
 import { MessageSearchModal } from "../components/workspace/message-search-modal";
 import { ApiError } from "../lib/api-client";
 import {
@@ -49,6 +50,8 @@ export function WorkspaceShell() {
   const setDrawerOpen = useUiStore((s) => s.setDrawerOpen);
   const pinsOpen = useUiStore((s) => s.pinsOpen);
   const setPinsOpen = useUiStore((s) => s.setPinsOpen);
+  const savedItemsOpen = useUiStore((s) => s.savedItemsOpen);
+  const setSavedItemsOpen = useUiStore((s) => s.setSavedItemsOpen);
   const activeThreadParentId = useUiStore((s) => s.activeThreadParentId);
   const closeThread = useUiStore((s) => s.closeThread);
   const searchOpen = useUiStore((s) => s.searchOpen);
@@ -454,7 +457,7 @@ export function WorkspaceShell() {
         )}
 
         {/* Zone 4: Context Right Drawer (380px Fixed Width, Mutually Exclusive) */}
-        {(drawerOpen || activeThreadParentId || pinsOpen) && activeChannel && (
+        {(drawerOpen || activeThreadParentId || pinsOpen || savedItemsOpen) && activeChannel && (
           <div className="w-[380px] shrink-0 h-full bg-[var(--bg-sidebar)] flex flex-col overflow-hidden [&>aside]:w-full [&>aside]:flex-1 [&>aside]:h-full">
             {drawerOpen && (
               <ChannelMembersDrawer
@@ -484,6 +487,17 @@ export function WorkspaceShell() {
                 currentUserId={currentUserId}
                 members={membersQuery.data ?? []}
                 onClose={() => setPinsOpen(false)}
+              />
+            )}
+
+            {!drawerOpen && !activeThreadParentId && !pinsOpen && savedItemsOpen && (
+              <SavedItemsDrawer
+                workspaceId={workspaceId}
+                onJumpToMessage={(targetChannelId, targetMessageId) => {
+                  navigate(`/w/${workspaceId}/c/${targetChannelId}`);
+                  useUiStore.getState().triggerJumpHighlight(targetMessageId);
+                }}
+                onClose={() => setSavedItemsOpen(false)}
               />
             )}
           </div>

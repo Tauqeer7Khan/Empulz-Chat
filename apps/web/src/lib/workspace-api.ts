@@ -1,16 +1,22 @@
 import type {
   ChannelCategoryDto,
+  CreateReminderInput,
   CreateRoleInput,
   CreateRoleRequestInput,
+  CreateWebhookInput,
   GitHubIntegrationStatusDto,
   GitHubRepoFeedResponseDto,
   GitHubRepoFeedSyncInput,
   GoogleCalendarIntegrationStatusDto,
   GoogleDriveIntegrationStatusDto,
+  MessageReminderDto,
   ReviewRoleRequestInput,
   RoleDto,
   RoleRequestDto,
+  SavedMessageDto,
   UpdateMemberStatusInput,
+  UpdateWebhookInput,
+  WebhookDto,
   WorkspaceRole,
 } from "@empulz/shared";
 import { apiClient } from "./api-client";
@@ -234,6 +240,9 @@ export const workspaceKeys = {
   categories: (workspaceId: string) => ["workspace", workspaceId, "categories"] as const,
   roles: (workspaceId: string) => ["workspace", workspaceId, "roles"] as const,
   roleRequests: (workspaceId: string) => ["workspace", workspaceId, "role-requests"] as const,
+  savedMessages: (workspaceId: string) => ["workspace", workspaceId, "saved-messages"] as const,
+  reminders: (workspaceId: string) => ["workspace", workspaceId, "reminders"] as const,
+  webhooks: (workspaceId: string) => ["workspace", workspaceId, "webhooks"] as const,
   members: (workspaceId: string) => ["workspace", workspaceId, "members"] as const,
   presence: (workspaceId: string) => ["workspace", workspaceId, "presence"] as const,
   invites: (workspaceId: string) => ["workspace", workspaceId, "invites"] as const,
@@ -449,6 +458,107 @@ export async function reviewRoleRequest(
     },
   );
   return data.request;
+}
+
+export async function listSavedMessages(
+  workspaceId: string,
+  cursor?: string | null,
+  limit = 20,
+): Promise<{ items: SavedMessageDto[]; nextCursor: string | null }> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (cursor) params.set("cursor", cursor);
+  const data = await apiClient<{ items?: SavedMessageDto[]; nextCursor?: string | null }>(
+    `/workspaces/${workspaceId}/saved-messages?${params.toString()}`,
+  );
+  return { items: data.items ?? [], nextCursor: data.nextCursor ?? null };
+}
+
+export async function saveMessage(
+  workspaceId: string,
+  messageId: string,
+  note?: string | null,
+): Promise<SavedMessageDto> {
+  const data = await apiClient<{ savedMessage: SavedMessageDto }>(
+    `/workspaces/${workspaceId}/messages/${messageId}/save`,
+    {
+      method: "POST",
+      body: JSON.stringify(note !== undefined ? { note } : {}),
+    },
+  );
+  return data.savedMessage;
+}
+
+export async function unsaveMessage(workspaceId: string, messageId: string): Promise<void> {
+  await apiClient<void>(`/workspaces/${workspaceId}/messages/${messageId}/save`, {
+    method: "DELETE",
+  });
+}
+
+export async function scheduleReminder(
+  workspaceId: string,
+  messageId: string,
+  input: CreateReminderInput,
+): Promise<MessageReminderDto> {
+  const data = await apiClient<{ reminder: MessageReminderDto }>(
+    `/workspaces/${workspaceId}/messages/${messageId}/remind`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+  return data.reminder;
+}
+
+export async function listReminders(workspaceId: string): Promise<MessageReminderDto[]> {
+  const data = await apiClient<{ items?: MessageReminderDto[] }>(
+    `/workspaces/${workspaceId}/reminders`,
+  );
+  return data.items ?? [];
+}
+
+export async function cancelReminder(workspaceId: string, reminderId: string): Promise<void> {
+  await apiClient<void>(`/workspaces/${workspaceId}/reminders/${reminderId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function listWebhooks(workspaceId: string): Promise<WebhookDto[]> {
+  const data = await apiClient<{ webhooks?: WebhookDto[] }>(`/workspaces/${workspaceId}/webhooks`);
+  return data.webhooks ?? [];
+}
+
+export async function createWebhook(
+  workspaceId: string,
+  input: CreateWebhookInput,
+): Promise<WebhookDto & { token: string; webhookUrl: string }> {
+  const data = await apiClient<{
+    webhook: WebhookDto & { token: string; webhookUrl: string };
+  }>(`/workspaces/${workspaceId}/webhooks`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.webhook;
+}
+
+export async function updateWebhook(
+  workspaceId: string,
+  webhookId: string,
+  input: UpdateWebhookInput,
+): Promise<WebhookDto> {
+  const data = await apiClient<{ webhook: WebhookDto }>(
+    `/workspaces/${workspaceId}/webhooks/${webhookId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    },
+  );
+  return data.webhook;
+}
+
+export async function deleteWebhook(workspaceId: string, webhookId: string): Promise<void> {
+  await apiClient<void>(`/workspaces/${workspaceId}/webhooks/${webhookId}`, {
+    method: "DELETE",
+  });
 }
 
 export async function joinChannel(workspaceId: string, channelId: string): Promise<void> {

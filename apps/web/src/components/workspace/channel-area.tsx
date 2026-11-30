@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   ArchiveRestore,
+  Bookmark,
   Check,
   Hash,
   Loader2,
@@ -50,8 +51,12 @@ import {
   createOrGetDm,
   joinChannel,
   leaveChannel,
+  listSavedMessages,
   listWorkspaceMembers,
+  saveMessage,
+  scheduleReminder,
   unarchiveChannel,
+  unsaveMessage,
   updateChannel,
   workspaceKeys,
   type ChannelDto,
@@ -92,6 +97,8 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   const toggleDrawer = useUiStore((s) => s.toggleDrawer);
   const pinsOpen = useUiStore((s) => s.pinsOpen);
   const togglePins = useUiStore((s) => s.togglePins);
+  const savedItemsOpen = useUiStore((s) => s.savedItemsOpen);
+  const toggleSavedItems = useUiStore((s) => s.toggleSavedItems);
   const openThread = useUiStore((s) => s.openThread);
   const searchOpen = useUiStore((s) => s.searchOpen);
   const setSearchOpen = useUiStore((s) => s.setSearchOpen);
@@ -149,6 +156,52 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
     retry: false,
   });
   const pinnedCount = pinsQuery.data?.length ?? 0;
+
+  const savedMessagesQuery = useQuery({
+    queryKey: workspaceKeys.savedMessages(workspaceId),
+    queryFn: async () => {
+      try {
+        return await listSavedMessages(workspaceId, null, 100);
+      } catch {
+        return { items: [], nextCursor: null };
+      }
+    },
+    enabled: Boolean(workspaceId) && channel.isMember,
+    retry: false,
+  });
+
+  const savedMessageIds = useMemo(
+    () => new Set((savedMessagesQuery.data?.items ?? []).map((item) => item.messageId)),
+    [savedMessagesQuery.data?.items],
+  );
+
+  const handleToggleSave = async (msg: CachedMessage, currentlySaved: boolean) => {
+    try {
+      if (currentlySaved) {
+        await unsaveMessage(workspaceId, msg.id);
+        showToast("Removed from saved items");
+      } else {
+        await saveMessage(workspaceId, msg.id);
+        showToast("Saved item");
+      }
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.savedMessages(workspaceId) });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to update saved item");
+    }
+  };
+
+  const handleScheduleReminder = async (
+    msg: CachedMessage,
+    input: { delaySeconds?: number; dueAt?: string },
+    label: string,
+  ) => {
+    try {
+      await scheduleReminder(workspaceId, msg.id, input);
+      showToast(`Reminder set for ${label}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to schedule reminder");
+    }
+  };
 
   useEffect(() => {
     setActiveChannelContext(workspaceId, channel.id);
@@ -647,6 +700,25 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
               </span>
             )}
           </Button>
+          <Button
+            variant={savedItemsOpen ? "primary" : "outline"}
+            size="sm"
+            data-testid="channel-saved-button"
+            onClick={toggleSavedItems}
+            className="gap-1.5 text-xs"
+            aria-label={savedItemsOpen ? "Close saved items" : "Saved items"}
+            aria-pressed={savedItemsOpen}
+          >
+            <Bookmark className="h-3.5 w-3.5 text-indigo-400" />
+            {savedMessageIds.size > 0 && (
+              <span
+                data-testid="channel-saved-count"
+                className="font-mono text-[11px] tabular-nums font-semibold"
+              >
+                {savedMessageIds.size}
+              </span>
+            )}
+          </Button>
 
           <Button
             variant={searchOpen ? "primary" : "outline"}
@@ -798,6 +870,17 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         }}
         onOpenThread={(messageId) => openThread(messageId)}
         onTogglePin={channel.isMember ? (msg) => void handleTogglePin(msg) : undefined}
+        savedMessageIds={savedMessageIds}
+        onToggleSave={
+          channel.isMember
+            ? (msg, currentlySaved) => void handleToggleSave(msg, currentlySaved)
+            : undefined
+        }
+        onScheduleReminder={
+          channel.isMember
+            ? (msg, input, label) => void handleScheduleReminder(msg, input, label)
+            : undefined
+        }
         onStartDirectMessage={async (targetUserId) => {
           try {
             const dm = await createOrGetDm(workspaceId, targetUserId);

@@ -18,11 +18,13 @@ import {
   Sparkles,
   Trash2,
   Users,
+  Webhook,
 } from "lucide-react";
 import { WORKSPACE_ROLES, hasRole, type WorkspaceRole } from "@empulz/shared";
 import { Button } from "../components/ui/button";
 import { AuditLogsTab } from "../components/workspace/audit-logs-tab";
 import { RoleRequestsTab } from "../components/workspace/role-requests-tab";
+import { WebhooksSettingsTab } from "../components/workspace/settings/webhooks-settings-tab";
 import { WorkspaceRail } from "../components/workspace/workspace-rail";
 import { PresenceDot } from "../components/workspace/presence-dot";
 import { ApiError } from "../lib/api-client";
@@ -55,7 +57,7 @@ import { setWorkspacePresenceSnapshot, useRealtimeStore } from "../stores/realti
 import { useUiStore } from "../stores/ui";
 
 type SettingsTab =
-  "overview" | "members" | "invites" | "role-requests" | "integrations" | "audit-logs";
+  "overview" | "members" | "invites" | "role-requests" | "integrations" | "webhooks" | "audit-logs";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -488,6 +490,12 @@ export function WorkspaceSettingsView() {
       id: "role-requests",
       label: "Role Requests",
       icon: <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />,
+      visible: canManageInvites,
+    },
+    {
+      id: "webhooks",
+      label: "Webhooks",
+      icon: <Webhook className="h-3.5 w-3.5" aria-hidden="true" />,
       visible: canManageInvites,
     },
     {
@@ -1364,6 +1372,18 @@ export function WorkspaceSettingsView() {
           {/* Role Requests Tab (Admin+) */}
           {activeTab === "role-requests" && canManageInvites && (
             <RoleRequestsTab workspaceId={workspaceId} />
+          )}
+
+          {/* Webhooks Tab (Admin+) */}
+          {activeTab === "webhooks" && canManageInvites && (
+            <WebhooksSettingsTab
+              workspaceId={workspaceId}
+              channels={allChannels.map((c) => ({
+                id: c.id,
+                name: c.type === "dm" ? null : c.name,
+                type: c.type,
+              }))}
+            />
           )}
 
           {/* Audit Logs Tab (Admin+) */}
