@@ -12,15 +12,17 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Megaphone,
   MessageSquarePlus,
   Plus,
   Search,
   Settings,
   Shield,
+  ShieldPlus,
   SidebarOpen,
   Users,
 } from "lucide-react";
-import { createChannelSchema } from "@empulz/shared";
+import { createChannelSchema, hasRole, type ChannelCategoryDto } from "@empulz/shared";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import { ApiError } from "../../lib/api-client";
@@ -29,7 +31,10 @@ import {
   clearLastWorkspaceId,
   createChannel,
   createOrGetDm,
+  createRoleRequest,
   joinChannel,
+  listChannelCategories,
+  listRoles,
   listWorkspaceMembers,
   workspaceKeys,
   type ChannelDto,
@@ -56,6 +61,7 @@ function getInitials(name: string): string {
 interface ChannelSidebarProps {
   workspace: WorkspaceDto;
   channels: ChannelDto[];
+  categories?: ChannelCategoryDto[];
   activeChannelId?: string;
   isLoading: boolean;
 }
@@ -63,6 +69,7 @@ interface ChannelSidebarProps {
 export function ChannelSidebar({
   workspace,
   channels,
+  categories: categoriesProp,
   activeChannelId,
   isLoading,
 }: ChannelSidebarProps) {
@@ -87,10 +94,44 @@ export function ChannelSidebar({
   const [workspaceDropdownOpen, setWorkspaceDropdownOpen] = useState(false);
   const [channelsExpanded, setChannelsExpanded] = useState(true);
   const [dmsExpanded, setDmsExpanded] = useState(true);
+  const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
+  const [createCategoryId, setCreateCategoryId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [browseOpen, setBrowseOpen] = useState(false);
   const [dmOpen, setDmOpen] = useState(false);
+  const [roleRequestOpen, setRoleRequestOpen] = useState(false);
+  const [selectedRoleId, setSelectedRoleId] = useState("");
+  const [roleReason, setRoleReason] = useState("");
+  const [isRequestingRole, setIsRequestingRole] = useState(false);
+  const [roleRequestError, setRoleRequestError] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
+
+  const categoriesQuery = useQuery({
+    queryKey: workspaceKeys.categories(workspace.id),
+    queryFn: async () => {
+      try {
+        return await listChannelCategories(workspace.id);
+      } catch {
+        return [];
+      }
+    },
+    enabled: Boolean(workspace.id) && categoriesProp === undefined,
+  });
+
+  const rolesQuery = useQuery({
+    queryKey: workspaceKeys.roles(workspace.id),
+    queryFn: async () => {
+      try {
+        return await listRoles(workspace.id);
+      } catch {
+        return [];
+      }
+    },
+    enabled: Boolean(workspace.id) && roleRequestOpen,
+  });
+
+  const categories = categoriesProp ?? categoriesQuery.data ?? [];
+  const isWorkspaceAdmin = hasRole(workspace.role, "admin");
 
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
@@ -198,11 +239,13 @@ export function ChannelSidebar({
         name: parsed.data.name,
         type: parsed.data.type,
         topic: parsed.data.topic ?? null,
+        ...(createCategoryId ? { categoryId: createCategoryId } : {}),
       });
       await queryClient.invalidateQueries({ queryKey: workspaceKeys.channels(workspace.id) });
       setChanName("");
       setChanTopic("");
       setChanType("public");
+      setCreateCategoryId(null);
       setCreateOpen(false);
       setMainNavFilter("channel");
       navigate(`/w/${workspace.id}/c/${created.id}`);
@@ -357,12 +400,26 @@ export function ChannelSidebar({
               role="menuitem"
               onClick={() => {
                 setWorkspaceDropdownOpen(false);
+                setCreateCategoryId(null);
                 setCreateOpen(true);
               }}
               className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-left cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
               <span>Create Channel</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setWorkspaceDropdownOpen(false);
+                setRoleRequestError(null);
+                setRoleRequestOpen(true);
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-left cursor-pointer"
+            >
+              <ShieldPlus className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+              <span>Request Role</span>
             </button>
             <div className="h-px bg-[var(--border-hairline)] my-1" />
             <button
@@ -431,108 +488,212 @@ export function ChannelSidebar({
           </div>
         ) : (
           <>
-            {/* CHANNELS SECTION */}
-            <div className="group/channels">
-              <div className="flex items-center justify-between px-2 mb-1">
-                <button
-                  type="button"
-                  onClick={() => setChannelsExpanded((v) => !v)}
-                  className="flex items-center gap-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  {channelsExpanded ? (
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  ) : (
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  )}
-                  <span>Channels</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCreateOpen(true)}
-                  aria-label="Create channel"
-                  title="Create channel"
-                  className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] opacity-80 group-hover/channels:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-              </div>
-
-              {channelsExpanded && (
-                <div className="space-y-0.5 text-[13px]">
-                  {joinedChannels.length === 0 ? (
-                    <p className="px-2.5 py-1.5 text-xs text-[var(--text-muted)]">
-                      No channels joined yet.
-                    </p>
-                  ) : (
-                    joinedChannels.map((ch) => {
-                      const isActive = mainNavFilter === "channel" && ch.id === activeChannelId;
-                      const isUnread = ch.hasUnread === true;
-                      const mentionCount = ch.mentionCount ?? 0;
-                      const isChannelArchived = Boolean(ch.archivedAt);
-                      return (
-                        <Link
-                          key={ch.id}
-                          to={`/w/${workspace.id}/c/${ch.id}`}
-                          onClick={() => setMainNavFilter("channel")}
-                          aria-current={isActive ? "page" : undefined}
-                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-                            isChannelArchived ? "opacity-65 " : ""
-                          }${
-                            isActive
-                              ? "bg-[var(--bg-active)] text-indigo-400 font-semibold"
-                              : isUnread
-                                ? "text-[var(--text-primary)] font-semibold hover:bg-[var(--bg-hover)]"
-                                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-                          }`}
+            {(() => {
+              const renderChannelItem = (ch: PublicOrPrivateChannelDto) => {
+                const isActive = mainNavFilter === "channel" && ch.id === activeChannelId;
+                const isUnread = ch.hasUnread === true;
+                const mentionCount = ch.mentionCount ?? 0;
+                const isChannelArchived = Boolean(ch.archivedAt);
+                return (
+                  <Link
+                    key={ch.id}
+                    to={`/w/${workspace.id}/c/${ch.id}`}
+                    onClick={() => setMainNavFilter("channel")}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                      isChannelArchived ? "opacity-65 " : ""
+                    }${
+                      isActive
+                        ? "bg-[var(--bg-active)] text-indigo-400 font-semibold"
+                        : isUnread
+                          ? "text-[var(--text-primary)] font-semibold hover:bg-[var(--bg-hover)]"
+                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      {isChannelArchived ? (
+                        <Archive
+                          className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]"
+                          aria-label="Archived channel"
+                        />
+                      ) : ch.isAnnouncement ? (
+                        <Megaphone
+                          className="h-3.5 w-3.5 shrink-0 text-amber-400"
+                          aria-label="Announcement channel"
+                        />
+                      ) : ch.type === "private" ? (
+                        <Lock
+                          className="h-3.5 w-3.5 shrink-0 text-amber-400/90"
+                          aria-label="Private channel"
+                        />
+                      ) : (
+                        <Hash className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                      )}
+                      <span className="truncate">{ch.name}</span>
+                      {ch.isDefault && (
+                        <span
+                          title="Default workspace channel"
+                          className="px-1 py-0.2 rounded bg-indigo-500/15 border border-indigo-500/25 font-mono text-[9px] uppercase text-indigo-400 shrink-0"
                         >
-                          <span className="flex items-center gap-2 min-w-0">
-                            {isChannelArchived ? (
-                              <Archive
-                                className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]"
-                                aria-label="Archived channel"
-                              />
-                            ) : ch.type === "private" ? (
-                              <Lock
-                                className="h-3.5 w-3.5 shrink-0 text-amber-400/90"
-                                aria-label="Private channel"
-                              />
+                          DEF
+                        </span>
+                      )}
+                      {isChannelArchived && (
+                        <span className="px-1 py-0.2 rounded bg-white/[0.05] border border-[var(--border-hairline)] font-mono text-[9px] uppercase text-[var(--text-muted)] shrink-0">
+                          ARCH
+                        </span>
+                      )}
+                    </span>
+                    {mentionCount > 0 && (
+                      <span
+                        aria-label={`${mentionCount} unread mentions`}
+                        className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
+                      >
+                        {mentionCount >= 100 ? "99+" : mentionCount}
+                      </span>
+                    )}
+                  </Link>
+                );
+              };
+
+              const categorizedChannels = new Map<string, PublicOrPrivateChannelDto[]>();
+              const uncategorizedChannels: PublicOrPrivateChannelDto[] = [];
+              const categoryIds = new Set(categories.map((cat) => cat.id));
+
+              for (const ch of joinedChannels) {
+                if (ch.categoryId && categoryIds.has(ch.categoryId)) {
+                  const arr = categorizedChannels.get(ch.categoryId) ?? [];
+                  arr.push(ch);
+                  categorizedChannels.set(ch.categoryId, arr);
+                } else {
+                  uncategorizedChannels.push(ch);
+                }
+              }
+
+              return (
+                <>
+                  {/* CATEGORIZED CHANNEL ACCORDIONS */}
+                  {categories.map((cat) => {
+                    const catChannels = categorizedChannels.get(cat.id) ?? [];
+                    const isCollapsed = collapsedCategories[cat.id] ?? cat.isCollapsedDefault;
+                    const catMentions = catChannels.reduce(
+                      (sum, c) => sum + (c.mentionCount ?? 0),
+                      0,
+                    );
+                    const catHasUnread = catChannels.some((c) => c.hasUnread);
+
+                    return (
+                      <div key={cat.id} className="group/category">
+                        <div className="flex items-center justify-between px-2 mb-1">
+                          <button
+                            type="button"
+                            aria-expanded={!isCollapsed}
+                            onClick={() =>
+                              setCollapsedCategories((prev) => ({
+                                ...prev,
+                                [cat.id]: !isCollapsed,
+                              }))
+                            }
+                            className="flex items-center gap-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer min-w-0"
+                          >
+                            {isCollapsed ? (
+                              <ChevronRight className="h-3.5 w-3.5 shrink-0" />
                             ) : (
-                              <Hash
-                                className="h-3.5 w-3.5 shrink-0 opacity-75"
-                                aria-hidden="true"
-                              />
+                              <ChevronDown className="h-3.5 w-3.5 shrink-0" />
                             )}
-                            <span className="truncate">{ch.name}</span>
-                            {isChannelArchived && (
-                              <span className="px-1 py-0.2 rounded bg-white/[0.05] border border-[var(--border-hairline)] font-mono text-[9px] uppercase text-[var(--text-muted)] shrink-0">
-                                ARCH
+                            <span className="truncate">{cat.name}</span>
+                            {isCollapsed && catMentions > 0 && (
+                              <span
+                                data-testid={`category-mention-badge-${cat.id}`}
+                                className="ml-1 px-1.5 py-0.2 rounded-full bg-rose-500 text-white font-mono text-[10px] font-bold tabular-nums"
+                              >
+                                {catMentions >= 100 ? "99+" : catMentions}
                               </span>
                             )}
-                          </span>
-                          {mentionCount > 0 && (
-                            <span
-                              aria-label={`${mentionCount} unread mentions`}
-                              className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
+                            {isCollapsed && catMentions === 0 && catHasUnread && (
+                              <span
+                                data-testid={`category-unread-dot-${cat.id}`}
+                                className="ml-1 h-2 w-2 rounded-full bg-indigo-500 inline-block"
+                              />
+                            )}
+                          </button>
+                          {isWorkspaceAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCreateCategoryId(cat.id);
+                                setCreateOpen(true);
+                              }}
+                              aria-label={`Create channel in ${cat.name}`}
+                              title={`Create channel in ${cat.name}`}
+                              className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] opacity-80 group-hover/category:opacity-100 cursor-pointer shrink-0"
                             >
-                              {mentionCount >= 100 ? "99+" : mentionCount}
-                            </span>
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
                           )}
-                        </Link>
-                      );
-                    })
-                  )}
+                        </div>
+                        {!isCollapsed && (
+                          <div className="space-y-0.5 text-[13px] pl-1">
+                            {catChannels.map(renderChannelItem)}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
 
-                  <button
-                    type="button"
-                    onClick={() => setBrowseOpen(true)}
-                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer mt-1"
-                  >
-                    <Compass className="h-3.5 w-3.5 shrink-0" />
-                    <span>Browse channels</span>
-                  </button>
-                </div>
-              )}
-            </div>
+                  {/* CHANNELS SECTION */}
+                  <div className="group/channels">
+                    <div className="flex items-center justify-between px-2 mb-1">
+                      <button
+                        type="button"
+                        onClick={() => setChannelsExpanded((v) => !v)}
+                        className="flex items-center gap-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        {channelsExpanded ? (
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        ) : (
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        )}
+                        <span>Channels</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCreateCategoryId(null);
+                          setCreateOpen(true);
+                        }}
+                        aria-label="Create channel"
+                        title="Create channel"
+                        className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] opacity-80 group-hover/channels:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    {channelsExpanded && (
+                      <div className="space-y-0.5 text-[13px]">
+                        {joinedChannels.length === 0 ? (
+                          <p className="px-2.5 py-1.5 text-xs text-[var(--text-muted)]">
+                            No channels joined yet.
+                          </p>
+                        ) : (
+                          uncategorizedChannels.map(renderChannelItem)
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => setBrowseOpen(true)}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer mt-1"
+                        >
+                          <Compass className="h-3.5 w-3.5 shrink-0" />
+                          <span>Browse channels</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
 
             {/* DIRECT MESSAGES SECTION */}
             <div className="group/dms">
@@ -879,6 +1040,101 @@ export function ChannelSidebar({
           />
         </div>
       )}
+
+      {/* Request Role Dialog */}
+      <Dialog open={roleRequestOpen} onOpenChange={setRoleRequestOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Request Workspace Role</DialogTitle>
+            <DialogDescription>
+              Ask workspace administrators to assign you a custom role in {workspace.name}.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!selectedRoleId || isRequestingRole) return;
+              setRoleRequestError(null);
+              setIsRequestingRole(true);
+              try {
+                await createRoleRequest(workspace.id, {
+                  roleId: selectedRoleId,
+                  reason: roleReason.trim() || undefined,
+                });
+                showToast("Role request submitted");
+                setRoleReason("");
+                setSelectedRoleId("");
+                setRoleRequestOpen(false);
+              } catch (err) {
+                setRoleRequestError(
+                  err instanceof Error ? err.message : "Failed to submit role request",
+                );
+              } finally {
+                setIsRequestingRole(false);
+              }
+            }}
+            className="space-y-4"
+          >
+            <div className="space-y-1.5">
+              <label
+                htmlFor="request-role-select"
+                className="block text-xs font-semibold text-[var(--text-primary)]"
+              >
+                Role
+              </label>
+              <select
+                id="request-role-select"
+                value={selectedRoleId}
+                onChange={(e) => setSelectedRoleId(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)]"
+              >
+                <option value="">Select a role...</option>
+                {(rolesQuery.data ?? []).map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="request-role-reason"
+                className="block text-xs font-semibold text-[var(--text-primary)]"
+              >
+                Reason (optional)
+              </label>
+              <textarea
+                id="request-role-reason"
+                value={roleReason}
+                onChange={(e) => setRoleReason(e.target.value)}
+                rows={3}
+                maxLength={500}
+                placeholder="Why do you need this role?"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)]"
+              />
+            </div>
+
+            {roleRequestError && (
+              <p role="alert" className="text-xs text-rose-400 font-medium">
+                {roleRequestError}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => setRoleRequestOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!selectedRoleId || isRequestingRole}>
+                {isRequestingRole && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
+                Submit Request
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       {quickSwitcherModalNode}
     </aside>
   );

@@ -820,6 +820,10 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         isArchived={isArchived}
         canUnarchive={canArchive}
         onUnarchive={() => setArchiveConfirmOpen(true)}
+        isAnnouncement={Boolean(!isDm && channel.isAnnouncement)}
+        canPostInAnnouncement={canArchive}
+        slowModeSeconds={!isDm ? (channel.slowModeSeconds ?? 0) : 0}
+        isSlowModeExempt={canArchive}
         isMember={channel.isMember}
         isJoining={isJoining}
         members={membersQuery.data ?? []}

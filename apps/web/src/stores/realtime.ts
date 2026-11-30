@@ -385,6 +385,25 @@ export function handleRealtimeFrame(frame: RealtimeIncomingFrame): void {
     return;
   }
 
+  if (
+    (frame.type === "category.created" ||
+      frame.type === "category.updated" ||
+      frame.type === "category.deleted") &&
+    frame.workspaceId
+  ) {
+    void queryClient.invalidateQueries({ queryKey: workspaceKeys.categories(frame.workspaceId) });
+    void queryClient.invalidateQueries({ queryKey: workspaceKeys.channels(frame.workspaceId) });
+    return;
+  }
+
+  if (
+    (frame.type === "role_request.created" || frame.type === "role_request.reviewed") &&
+    frame.workspaceId
+  ) {
+    void queryClient.invalidateQueries({ queryKey: workspaceKeys.roleRequests(frame.workspaceId) });
+    return;
+  }
+
   if (frame.type === "channel.updated" && frame.workspaceId && frame.channelId) {
     const payload = frame.data as { channel?: Partial<ChannelDto> } | undefined;
     if (payload?.channel) {

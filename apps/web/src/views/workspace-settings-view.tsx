@@ -22,6 +22,7 @@ import {
 import { WORKSPACE_ROLES, hasRole, type WorkspaceRole } from "@empulz/shared";
 import { Button } from "../components/ui/button";
 import { AuditLogsTab } from "../components/workspace/audit-logs-tab";
+import { RoleRequestsTab } from "../components/workspace/role-requests-tab";
 import { WorkspaceRail } from "../components/workspace/workspace-rail";
 import { PresenceDot } from "../components/workspace/presence-dot";
 import { ApiError } from "../lib/api-client";
@@ -53,7 +54,8 @@ import { useAuthStore } from "../stores/auth";
 import { setWorkspacePresenceSnapshot, useRealtimeStore } from "../stores/realtime";
 import { useUiStore } from "../stores/ui";
 
-type SettingsTab = "overview" | "members" | "invites" | "integrations" | "audit-logs";
+type SettingsTab =
+  "overview" | "members" | "invites" | "role-requests" | "integrations" | "audit-logs";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -480,6 +482,12 @@ export function WorkspaceSettingsView() {
       id: "invites",
       label: "Invites & SMTP",
       icon: <Mail className="h-3.5 w-3.5" aria-hidden="true" />,
+      visible: canManageInvites,
+    },
+    {
+      id: "role-requests",
+      label: "Role Requests",
+      icon: <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />,
       visible: canManageInvites,
     },
     {
@@ -1351,6 +1359,11 @@ export function WorkspaceSettingsView() {
                 </div>
               </div>
             </section>
+          )}
+
+          {/* Role Requests Tab (Admin+) */}
+          {activeTab === "role-requests" && canManageInvites && (
+            <RoleRequestsTab workspaceId={workspaceId} />
           )}
 
           {/* Audit Logs Tab (Admin+) */}

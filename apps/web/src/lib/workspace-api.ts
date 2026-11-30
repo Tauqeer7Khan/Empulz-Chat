@@ -1,9 +1,15 @@
 import type {
+  ChannelCategoryDto,
+  CreateRoleInput,
+  CreateRoleRequestInput,
   GitHubIntegrationStatusDto,
   GitHubRepoFeedResponseDto,
   GitHubRepoFeedSyncInput,
   GoogleCalendarIntegrationStatusDto,
   GoogleDriveIntegrationStatusDto,
+  ReviewRoleRequestInput,
+  RoleDto,
+  RoleRequestDto,
   UpdateMemberStatusInput,
   WorkspaceRole,
 } from "@empulz/shared";
@@ -88,6 +94,11 @@ export interface PublicOrPrivateChannelDto {
   name: string;
   topic: string | null;
   description?: string | null;
+  categoryId?: string | null;
+  isAnnouncement?: boolean;
+  isDefault?: boolean;
+  slowModeSeconds?: number;
+  position?: number;
   createdBy: string;
   archivedAt: string | null;
   archivedBy?: string | null;
@@ -220,6 +231,9 @@ export const workspaceKeys = {
   all: ["workspaces"] as const,
   detail: (workspaceId: string) => ["workspace", workspaceId] as const,
   channels: (workspaceId: string) => ["workspace", workspaceId, "channels"] as const,
+  categories: (workspaceId: string) => ["workspace", workspaceId, "categories"] as const,
+  roles: (workspaceId: string) => ["workspace", workspaceId, "roles"] as const,
+  roleRequests: (workspaceId: string) => ["workspace", workspaceId, "role-requests"] as const,
   members: (workspaceId: string) => ["workspace", workspaceId, "members"] as const,
   presence: (workspaceId: string) => ["workspace", workspaceId, "presence"] as const,
   invites: (workspaceId: string) => ["workspace", workspaceId, "invites"] as const,
@@ -342,7 +356,16 @@ export async function getChannel(workspaceId: string, channelId: string): Promis
 
 export async function createChannel(
   workspaceId: string,
-  input: { name: string; type: "public" | "private"; topic?: string | null },
+  input: {
+    name: string;
+    type: "public" | "private";
+    topic?: string | null;
+    categoryId?: string | null;
+    isAnnouncement?: boolean;
+    isDefault?: boolean;
+    slowModeSeconds?: number;
+    position?: number;
+  },
 ): Promise<PublicOrPrivateChannelDto> {
   const data = await apiClient<{ channel: PublicOrPrivateChannelDto }>(
     `/workspaces/${workspaceId}/channels`,
@@ -352,6 +375,80 @@ export async function createChannel(
     },
   );
   return data.channel;
+}
+
+export async function listChannelCategories(workspaceId: string): Promise<ChannelCategoryDto[]> {
+  const data = await apiClient<{ categories?: ChannelCategoryDto[] }>(
+    `/workspaces/${workspaceId}/channels`,
+  );
+  return data.categories ?? [];
+}
+
+export async function createChannelCategory(
+  workspaceId: string,
+  input: { name: string; position?: number; isCollapsedDefault?: boolean },
+): Promise<ChannelCategoryDto> {
+  const data = await apiClient<{ category: ChannelCategoryDto }>(
+    `/workspaces/${workspaceId}/categories`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+  return data.category;
+}
+
+export async function listRoles(workspaceId: string): Promise<RoleDto[]> {
+  const data = await apiClient<{ roles?: RoleDto[] }>(`/workspaces/${workspaceId}/roles`);
+  return data.roles ?? [];
+}
+
+export async function createRole(workspaceId: string, input: CreateRoleInput): Promise<RoleDto> {
+  const data = await apiClient<{ role: RoleDto }>(`/workspaces/${workspaceId}/roles`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.role;
+}
+
+export async function listRoleRequests(
+  workspaceId: string,
+  status?: "pending" | "approved" | "rejected",
+): Promise<RoleRequestDto[]> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  const data = await apiClient<{ items?: RoleRequestDto[] }>(
+    `/workspaces/${workspaceId}/role-requests${qs}`,
+  );
+  return data.items ?? [];
+}
+
+export async function createRoleRequest(
+  workspaceId: string,
+  input: CreateRoleRequestInput,
+): Promise<RoleRequestDto> {
+  const data = await apiClient<{ request: RoleRequestDto }>(
+    `/workspaces/${workspaceId}/role-requests`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+  return data.request;
+}
+
+export async function reviewRoleRequest(
+  workspaceId: string,
+  requestId: string,
+  input: ReviewRoleRequestInput,
+): Promise<RoleRequestDto> {
+  const data = await apiClient<{ request: RoleRequestDto }>(
+    `/workspaces/${workspaceId}/role-requests/${requestId}/review`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+  return data.request;
 }
 
 export async function joinChannel(workspaceId: string, channelId: string): Promise<void> {

@@ -49,6 +49,11 @@ interface MessageComposerProps {
   isArchived: boolean;
   canUnarchive?: boolean;
   onUnarchive?: () => void;
+  isAnnouncement?: boolean;
+  canPostInAnnouncement?: boolean;
+  slowModeSeconds?: number;
+  isSlowModeExempt?: boolean;
+  slowModeCooldownUntil?: number | null;
   isMember: boolean;
   isJoining: boolean;
   members: WorkspaceMemberDto[];
@@ -169,6 +174,11 @@ export function MessageComposer({
   isArchived,
   canUnarchive = false,
   onUnarchive,
+  isAnnouncement = false,
+  canPostInAnnouncement = true,
+  slowModeSeconds = 0,
+  isSlowModeExempt = false,
+  slowModeCooldownUntil = null,
   isMember,
   isJoining,
   members,
@@ -191,6 +201,26 @@ export function MessageComposer({
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachmentItem[]>([]);
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!slowModeCooldownUntil) return;
+    const syncTimer = window.setTimeout(() => {
+      const diff = Math.max(0, Math.ceil((slowModeCooldownUntil - Date.now()) / 1000));
+      if (diff > 0) {
+        setCooldownSeconds(diff);
+      }
+    }, 0);
+    return () => window.clearTimeout(syncTimer);
+  }, [slowModeCooldownUntil]);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldownSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownSeconds]);
 
   useEffect(() => {
     const urls = previewUrlsRef.current;
@@ -273,10 +303,25 @@ export function MessageComposer({
     );
   }
 
+  if (isAnnouncement && !canPostInAnnouncement) {
+    return (
+      <div className="px-4 pb-3 pt-1 shrink-0">
+        <div
+          role="status"
+          data-testid="announcement-channel-banner"
+          className="p-3.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[13px] text-[var(--text-secondary)] flex items-center gap-2"
+        >
+          <span>📢 Only administrators and moderators can post in this announcement channel.</span>
+        </div>
+      </div>
+    );
+  }
+
   const trimmedLength = body.trim().length;
   const overLimit = trimmedLength > MAX_MESSAGE_BODY_LENGTH;
   const hasUploadingAttachment = pendingAttachments.some((item) => item.status === "uploading");
-  const canSend = trimmedLength > 0 && !overLimit && !hasUploadingAttachment;
+  const canSend =
+    trimmedLength > 0 && !overLimit && !hasUploadingAttachment && cooldownSeconds === 0;
   const typingSummary = formatTypingSummary(typingNames);
 
   const removeAttachment = (localId: string) => {
@@ -487,6 +532,10 @@ export function MessageComposer({
       attachmentIds.length > 0 ? attachmentIds : undefined,
       readyAttachments.length > 0 ? readyAttachments : undefined,
     );
+
+    if (slowModeSeconds > 0 && !isSlowModeExempt) {
+      setCooldownSeconds(slowModeSeconds);
+    }
 
     for (const item of pendingAttachments) {
       if (item.previewUrl) {
@@ -777,6 +826,16 @@ export function MessageComposer({
           }}
           className="sr-only"
         />
+
+        {cooldownSeconds > 0 && (
+          <div
+            role="status"
+            data-testid="slow-mode-banner"
+            className="mb-2 text-[11.5px] font-mono text-amber-600 dark:text-amber-300"
+          >
+            ⏳ Slow mode is active. You can send another message in {cooldownSeconds}s
+          </div>
+        )}
 
         <textarea
           ref={textareaRef}

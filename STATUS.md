@@ -771,7 +771,7 @@ pnpm dev                              # Web + API + Worker
 | **Phase 7: Multi-Tenant Search** | P0 | `Cmd+K` search with operators (`in:`, `from:`, `has:`, `before:`/`after:`), Postgres FTS + `pg_trgm`, strict pre-filter channel ACL *(upgrades stretch FTS if built in Demo Cut)* | ⬜ |
 | **Phase 8: Integrations Expansion** | P0 | **Google Drive** (link cards + Google Picker, limited-scope), GitHub repo activity feed (if not built in DC-5 stretch), Calendar upgrades (public verification decision, OOO hook) | ⬜ |
 | **Phase 9: Hardening, Lifecycle & Verification (Complete)** | P0 | GDPR data export (`data_export_jobs` + BullMQ worker + 24h expiry), password-verified account deletion & anonymization (membership removal, session revocation, message preservation), Profile Data Export & Danger Zone UI, `./scripts/prod-check.sh` + `pnpm ci:local` + `pnpm test:smoke` (**Tier D + Tier P0 100% Complete ✅**) | ✅ |
-| **Phase 10: Channel Org & Teams** | P1 | Categories, auto-join, announcement, slow mode, user groups, role requests | ⬜ |
+| **Phase 10: Channel Org & Teams (Complete)** | P1 | Channel categories (`0022`), announcement channels & slow mode, custom roles + `member_roles` + `role_requests` moderation queue (`0023`) + `@role` mentions, Web category accordions, slow-mode countdown & Role Requests UI | ✅ |
 | **Phase 11: Moderation Kit** | P1 | Reports, mute/timeout/ban/kick, word filters, spam rules | ⬜ |
 | **Phase 12: Polls, Saved, Reminders, Scheduled Send** | P1 | Native polls, saved items, reminders, scheduled send | ⬜ |
 | **Phase 13: Notification Extras & Out-of-Office** | P1 | Keyword alerts, schedules, OOO auto-reply | ⬜ |
