@@ -176,6 +176,13 @@
       "when": 1796124600000,
       "tag": "0024_saved_items_and_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796211000000,
+      "tag": "0025_incoming_webhooks",
+      "breakpoints": true
     }
   ]
 }

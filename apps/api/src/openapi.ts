@@ -301,6 +301,34 @@ export const storageFileParamSchema = z.object({
   storageKey: z.string(),
 });
 
+export const webhookParamSchema = z.object({
+  workspaceId: z.string().uuid(),
+  webhookId: z.string().uuid(),
+});
+
+export const webhookIngestParamSchema = z.object({
+  token: z.string(),
+});
+
+export const webhookDtoSchema = z.object({
+  id: z.string().uuid(),
+  workspaceId: z.string().uuid(),
+  channelId: z.string().uuid(),
+  name: z.string(),
+  avatarUrl: z.string().nullable(),
+  tokenPrefix: z.string(),
+  isActive: z.boolean(),
+  lastUsedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export const createdWebhookResponseSchema = z.object({
+  webhook: webhookDtoSchema.extend({
+    token: z.string(),
+    webhookUrl: z.string(),
+  }),
+});
+
 export const oauthCallbackQuerySchema = z.object({
   code: z.string().optional(),
   state: z.string().optional(),

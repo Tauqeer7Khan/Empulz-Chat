@@ -4,6 +4,7 @@ import {
   uuid,
   text,
   integer,
+  jsonb,
   timestamp,
   unique,
   foreignKey,
@@ -30,6 +31,7 @@ export const messages = pgTable(
     clientMsgId: uuid("client_msg_id").notNull(),
     kind: text("kind").default("user").notNull(), // 'user' | 'system'
     body: text("body").notNull(),
+    metadata: jsonb("metadata"),
     parentId: uuid("parent_id").references((): AnyPgColumn => messages.id, {
       onDelete: "cascade",
     }),

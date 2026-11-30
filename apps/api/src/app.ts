@@ -28,6 +28,8 @@ import {
 import { searchRoutes } from "./search/routes.js";
 import { githubIntegrationRoutes } from "./integrations/github-routes.js";
 import { googleIntegrationRoutes } from "./integrations/google-routes.js";
+import { webhookManagementRoutes } from "./integrations/webhooks-routes.js";
+import { publicWebhooksRoutes } from "./integrations/public-webhooks-routes.js";
 import { storageRoutes } from "./storage/routes.js";
 import type { StorageService } from "./storage/storage-service.js";
 import { pushRoutes } from "./push/routes.js";
@@ -251,7 +253,11 @@ export async function buildApp(
   });
 
   // Origin check hook: for POST/PUT/PATCH/DELETE, require Origin header === WEB_ORIGIN, else 403
+  // Exempt public incoming webhook ingestion endpoints (authenticated via webhook bearer token)
   app.addHook("preHandler", async (request, reply) => {
+    if (request.url.startsWith("/api/v1/webhooks/incoming/")) {
+      return;
+    }
     if (STATE_CHANGING_METHODS.has(request.method)) {
       const origin = request.headers.origin;
       if (!origin || origin !== deps.config.WEB_ORIGIN) {
@@ -464,6 +470,8 @@ export async function buildApp(
   await app.register(searchRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(githubIntegrationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(googleIntegrationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(webhookManagementRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(publicWebhooksRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(storageRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(pushRoutes, { prefix: "/api/v1", deps: effectiveDeps });
 
