@@ -158,7 +158,9 @@ export interface WsEventFrame<T = unknown> {
     | "channel.member_removed"
     | "category.created"
     | "category.updated"
-    | "category.deleted";
+    | "category.deleted"
+    | "role_request.created"
+    | "role_request.reviewed";
   workspaceId: string;
   channelId?: string;
   ts: string;

@@ -18,3 +18,6 @@ export * from "./link-unfurls.js";
 export * from "./attachments.js";
 export * from "./push-subscriptions.js";
 export * from "./data-export-jobs.js";
+export * from "./roles.js";
+export * from "./member-roles.js";
+export * from "./role-requests.js";

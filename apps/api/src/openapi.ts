@@ -182,6 +182,41 @@ export const channelCategoryParamSchema = z.object({
   categoryId: z.string().uuid(),
 });
 
+export const roleRequestParamSchema = z.object({
+  workspaceId: z.string().uuid(),
+  requestId: z.string().uuid(),
+});
+
+export const roleDtoSchema = z.object({
+  id: z.string().uuid(),
+  workspaceId: z.string().uuid(),
+  name: z.string(),
+  color: z.string(),
+  isMentionable: z.boolean(),
+  createdAt: z.string(),
+});
+
+export const roleRequestDtoSchema = z.object({
+  id: z.string().uuid(),
+  workspaceId: z.string().uuid(),
+  userId: z.string().uuid(),
+  userDisplayName: z.string(),
+  userEmail: z.string(),
+  roleId: z.string().uuid(),
+  roleName: z.string(),
+  roleColor: z.string(),
+  status: z.enum(["pending", "approved", "rejected"]),
+  reason: z.string().nullable(),
+  reviewedBy: z.string().uuid().nullable(),
+  reviewedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export const roleRequestsListResponseSchema = z.object({
+  items: z.array(roleRequestDtoSchema),
+  nextCursor: z.string().uuid().nullable(),
+});
+
 export const channelCategoryDtoSchema = z.object({
   id: z.string().uuid(),
   workspaceId: z.string().uuid(),

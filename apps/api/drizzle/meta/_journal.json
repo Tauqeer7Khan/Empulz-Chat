@@ -162,6 +162,13 @@
       "when": 1795951800000,
       "tag": "0022_channel_categories_and_teams",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796038200000,
+      "tag": "0023_role_requests",
+      "breakpoints": true
     }
   ]
 }

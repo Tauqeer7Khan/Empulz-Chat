@@ -9,6 +9,7 @@ import {
   listThreadQuerySchema,
   pinnedMessagesResponseSchema,
   threadMessagesResponseSchema,
+  extractRoleMentions,
   extractSpecialMentions,
   reactionEmojiSchema,
   MAX_DISTINCT_REACTIONS_PER_MESSAGE,
@@ -624,6 +625,42 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                     }
                   } catch (err) {
                     request.log.warn({ err, channelId }, "Failed to resolve @here online presence");
+                  }
+                }
+              }
+
+              // Role mentions (@RoleName / @role-slug) fan-out to role holders in channel
+              const mentionableRolesRes = await client.query<{ id: string; name: string }>(
+                `SELECT id, name
+                 FROM roles
+                 WHERE workspace_id = $1 AND is_mentionable = true`,
+                [workspaceId],
+              );
+              if (mentionableRolesRes.rows.length > 0) {
+                const matchedRoleNames = new Set(
+                  extractRoleMentions(
+                    body.body,
+                    mentionableRolesRes.rows.map((r) => r.name),
+                  ),
+                );
+                const matchedRoleIds = mentionableRolesRes.rows
+                  .filter((r) => matchedRoleNames.has(r.name))
+                  .map((r) => r.id);
+
+                if (matchedRoleIds.length > 0) {
+                  const roleHoldersRes = await client.query<{ user_id: string }>(
+                    `SELECT DISTINCT mr.user_id
+                     FROM member_roles mr
+                     JOIN channel_members cm
+                       ON cm.channel_id = $1 AND cm.user_id = mr.user_id
+                     WHERE mr.workspace_id = $2
+                       AND mr.role_id = ANY($3::uuid[])
+                       AND mr.user_id <> $4`,
+                    [channelId, workspaceId, matchedRoleIds, principal.userId],
+                  );
+                  for (const row of roleHoldersRes.rows) {
+                    usersToIncrement.add(row.user_id);
+                    pushMeta.candidateUserIds.push(row.user_id);
                   }
                 }
               }

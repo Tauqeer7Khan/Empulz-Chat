@@ -99,6 +99,60 @@ export function extractSpecialMentions(body: string): SpecialMention[] {
 }
 
 /**
+ * ReDoS-safe O(n) scanner matching `@roleName` or `@role-slug` against mentionable workspace roles.
+ */
+export function extractRoleMentions(body: string, mentionableRoleNames: string[]): string[] {
+  if (mentionableRoleNames.length === 0) return [];
+  const normalizedTargets = mentionableRoleNames.map((name) => ({
+    name,
+    lower: name.toLowerCase(),
+    slug: name.toLowerCase().replace(/\s+/g, "-"),
+  }));
+
+  const matched = new Set<string>();
+  let i = 0;
+
+  while (i < body.length) {
+    if (body.startsWith("```", i)) {
+      const endFence = body.indexOf("```", i + 3);
+      if (endFence !== -1) {
+        i = endFence + 3;
+        continue;
+      }
+    }
+
+    if (body[i] === "`") {
+      const endCode = body.indexOf("`", i + 1);
+      if (endCode > i + 1 && !body.slice(i + 1, endCode).includes("\n")) {
+        i = endCode + 1;
+        continue;
+      }
+    }
+
+    if (body[i] === "@" && (i === 0 || !isAsciiWordChar(body[i - 1]))) {
+      const rest = body.slice(i + 1);
+      const lowerRest = rest.slice(0, 68).toLowerCase();
+      for (const target of normalizedTargets) {
+        const candidateLen = lowerRest.startsWith(target.lower)
+          ? target.lower.length
+          : lowerRest.startsWith(target.slug)
+            ? target.slug.length
+            : 0;
+        if (candidateLen > 0 && isMentionTerminator(rest, candidateLen)) {
+          matched.add(target.name);
+          i += 1 + candidateLen;
+          break;
+        }
+      }
+    }
+
+    i += 1;
+  }
+
+  return Array.from(matched);
+}
+
+/**
  * ReDoS-safe O(n) parser returning deduplicated broadcast (`@channel`, `@here`, `@everyone`)
  * and known member mentions without regex backtracking.
  */

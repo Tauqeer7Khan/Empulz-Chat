@@ -21,7 +21,9 @@ export type WorkspaceEventType =
   | "channel.member_removed"
   | "category.created"
   | "category.updated"
-  | "category.deleted";
+  | "category.deleted"
+  | "role_request.created"
+  | "role_request.reviewed";
 
 export interface WorkspaceEvent<T = unknown> {
   v: 1;

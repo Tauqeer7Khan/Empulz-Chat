@@ -17,6 +17,7 @@ import {
 } from "./openapi.js";
 import { authRoutes } from "./auth/routes.js";
 import { workspaceRoutes } from "./workspaces/routes.js";
+import { roleRoutes } from "./roles/routes.js";
 import { channelRoutes } from "./channels/routes.js";
 import { messageRoutes } from "./messages/routes.js";
 import { searchRoutes } from "./search/routes.js";
@@ -445,6 +446,7 @@ export async function buildApp(
     deps: effectiveDeps,
     now: options?.wsOptions?.now,
   });
+  await app.register(roleRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(channelRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(messageRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(searchRoutes, { prefix: "/api/v1", deps: effectiveDeps });
