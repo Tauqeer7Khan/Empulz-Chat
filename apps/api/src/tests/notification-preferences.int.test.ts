@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import pg from "pg";
 import { Redis } from "ioredis";
 import { buildApp } from "../app.js";
@@ -57,11 +57,19 @@ describe("Phase 12.2 Channel Notification Preferences & DND Integration Tests", 
     await adminClient.end();
   });
 
+  beforeEach(async () => {
+    const rlKeys = await valkey.keys("rl:*");
+    if (rlKeys.length > 0) {
+      await valkey.del(...rlKeys);
+    }
+  });
+
   it("manages channel notification preferences (muted with snooze, mentions_only) and user DND schedule with timezone validation", async () => {
     const email = `notif.${crypto.randomUUID().slice(0, 8)}@test.local`;
     const signupRes = await app.inject({
       method: "POST",
       url: "/api/v1/auth/signup",
+      remoteAddress: "10.122.0.1",
       headers: { origin: "http://localhost:5173" },
       payload: {
         email,

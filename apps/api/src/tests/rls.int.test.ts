@@ -71,13 +71,19 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
     expect(roleRes.rows[0].rolsuper).toBe(false);
     expect(roleRes.rows[0].rolbypassrls).toBe(false);
 
+    const expectedOwner = decodeURIComponent(new URL(adminUrl).username);
+    if (!expectedOwner) {
+      throw new Error("Expected a non-empty database username in migration URL (adminUrl)");
+    }
+    expect(expectedOwner).not.toBe("empulz_app");
+
     const ownerRes = await adminClient.query(`
       SELECT tablename, tableowner FROM pg_tables
       WHERE schemaname = 'public' AND tablename IN ('workspaces', 'users', 'workspace_members', 'audit_logs', 'sessions')
     `);
     expect(ownerRes.rows.length).toBe(5);
     for (const row of ownerRes.rows) {
-      expect(row.tableowner).toBe("empulz");
+      expect(row.tableowner).toBe(expectedOwner);
       expect(row.tableowner).not.toBe("empulz_app");
     }
 
