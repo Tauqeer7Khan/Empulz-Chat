@@ -117,19 +117,27 @@ export interface PublicOrPrivateChannelDto {
   mentionCount?: number;
 }
 
+export interface GroupDmMemberDto {
+  id: string;
+  displayName: string;
+  avatarUrl: string | null;
+}
+
 export interface DmChannelDto {
   id: string;
   workspaceId: string;
   type: "dm";
-  dmHash: string;
+  isGroupDm?: boolean;
+  dmHash?: string | null;
   createdAt: string;
   isMember: true;
-  otherUser: {
+  otherUser?: {
     id: string;
     displayName: string;
   } | null;
-  archivedAt?: null;
-  name?: null;
+  members?: GroupDmMemberDto[];
+  archivedAt?: string | null;
+  name?: string | null;
   topic?: null;
   lastMessageId?: string | null;
   lastMessageAt?: string | null;
@@ -250,6 +258,9 @@ export const workspaceKeys = {
     ["workspace", workspaceId, "channel", channelId] as const,
   channelMembers: (workspaceId: string, channelId: string) =>
     ["workspace", workspaceId, "channel", channelId, "members"] as const,
+  channelNotificationPreference: (workspaceId: string, channelId: string) =>
+    ["workspace", workspaceId, "channel", channelId, "notification-preference"] as const,
+  dndSchedule: (workspaceId: string) => ["workspace", workspaceId, "dnd-schedule"] as const,
   githubStatus: (workspaceId: string) =>
     ["workspace", workspaceId, "integrations", "github", "status"] as const,
   googleCalendarStatus: (workspaceId: string) =>
@@ -771,4 +782,110 @@ export async function listWorkspaceAuditLogs(
   if (params?.actorId) qs.set("actorId", params.actorId);
   const suffix = qs.toString() ? `?${qs.toString()}` : "";
   return apiClient<WorkspaceAuditLogsPageDto>(`/workspaces/${workspaceId}/audit-logs${suffix}`);
+}
+
+export async function createGroupDm(
+  workspaceId: string,
+  input: { memberIds: string[]; name?: string },
+): Promise<DmChannelDto> {
+  const data = await apiClient<{ channel: DmChannelDto }>(`/workspaces/${workspaceId}/group-dms`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.channel;
+}
+
+export async function addGroupDmMember(
+  workspaceId: string,
+  channelId: string,
+  userId: string,
+): Promise<{ channel: DmChannelDto; member: GroupDmMemberDto }> {
+  return apiClient<{ channel: DmChannelDto; member: GroupDmMemberDto }>(
+    `/workspaces/${workspaceId}/group-dms/${channelId}/members`,
+    {
+      method: "POST",
+      body: JSON.stringify({ userId }),
+    },
+  );
+}
+
+export async function leaveGroupDm(workspaceId: string, channelId: string): Promise<void> {
+  await apiClient<void>(`/workspaces/${workspaceId}/group-dms/${channelId}/leave`, {
+    method: "DELETE",
+  });
+}
+
+export async function updateGroupDmName(
+  workspaceId: string,
+  channelId: string,
+  name: string,
+): Promise<DmChannelDto> {
+  const data = await apiClient<{ channel: DmChannelDto }>(
+    `/workspaces/${workspaceId}/group-dms/${channelId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    },
+  );
+  return data.channel;
+}
+
+export type ChannelNotificationLevel = "all" | "mentions_only" | "nothing" | "muted";
+
+export interface ChannelNotificationPreferenceDto {
+  level: ChannelNotificationLevel;
+  mutedUntil: string | null;
+}
+
+export async function getChannelNotificationPreference(
+  workspaceId: string,
+  channelId: string,
+): Promise<ChannelNotificationPreferenceDto> {
+  const data = await apiClient<{ preference: ChannelNotificationPreferenceDto }>(
+    `/workspaces/${workspaceId}/channels/${channelId}/notification-preference`,
+  );
+  return data.preference;
+}
+
+export async function updateChannelNotificationPreference(
+  workspaceId: string,
+  channelId: string,
+  input: { level: ChannelNotificationLevel; mutedUntil?: string | null },
+): Promise<ChannelNotificationPreferenceDto> {
+  const data = await apiClient<{ preference: ChannelNotificationPreferenceDto }>(
+    `/workspaces/${workspaceId}/channels/${channelId}/notification-preference`,
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+    },
+  );
+  return data.preference;
+}
+
+export interface UserDndScheduleDto {
+  startTime: string;
+  endTime: string;
+  timezone: string;
+  isEnabled: boolean;
+}
+
+export async function getUserDndSchedule(workspaceId: string): Promise<UserDndScheduleDto> {
+  const data = await apiClient<{ schedule: UserDndScheduleDto }>(
+    `/workspaces/${workspaceId}/users/me/dnd-schedule`,
+  );
+  return data.schedule;
+}
+
+export async function updateUserDndSchedule(
+  workspaceId: string,
+  input: UserDndScheduleDto,
+): Promise<UserDndScheduleDto> {
+  const data = await apiClient<{ schedule: UserDndScheduleDto }>(
+    `/workspaces/${workspaceId}/users/me/dnd-schedule`,
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+    },
+  );
+  return data.schedule;
 }

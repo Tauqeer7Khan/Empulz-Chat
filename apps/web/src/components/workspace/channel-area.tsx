@@ -17,10 +17,12 @@ import {
   Pencil,
   Pin,
   Search,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
 import { hasRole, type WorkspaceRole } from "@empulz/shared";
+import { ChannelNotificationPopover } from "./channel-notification-popover";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import {
@@ -129,7 +131,13 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   const canEditTopic = !isDm && (channel.isMember || canManage);
   const canArchive = !isDm && !isGeneral && isAdminOrOwner;
 
-  const displayName = isDm ? (channel.otherUser?.displayName ?? "Direct Message") : channel.name;
+  const isGroupDm = isDm && Boolean(channel.isGroupDm);
+  const groupMembers = isGroupDm ? (channel.members ?? []) : [];
+  const displayName = isDm
+    ? isGroupDm
+      ? channel.name || groupMembers.map((m) => m.displayName).join(", ") || "Group Direct Message"
+      : (channel.otherUser?.displayName ?? "Direct Message")
+    : channel.name;
   const cacheKey = messageKeys.channel(workspaceId, channel.id);
 
   const messagesQuery = useQuery<ChannelMessageCache>({
@@ -568,6 +576,31 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
             {displayName}
           </h1>
 
+          {isGroupDm && (
+            <>
+              <button
+                type="button"
+                onClick={toggleDrawer}
+                data-testid="group-dm-member-count"
+                className="px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+              >
+                {groupMembers.length} members
+              </button>
+              {groupMembers.length < 9 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={toggleDrawer}
+                  className="gap-1 text-xs h-7 px-2 shrink-0"
+                >
+                  <UserPlus className="h-3 w-3" />
+                  <span>Add People</span>
+                </Button>
+              )}
+            </>
+          )}
+
           {isArchived && (
             <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 font-mono text-[10.5px] font-medium text-amber-400 shrink-0">
               Archived
@@ -680,6 +713,8 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
               )}
             </Button>
           )}
+
+          <ChannelNotificationPopover workspaceId={workspaceId} channelId={channel.id} />
 
           <Button
             variant={pinsOpen ? "primary" : "outline"}

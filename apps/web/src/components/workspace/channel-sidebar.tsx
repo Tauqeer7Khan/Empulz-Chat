@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   AtSign,
+  BellOff,
   ChevronDown,
   ChevronRight,
   Compass,
@@ -26,6 +27,7 @@ import { createChannelSchema, hasRole, type ChannelCategoryDto } from "@empulz/s
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import { ApiError } from "../../lib/api-client";
+import { CreateGroupDmModal } from "./dialogs/create-group-dm-modal";
 import { clearAllMessageCaches } from "../../lib/message-cache";
 import {
   clearLastWorkspaceId,
@@ -169,6 +171,8 @@ export function ChannelSidebar({
 
   // New DM state
   const [creatingDmUserId, setCreatingDmUserId] = useState<string | null>(null);
+  const [groupDmOpen, setGroupDmOpen] = useState(false);
+  const mutedChannelIds = useUiStore((s) => s.mutedChannelIds);
 
   const membersQuery = useQuery({
     queryKey: workspaceKeys.members(workspace.id),
@@ -494,6 +498,7 @@ export function ChannelSidebar({
                 const isUnread = ch.hasUnread === true;
                 const mentionCount = ch.mentionCount ?? 0;
                 const isChannelArchived = Boolean(ch.archivedAt);
+                const isMuted = Boolean(mutedChannelIds[ch.id]);
                 return (
                   <Link
                     key={ch.id}
@@ -505,9 +510,11 @@ export function ChannelSidebar({
                     }${
                       isActive
                         ? "bg-[var(--bg-active)] text-indigo-400 font-semibold"
-                        : isUnread
-                          ? "text-[var(--text-primary)] font-semibold hover:bg-[var(--bg-hover)]"
-                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                        : isMuted
+                          ? "text-muted-foreground/60 opacity-60 hover:bg-[var(--bg-hover)]"
+                          : isUnread
+                            ? "text-[var(--text-primary)] font-semibold hover:bg-[var(--bg-hover)]"
+                            : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                     }`}
                   >
                     <span className="flex items-center gap-2 min-w-0">
@@ -530,6 +537,12 @@ export function ChannelSidebar({
                         <Hash className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
                       )}
                       <span className="truncate">{ch.name}</span>
+                      {isMuted && (
+                        <BellOff
+                          className="h-3 w-3 shrink-0 text-[var(--text-muted)]"
+                          aria-label="Muted channel"
+                        />
+                      )}
                       {ch.isDefault && (
                         <span
                           title="Default workspace channel"
@@ -710,15 +723,26 @@ export function ChannelSidebar({
                   )}
                   <span>Direct messages</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setDmOpen(true)}
-                  aria-label="New message"
-                  title="New direct message"
-                  className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] opacity-80 group-hover/dms:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
-                >
-                  <MessageSquarePlus className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setGroupDmOpen(true)}
+                    aria-label="Start a direct message"
+                    title="New group DM"
+                    className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] opacity-80 group-hover/dms:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDmOpen(true)}
+                    aria-label="New message"
+                    title="New direct message"
+                    className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] opacity-80 group-hover/dms:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+                  >
+                    <MessageSquarePlus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
 
               {dmsExpanded && (
@@ -730,13 +754,20 @@ export function ChannelSidebar({
                   ) : (
                     dmChannels.map((dm) => {
                       const isActive = mainNavFilter === "channel" && dm.id === activeChannelId;
-                      const label = dm.otherUser?.displayName ?? "Direct Message";
+                      const isGroupDm = Boolean(dm.isGroupDm);
+                      const label = isGroupDm
+                        ? dm.name || dm.members?.map((m) => m.displayName).join(", ") || "Group DM"
+                        : (dm.otherUser?.displayName ?? "Direct Message");
                       const isUnread = dm.hasUnread === true;
+                      const isMuted = Boolean(mutedChannelIds[dm.id]);
                       const mentionCount = dm.mentionCount ?? 0;
-                      const isOnline = Boolean(dm.otherUser?.id && presenceMap?.[dm.otherUser.id]);
-                      const partner = dm.otherUser?.id
-                        ? memberById.get(dm.otherUser.id)
-                        : undefined;
+                      const isOnline = Boolean(
+                        !isGroupDm && dm.otherUser?.id && presenceMap?.[dm.otherUser.id],
+                      );
+                      const partner =
+                        !isGroupDm && dm.otherUser?.id
+                          ? memberById.get(dm.otherUser.id)
+                          : undefined;
                       return (
                         <Link
                           key={dm.id}
@@ -746,21 +777,42 @@ export function ChannelSidebar({
                           className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                             isActive
                               ? "bg-[var(--bg-active)] text-indigo-400 font-semibold"
-                              : isUnread
-                                ? "text-[var(--text-primary)] font-semibold hover:bg-[var(--bg-hover)]"
-                                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                              : isMuted
+                                ? "text-muted-foreground/60 opacity-60 hover:bg-[var(--bg-hover)]"
+                                : isUnread
+                                  ? "text-[var(--text-primary)] font-semibold hover:bg-[var(--bg-hover)]"
+                                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                           }`}
                         >
                           <span className="flex items-center gap-2 min-w-0">
-                            <span className="relative shrink-0">
-                              <span className="w-5 h-5 rounded-md bg-indigo-500/20 text-indigo-300 font-bold text-[10px] flex items-center justify-center">
-                                {getInitials(label)}
+                            {isGroupDm ? (
+                              <span className="relative shrink-0 flex items-center">
+                                <span className="w-5 h-5 rounded-md bg-indigo-500/25 text-indigo-300 font-bold text-[10px] flex items-center justify-center border border-indigo-500/30">
+                                  <Users className="h-3 w-3" />
+                                </span>
+                                {dm.members && dm.members.length > 0 && (
+                                  <span className="ml-0.5 px-1 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[9px] text-[var(--text-muted)]">
+                                    {dm.members.length}
+                                  </span>
+                                )}
                               </span>
-                              <span className="absolute -bottom-0.5 -right-0.5">
-                                <PresenceDot online={isOnline} />
+                            ) : (
+                              <span className="relative shrink-0">
+                                <span className="w-5 h-5 rounded-md bg-indigo-500/20 text-indigo-300 font-bold text-[10px] flex items-center justify-center">
+                                  {getInitials(label)}
+                                </span>
+                                <span className="absolute -bottom-0.5 -right-0.5">
+                                  <PresenceDot online={isOnline} />
+                                </span>
                               </span>
-                            </span>
+                            )}
                             <span className="truncate">{label}</span>
+                            {isMuted && (
+                              <BellOff
+                                className="h-3 w-3 shrink-0 text-[var(--text-muted)]"
+                                aria-label="Muted conversation"
+                              />
+                            )}
                             {partner?.customStatusEmoji && (
                               <span
                                 className="text-xs shrink-0"
@@ -927,6 +979,18 @@ export function ChannelSidebar({
           </div>
         </DialogContent>
       </Dialog>
+
+      <CreateGroupDmModal
+        open={groupDmOpen}
+        onOpenChange={setGroupDmOpen}
+        workspaceId={workspace.id}
+        members={membersQuery.data ?? []}
+        currentUserId={currentUser?.id ?? ""}
+        onCreated={(channelId) => {
+          setMainNavFilter("channel");
+          void navigate(`/w/${workspace.id}/c/${channelId}`);
+        }}
+      />
 
       {/* New Direct Message Dialog */}
       <Dialog open={dmOpen} onOpenChange={setDmOpen}>

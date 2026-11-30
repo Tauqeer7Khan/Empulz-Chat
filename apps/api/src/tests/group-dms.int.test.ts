@@ -57,11 +57,13 @@ describe("Phase 12.1 Group Direct Messages (MPIM) Integration Tests", () => {
     await adminClient.end();
   });
 
+  let ipSeq = 1;
   async function signupUser(name: string) {
     const email = `${name.toLowerCase().replace(/\s+/g, ".")}.${crypto.randomUUID().slice(0, 8)}@test.local`;
     const res = await app.inject({
       method: "POST",
       url: "/api/v1/auth/signup",
+      remoteAddress: `127.0.1.${++ipSeq}`,
       headers: { origin: "http://localhost:5173" },
       payload: {
         email,

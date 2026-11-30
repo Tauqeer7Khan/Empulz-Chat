@@ -1,11 +1,14 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Search, UserMinus, UserPlus, Users, X } from "lucide-react";
+import { Loader2, LogOut, Search, UserMinus, UserPlus, Users, X } from "lucide-react";
 import { hasRole, type WorkspaceRole } from "@empulz/shared";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import {
   addChannelMember,
+  addGroupDmMember,
+  leaveGroupDm,
   listChannelMembers,
   listWorkspaceMembers,
   removeChannelMember,
@@ -55,6 +58,7 @@ export function ChannelMembersDrawer({
   myRole = "member",
   onClose,
 }: ChannelMembersDrawerProps) {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const currentUserId = useAuthStore((s) => s.user?.id ?? "");
   const showToast = useUiStore((s) => s.showToast);
@@ -84,8 +88,9 @@ export function ChannelMembersDrawer({
   const memberIdSet = new Set(channelMembers.map((m) => m.userId));
   const workspaceMemberById = new Map((workspaceMembersQuery.data ?? []).map((wm) => [wm.id, wm]));
 
+  const isGroupDm = channel.type === "dm" && Boolean(channel.isGroupDm);
   const addableWorkspaceMembers =
-    channel.type === "private"
+    channel.type === "private" || (isGroupDm && channelMembers.length < 9)
       ? (workspaceMembersQuery.data ?? []).filter((wm) => !memberIdSet.has(wm.id))
       : [];
 
@@ -103,20 +108,44 @@ export function ChannelMembersDrawer({
   const onlineMembers = filteredMembers.filter((m) => Boolean(presenceMap?.[m.userId]));
   const offlineMembers = filteredMembers.filter((m) => !presenceMap?.[m.userId]);
 
+  const [isLeavingGroup, setIsLeavingGroup] = useState(false);
+
   const handleAddMember = async () => {
     if (!selectedUserId || isAdding) return;
     setIsAdding(true);
     try {
-      await addChannelMember(workspaceId, channel.id, selectedUserId);
+      if (isGroupDm) {
+        await addGroupDmMember(workspaceId, channel.id, selectedUserId);
+        await queryClient.invalidateQueries({ queryKey: workspaceKeys.channels(workspaceId) });
+        showToast("Member added to group");
+      } else {
+        await addChannelMember(workspaceId, channel.id, selectedUserId);
+        showToast("Member added to channel");
+      }
       setSelectedUserId("");
       await queryClient.invalidateQueries({
         queryKey: workspaceKeys.channelMembers(workspaceId, channel.id),
       });
-      showToast("Member added to channel");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Failed to add member", "error");
     } finally {
       setIsAdding(false);
+    }
+  };
+
+  const handleLeaveGroup = async () => {
+    if (isLeavingGroup) return;
+    setIsLeavingGroup(true);
+    try {
+      await leaveGroupDm(workspaceId, channel.id);
+      await queryClient.invalidateQueries({ queryKey: workspaceKeys.channels(workspaceId) });
+      showToast("Left group conversation");
+      onClose();
+      void navigate(`/w/${workspaceId}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to leave group", "error");
+    } finally {
+      setIsLeavingGroup(false);
     }
   };
 
@@ -326,6 +355,26 @@ export function ChannelMembersDrawer({
           </ul>
         )}
       </div>
+
+      {isGroupDm && (
+        <div className="p-3 border-t border-[var(--border-hairline)] shrink-0">
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={isLeavingGroup}
+            onClick={() => void handleLeaveGroup()}
+            className="w-full gap-1.5"
+          >
+            {isLeavingGroup ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <LogOut className="h-3.5 w-3.5" />
+            )}
+            <span>Leave Group</span>
+          </Button>
+        </div>
+      )}
 
       {/* Confirm Remove Member Dialog */}
       <Dialog

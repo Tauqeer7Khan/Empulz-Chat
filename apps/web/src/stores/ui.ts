@@ -18,6 +18,7 @@ export interface UiState {
   quickSwitcherOpen: boolean;
   statusModalOpen: boolean;
   mainNavFilter: MainNavFilter;
+  mutedChannelIds: Record<string, boolean>;
   highlightedMessageId: string | null;
   toast: ToastMessage | null;
   /**
@@ -43,6 +44,7 @@ export interface UiState {
   toggleQuickSwitcher: () => void;
   setStatusModalOpen: (open: boolean) => void;
   setMainNavFilter: (filter: MainNavFilter) => void;
+  setChannelMuted: (channelId: string, muted: boolean) => void;
   triggerJumpHighlight: (messageId: string | null) => void;
   showToast: (message: string, variant?: "info" | "error") => void;
   dismissToast: () => void;
@@ -63,6 +65,7 @@ export const useUiStore = create<UiState>((set) => ({
   quickSwitcherOpen: false,
   statusModalOpen: false,
   mainNavFilter: "channel",
+  mutedChannelIds: {},
   highlightedMessageId: null,
   toast: null,
   pendingInviteToken: null,
@@ -134,6 +137,10 @@ export const useUiStore = create<UiState>((set) => ({
   toggleQuickSwitcher: () => set((s) => ({ quickSwitcherOpen: !s.quickSwitcherOpen })),
   setStatusModalOpen: (open) => set({ statusModalOpen: open }),
   setMainNavFilter: (filter) => set({ mainNavFilter: filter }),
+  setChannelMuted: (channelId, muted) =>
+    set((s) => ({
+      mutedChannelIds: { ...s.mutedChannelIds, [channelId]: muted },
+    })),
   triggerJumpHighlight: (messageId) => {
     if (highlightClearTimer) {
       clearTimeout(highlightClearTimer);
