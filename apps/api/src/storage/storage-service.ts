@@ -309,7 +309,15 @@ export function createLocalStorageService(params: {
  * Selects and constructs the configured StorageService (`local` or `s3`).
  */
 export function createStorageService(params: {
-  config: ServerEnv;
+  config: Pick<
+    ServerEnv,
+    | "STORAGE_DRIVER"
+    | "S3_ENDPOINT"
+    | "S3_REGION"
+    | "S3_BUCKET"
+    | "S3_ACCESS_KEY_ID"
+    | "S3_SECRET_ACCESS_KEY"
+  >;
   storageDir?: string;
   valkey: Pick<Redis, "set" | "getdel" | "eval">;
 }): StorageService {

@@ -85,6 +85,8 @@ export const serverEnvSchema = z
     DATABASE_MIGRATION_URL: postgresUrl,
     VALKEY_URL: valkeyUrl,
     AUTO_VERIFY_EMAIL: booleanFlag,
+    LOGIN_DEMO_ENABLED: booleanFlag, // LOGIN-DEMO (removable)
+    LOGIN_DEMO_ALLOW_PRODUCTION: booleanFlag, // LOGIN-DEMO (removable)
     JWT_ACCESS_SECRET: jwtSecretSchema,
     JWT_REFRESH_SECRET: jwtSecretSchema,
     APP_ENCRYPTION_KEY: appEncryptionKeySchema,
@@ -133,6 +135,20 @@ export const serverEnvSchema = z
     message: "AUTO_VERIFY_EMAIL cannot be enabled when NODE_ENV is production",
     path: ["AUTO_VERIFY_EMAIL"],
   })
+  // LOGIN-DEMO (removable)
+  .refine(
+    (data) =>
+      !(
+        data.NODE_ENV === "production" &&
+        data.LOGIN_DEMO_ENABLED &&
+        !data.LOGIN_DEMO_ALLOW_PRODUCTION
+      ),
+    {
+      message:
+        "LOGIN_DEMO_ENABLED cannot be enabled when NODE_ENV is production unless LOGIN_DEMO_ALLOW_PRODUCTION=true",
+      path: ["LOGIN_DEMO_ENABLED"],
+    },
+  )
   .refine(
     (data) =>
       data.STORAGE_DRIVER !== "s3" ||

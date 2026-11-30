@@ -16,6 +16,7 @@ import {
   readyResponseSchema,
 } from "./openapi.js";
 import { authRoutes } from "./auth/routes.js";
+import { loginDemoRoutes } from "./login-demo/routes.js"; // LOGIN-DEMO (removable)
 import { workspaceRoutes } from "./workspaces/routes.js";
 import { roleRoutes } from "./roles/routes.js";
 import { channelRoutes } from "./channels/routes.js";
@@ -111,7 +112,11 @@ export interface GoogleOAuthClient {
 export interface AppDependencies {
   db: DatabaseDependency;
   valkey: ValkeyDependency;
-  config: ServerEnv;
+  config: Omit<ServerEnv, "LOGIN_DEMO_ENABLED" | "LOGIN_DEMO_ALLOW_PRODUCTION"> & {
+    // LOGIN-DEMO (removable)
+    LOGIN_DEMO_ENABLED?: boolean; // LOGIN-DEMO (removable)
+    LOGIN_DEMO_ALLOW_PRODUCTION?: boolean; // LOGIN-DEMO (removable)
+  }; // LOGIN-DEMO (removable)
   dummyVerifyPassword?: (password?: string) => Promise<void>;
   unfurlDispatcher?: UnfurlDispatcher;
   emailDispatcher?: EmailDispatcher;
@@ -210,6 +215,16 @@ export async function buildApp(
 ): Promise<FastifyInstance> {
   if (deps.config.NODE_ENV === "production" && deps.config.AUTO_VERIFY_EMAIL) {
     throw new Error("AUTO_VERIFY_EMAIL cannot be enabled when NODE_ENV is production");
+  }
+  // LOGIN-DEMO (removable)
+  if (
+    deps.config.NODE_ENV === "production" &&
+    deps.config.LOGIN_DEMO_ENABLED &&
+    !deps.config.LOGIN_DEMO_ALLOW_PRODUCTION
+  ) {
+    throw new Error(
+      "LOGIN_DEMO_ENABLED cannot be enabled when NODE_ENV is production unless LOGIN_DEMO_ALLOW_PRODUCTION=true",
+    );
   }
 
   const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -461,6 +476,8 @@ export async function buildApp(
 
   // Auth, Workspace, Channel, Message & Integration routes mounted under /api/v1
   await app.register(authRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  if (effectiveDeps.config.LOGIN_DEMO_ENABLED)
+    await app.register(loginDemoRoutes, { prefix: "/api/v1", deps: effectiveDeps }); // LOGIN-DEMO (removable)
   await app.register(workspaceRoutes, {
     prefix: "/api/v1",
     deps: effectiveDeps,

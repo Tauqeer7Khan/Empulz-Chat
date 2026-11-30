@@ -172,6 +172,43 @@ describe("serverEnvSchema", () => {
     ).toThrow(EnvValidationError);
   });
 
+  // LOGIN-DEMO (removable)
+  it("defaults LOGIN_DEMO_ENABLED and LOGIN_DEMO_ALLOW_PRODUCTION to false and gates production", () => {
+    const defaults = parseEnv(serverEnvSchema, validEnv);
+    expect(defaults.LOGIN_DEMO_ENABLED).toBe(false);
+    expect(defaults.LOGIN_DEMO_ALLOW_PRODUCTION).toBe(false);
+
+    const nonProdEnabled = parseEnv(serverEnvSchema, {
+      ...validEnv,
+      NODE_ENV: "development",
+      LOGIN_DEMO_ENABLED: "true",
+    });
+    expect(nonProdEnabled.LOGIN_DEMO_ENABLED).toBe(true);
+    expect(nonProdEnabled.LOGIN_DEMO_ALLOW_PRODUCTION).toBe(false);
+
+    const prodVapidEnv = {
+      ...validEnv,
+      NODE_ENV: "production",
+      VAPID_PUBLIC_KEY: "prod-vapid-public-key-value",
+      VAPID_PRIVATE_KEY: "prod-vapid-private-key-value",
+    };
+
+    expect(() =>
+      parseEnv(serverEnvSchema, {
+        ...prodVapidEnv,
+        LOGIN_DEMO_ENABLED: "true",
+      }),
+    ).toThrow(/LOGIN_DEMO_ENABLED/);
+
+    const prodAllowed = parseEnv(serverEnvSchema, {
+      ...prodVapidEnv,
+      LOGIN_DEMO_ENABLED: "true",
+      LOGIN_DEMO_ALLOW_PRODUCTION: "true",
+    });
+    expect(prodAllowed.LOGIN_DEMO_ENABLED).toBe(true);
+    expect(prodAllowed.LOGIN_DEMO_ALLOW_PRODUCTION).toBe(true);
+  });
+
   it("defaults GITHUB_REDIRECT_URI and preprocesses empty GitHub vars", () => {
     const omitted = parseEnv(serverEnvSchema, validEnv);
     expect(omitted.GITHUB_CLIENT_ID).toBeUndefined();

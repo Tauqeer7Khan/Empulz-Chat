@@ -21,7 +21,7 @@ Private, tenant-isolated team messaging combining Slack's workflow/integrations,
 ---
 
 ## 🧭 Roadmap & Current Build Status
-**Status (`master` @ `HEAD`, migrations `0000`–`0028`):** Current = remaining P0 gaps (item 1: verify 45s desktop-active push suppression); Next = `seq` + `channel_events`, 5s undo send, edit history UI. **Execution order:** complete all remaining Tier P0 items first, then resume P1 (`Phases 10–12` and `13.1/13.1b` backend shipped; `13.2`/`13.3` Canvas realtime & UI scheduled only after all remaining P0 items are done).
+**Status (`master` @ `HEAD`, migrations `0000`–`0028`):** Current = Login Demo 1b (blocked-actions guard); Next = seed, login UI, then P0 item 1 (verify 45s desktop-active push suppression). **Execution order:** complete all remaining Tier P0 items first, then resume P1 (`Phases 10–12` and `13.1/13.1b` backend shipped; `13.2`/`13.3` Canvas realtime & UI scheduled only after all remaining P0 items are done).
 
 | Phase | Tier | Focus | Status | Evidence / Unpaid P0 Backlog Notes |
 |---|---|---|---|---|
@@ -365,7 +365,8 @@ CREATE INDEX idx_overwrites_target ON channel_permission_overwrites (target_type
 ---
 
 ## 📝 Session Log & Open Items
-*Current: remaining P0 gaps (item 1: verify 45s desktop-active push suppression). Next: `seq` + `channel_events`, 5s undo send, edit history UI.*
+*Current: Login Demo 1b (blocked-actions guard). Next: seed, login UI, then P0 item 1 (verify 45s desktop-active push suppression).*
+- **Login Demo Sub-Phase 1 (Tue Dec 1 2026):** Added `LOGIN_DEMO_ENABLED` / `LOGIN_DEMO_ALLOW_PRODUCTION` env flags (default `false`, rejected in `production` unless `LOGIN_DEMO_ALLOW_PRODUCTION=true`), isolated `apps/api/src/login-demo/` plugin (`GET /login-demo/status`, `POST /login-demo/login`), `auth.login_demo` audit union member, and `apps/api/src/tests/login-demo.int.test.ts`. Uses normal login session lifetimes (`refresh_token` 30 days, `accessToken` 15m). Next = Login Demo 1b (blocked-actions guard), then seed, login UI, then P0 item 1.
 - **v1–v3 & Foundation (`0.1–0.5`, 23–27 Nov 2026):** Competitor analysis & roadmap decisions (`v1`–`v3`); rename KOVA -> Empulz Chat (`45edb28`), Drizzle + RLS (`03df04c`, `c06c2d2`, `0000`–`0002`), Fastify 5 API shell (`c7d6c23`), React 19 SPA shell (`bfa0c6f`).
 - **Demo Cut (`DC-1..DC-7`) & Stretch (`DC-S1..S4b`):** Argon2id/JWT/sessions/dual `audit_logs` RLS (`f144970`, `0003`, `a29e3ac`), workspaces/invites/channels/DMs (`e4d132b`, `1c649f5`, `aa66bfc`, `0004`–`0005`), messaging/WS ticket gateway/catch-up (`7e78527`, `16ab652`, `472d154`, `0006`), unread/typing/presence/AST markdown/emoji (`43e560a`, `407e303`, `0007`), GitHub OAuth & unfurls (`a06c4d9`, `4bdbcc3`, `0008`), Google Calendar `freeBusy` (`bf181a8`, `5fbd71b`, `0009`), demo seed & walkthrough (`2ff870d`), `Cmd+K` switcher (`7776564`), FTS search (`5e1a56f`, `5b8d28a`, `0010`), GitHub repo feed (`f8fd94e`), local `.storage/` uploads (`19c9c8c`, `9d9cf14`, `0011`).
 - **P0 Remainder (`0.6–0.7`, `1–9`) & UI Remap (`R1–R6`):** CI + OpenAPI `/docs` (`b393d86`, `e16b190`); email verify, password reset, sessions, change pw, audit viewer (`674232b`..`9521ed4`, `0012`–`0013`); email invites & channel lifecycle (`2e5ecc4`, `009e71b`, `0014`–`0015`); **Phase 3.1 shipped in `99730f3` while Threads is listed Deferred, pending developer decision** (`0016`); pins & broadcast mentions (`0a91afe`, `465082c`, `0017`); Web Push & offline outbox (`58c53c6`, `ef62e4a`, `0018`); S3/R2 adapter & rate limits (`721290f`); prod-check & smoke tests (`614e636`); 4-zone UI/UX Remap (`29031ba`..`6f8a734`); search operators + `pg_trgm` (`b6469d1`, `0912ec9`, `0019`); Drive previews (`de43507`, `0020`); GDPR export + account deletion anonymization & Tier P0 sign-off (`924d3a1`, `0021`).
@@ -424,6 +425,7 @@ CREATE INDEX idx_overwrites_target ON channel_permission_overwrites (target_type
 | Commit Email Policy (Tue Dec 1 2026) | **Commit email: developer chose to keep the existing Gmail; it is visible in public history. No history rewrite.** | Developer decision (`tauquir061@gmail.com` retained in git config & history). |
 | `ui-ux-example/` Removal (Tue Dec 1 2026) | **ui-ux-example/ deleted by developer; repo verified independent.** | `pnpm check`, `build`, `ci:local`, and `smoke` verified with folder absent; ignore rules removed. |
 | P0 Build Order (Tue Dec 1 2026) | **P0 build order (developer decision): push suppression verify, seq/channel_events + undo send + edit history, unread views + delta-sync, virtualized feed then TipTap, security (2FA, passkeys, Turnstile, HIBP, disposable email), files (AV/EXIF/thumbnails, generic unfurler), permission bitfield + overwrites, infra (OTel/Sentry, PITR, Google verification/Picker).** | Locked execution sequence for remaining Tier P0 gaps. |
+| Login Demo Policy (Tue Dec 1 2026) | **Login Demo is temporary, removable, flag-gated, personas Owner/Admin/Moderator/Member, no known passwords, external reference material is never committed** | Keeps portfolio/concept quick-login strictly isolated behind `LOGIN_DEMO_ENABLED` without weakening production auth or polluting repo history. |
 
 ## 🤖 Rules for AI Agents Working on This Repo
 
@@ -456,6 +458,16 @@ CREATE INDEX idx_overwrites_target ON channel_permission_overwrites (target_type
 
 **P1 Additions:**
 - [ ] Moderation hierarchy enforcement; one-time message purge + index/notif exclusion; broadcast confirm + rate limit; anonymous polls leak zero voter IDs
+
+### Removal checklist (delete before final production)
+- Delete isolated folders: `apps/api/src/login-demo/` and planned `apps/web/src/login-demo/`
+- Find all minimal shared touch points with `git grep "LOGIN-DEMO"` and remove them
+- Remove env flags `LOGIN_DEMO_ENABLED` and `LOGIN_DEMO_ALLOW_PRODUCTION` from `packages/shared/src/env/schema.ts`, `packages/shared/src/env/schema.test.ts`, and `.env.example`
+- Remove `app.ts` registration & config guard lines marked `LOGIN-DEMO (removable)`
+- Remove `"auth.login_demo"` from `apps/api/src/auth/audit.ts` (marked `LOGIN-DEMO (removable)`)
+- Remove planned `<LoginDemoPanel />` touch point in `apps/web/src/views/login-view.tsx`
+- Remove planned `login-demo:seed` and `login-demo:reset` scripts from `package.json` / `apps/api/package.json` (`login-demo:reset` must delete all sessions of `@empulz-demo.invalid` users)
+- Remove Login Demo tests (`apps/api/src/tests/login-demo.int.test.ts` and any planned web Login Demo tests)
 
 ## 👤 Author
 
