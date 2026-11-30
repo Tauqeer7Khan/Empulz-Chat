@@ -33,6 +33,7 @@ export const channels = pgTable(
     description: varchar("description", { length: 1000 }),
     isAnnouncement: boolean("is_announcement").default(false).notNull(),
     isDefault: boolean("is_default").default(false).notNull(),
+    isGroupDm: boolean("is_group_dm").default(false).notNull(),
     slowModeSeconds: integer("slow_mode_seconds").default(0).notNull(),
     position: integer("position").default(0).notNull(),
     createdBy: uuid("created_by")
@@ -48,9 +49,12 @@ export const channels = pgTable(
   (table) => [
     unique("channels_id_workspace_id_unique").on(table.id, table.workspaceId),
     index("idx_channels_workspace_archived").on(table.workspaceId, table.archivedAt),
+    index("idx_channels_group_dm")
+      .on(table.workspaceId)
+      .where(sql`is_group_dm = true`),
     check(
       "channels_dm_and_name_check",
-      sql`(type = 'dm' AND name IS NULL AND dm_hash IS NOT NULL) OR (type <> 'dm' AND name ~ '^[a-z0-9][a-z0-9_-]{0,79}$' AND dm_hash IS NULL)`,
+      sql`(type = 'dm' AND is_group_dm = false AND name IS NULL AND dm_hash IS NOT NULL) OR (type = 'dm' AND is_group_dm = true AND dm_hash IS NULL) OR (type <> 'dm' AND is_group_dm = false AND name ~ '^[a-z0-9][a-z0-9_-]{0,79}$' AND dm_hash IS NULL)`,
     ),
   ],
 );

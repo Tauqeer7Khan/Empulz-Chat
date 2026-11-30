@@ -93,6 +93,7 @@ export const sharedChannelDtoSchema = z.object({
   categoryId: z.string().uuid().nullable().optional(),
   isAnnouncement: z.boolean().optional(),
   isDefault: z.boolean().optional(),
+  isGroupDm: z.boolean().optional(),
   slowModeSeconds: z.number().int().optional(),
   position: z.number().int().optional(),
   archivedAt: z.string().nullable(),
@@ -118,7 +119,35 @@ export const createDmSchema = z
   })
   .strict();
 
+export const createGroupDmSchema = z
+  .object({
+    memberIds: z
+      .array(z.string().uuid("Invalid member ID"))
+      .min(2, "At least 2 other members are required")
+      .max(8, "Group DMs support at most 8 additional members (9 total)"),
+    name: z.string().trim().min(1, "Name cannot be empty").max(64, "Name too long").optional(),
+    workspaceId: z.string().optional(),
+  })
+  .strict();
+
+export const addGroupDmMemberSchema = z
+  .object({
+    userId: z.string().uuid("Invalid user ID"),
+    workspaceId: z.string().optional(),
+  })
+  .strict();
+
+export const updateGroupDmSchema = z
+  .object({
+    name: z.string().trim().min(1, "Name is required").max(64, "Name too long"),
+    workspaceId: z.string().optional(),
+  })
+  .strict();
+
 export type CreateChannelInput = z.infer<typeof createChannelSchema>;
 export type UpdateChannelInput = z.infer<typeof updateChannelSchema>;
 export type AddChannelMemberInput = z.infer<typeof addChannelMemberSchema>;
 export type CreateDmInput = z.infer<typeof createDmSchema>;
+export type CreateGroupDmInput = z.infer<typeof createGroupDmSchema>;
+export type AddGroupDmMemberInput = z.infer<typeof addGroupDmMemberSchema>;
+export type UpdateGroupDmInput = z.infer<typeof updateGroupDmSchema>;

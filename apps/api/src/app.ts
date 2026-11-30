@@ -19,6 +19,7 @@ import { authRoutes } from "./auth/routes.js";
 import { workspaceRoutes } from "./workspaces/routes.js";
 import { roleRoutes } from "./roles/routes.js";
 import { channelRoutes } from "./channels/routes.js";
+import { groupDmRoutes } from "./channels/group-dm-routes.js";
 import { messageRoutes } from "./messages/routes.js";
 import { savedRemindersRoutes } from "./messages/saved-reminders-routes.js";
 import {
@@ -465,6 +466,7 @@ export async function buildApp(
   });
   await app.register(roleRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(channelRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(groupDmRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(messageRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(savedRemindersRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(searchRoutes, { prefix: "/api/v1", deps: effectiveDeps });

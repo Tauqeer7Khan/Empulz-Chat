@@ -183,6 +183,13 @@
       "when": 1796211000000,
       "tag": "0025_incoming_webhooks",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796297400000,
+      "tag": "0026_group_dms",
+      "breakpoints": true
     }
   ]
 }

@@ -290,6 +290,7 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                c.category_id,
                c.is_announcement,
                c.is_default,
+               c.is_group_dm,
                c.slow_mode_seconds,
                c.position,
                c.created_by,
@@ -324,7 +325,7 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                    )
                  )
                LIMIT 1
-             ) dm_other ON c.type = 'dm'
+             ) dm_other ON c.type = 'dm' AND c.is_group_dm = false
              WHERE c.workspace_id = app_current_workspace_id()
                AND (
                  (c.type = 'public' AND (c.archived_at IS NULL OR my_m.user_id IS NOT NULL))
@@ -355,6 +356,7 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             category_id: string | null;
             is_announcement: boolean;
             is_default: boolean;
+            is_group_dm: boolean;
             slow_mode_seconds: number;
             position: number;
             created_by: string;
@@ -371,7 +373,38 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             other_user_display_name: string | null;
           }
 
-          const mappedChannels = (res.rows as ChannelListRow[]).map((row) => {
+          const rows = res.rows as ChannelListRow[];
+          const groupDmIds = rows.filter((r) => r.is_group_dm).map((r) => r.id);
+          const groupMembersMap = new Map<
+            string,
+            Array<{ id: string; displayName: string; avatarUrl: string | null }>
+          >();
+          if (groupDmIds.length > 0) {
+            const gmRes = await client.query<{
+              channel_id: string;
+              id: string;
+              display_name: string;
+              avatar_url: string | null;
+            }>(
+              `SELECT cm.channel_id, u.id, u.display_name, u.avatar_url
+               FROM channel_members cm
+               JOIN users u ON u.id = cm.user_id
+               WHERE cm.channel_id = ANY($1::uuid[])
+               ORDER BY cm.joined_at ASC`,
+              [groupDmIds],
+            );
+            for (const gm of gmRes.rows) {
+              const list = groupMembersMap.get(gm.channel_id) ?? [];
+              list.push({
+                id: gm.id,
+                displayName: gm.display_name,
+                avatarUrl: gm.avatar_url,
+              });
+              groupMembersMap.set(gm.channel_id, list);
+            }
+          }
+
+          const mappedChannels = rows.map((row) => {
             const isMember = Boolean(row.is_member);
             const hasUnread =
               isMember &&
@@ -380,10 +413,30 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             const mentionCount = isMember ? Number(row.unread_mention_count ?? 0) : 0;
 
             if (row.type === "dm") {
+              if (row.is_group_dm) {
+                return {
+                  id: row.id,
+                  workspaceId: row.workspace_id,
+                  type: "dm",
+                  isGroupDm: true,
+                  name: row.name,
+                  createdBy: row.created_by,
+                  archivedAt: row.archived_at,
+                  createdAt: row.created_at,
+                  lastMessageId: row.last_message_id,
+                  lastMessageAt: row.last_message_at,
+                  lastReadMessageId: row.last_read_message_id,
+                  hasUnread,
+                  mentionCount,
+                  isMember: true,
+                  members: groupMembersMap.get(row.id) ?? [],
+                };
+              }
               return {
                 id: row.id,
                 workspaceId: row.workspace_id,
                 type: "dm",
+                isGroupDm: false,
                 dmHash: row.dm_hash,
                 createdAt: row.created_at,
                 lastMessageId: row.last_message_id,
