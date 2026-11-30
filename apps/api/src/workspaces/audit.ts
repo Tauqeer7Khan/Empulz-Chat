@@ -20,6 +20,7 @@ export interface TenantAuditParams {
     | "channel.member_added"
     | "channel.member_removed"
     | "channel.updated"
+    | "canvas.updated"
     | "category.created"
     | "category.updated"
     | "category.deleted"

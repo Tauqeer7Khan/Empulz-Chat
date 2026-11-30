@@ -7,6 +7,8 @@ export * from "./audit-logs.js";
 export * from "./sessions.js";
 export * from "./workspace-invites.js";
 export * from "./channels.js";
+export * from "./channel-canvases.js";
+export * from "./canvas-versions.js";
 export * from "./channel-categories.js";
 export * from "./channel-members.js";
 export * from "./messages.js";

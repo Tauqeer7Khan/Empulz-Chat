@@ -6,6 +6,7 @@ export * from "./workspaces/schemas.js";
 export * from "./workspaces/roles.js";
 export * from "./roles/schemas.js";
 export * from "./channels/schemas.js";
+export * from "./canvas/schemas.js";
 export * from "./messages/schemas.js";
 export * from "./messages/saved-reminders.js";
 export * from "./search/schemas.js";
