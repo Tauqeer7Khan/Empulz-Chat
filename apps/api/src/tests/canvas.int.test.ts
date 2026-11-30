@@ -576,4 +576,189 @@ describe("Phase 13.1 Channel Canvas Integration Tests", () => {
       spec.paths["/api/v1/workspaces/{workspaceId}/channels/{channelId}/canvas/history"]?.get,
     ).toBeDefined();
   });
+
+  it("enforces 429 rate limit with TOO_MANY_REQUESTS and Retry-After on 11+ PUTs in 10s", async () => {
+    const isolatedIp = "10.28.1.10";
+    const signupRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/signup",
+      remoteAddress: isolatedIp,
+      headers: { origin: testConfig.WEB_ORIGIN },
+      payload: {
+        email: `rate.canvas.${crypto.randomUUID().slice(0, 8)}@canvas.test`,
+        password: "StrongPassword123!",
+        displayName: "Rate Canvas User",
+      },
+    });
+    expect(signupRes.statusCode).toBe(201);
+    const { accessToken } = signupRes.json<{ accessToken: string }>();
+
+    const wsRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/workspaces",
+      remoteAddress: isolatedIp,
+      headers: { origin: testConfig.WEB_ORIGIN, authorization: `Bearer ${accessToken}` },
+      payload: { name: "Rate Canvas Org" },
+    });
+    expect(wsRes.statusCode).toBe(201);
+    const workspaceId = wsRes.json<{ workspace: { id: string } }>().workspace.id;
+
+    const chRes = await app.inject({
+      method: "GET",
+      url: `/api/v1/workspaces/${workspaceId}/channels`,
+      remoteAddress: isolatedIp,
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    expect(chRes.statusCode).toBe(200);
+    const generalId = chRes
+      .json<{ channels: Array<{ id: string; name: string }> }>()
+      .channels.find((c) => c.name === "general")!.id;
+
+    let hit429: Awaited<ReturnType<typeof app.inject>> | null = null;
+    for (let i = 0; i < 12; i += 1) {
+      const res = await app.inject({
+        method: "PUT",
+        url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/canvas`,
+        remoteAddress: isolatedIp,
+        headers: { origin: testConfig.WEB_ORIGIN, authorization: `Bearer ${accessToken}` },
+        payload: {
+          content: { format: "markdown-lite", text: `Rate write ${i + 1}` },
+          expectedVersion: i,
+        },
+      });
+      if (i < 10) {
+        expect(res.statusCode).toBe(200);
+      } else if (res.statusCode === 429 && !hit429) {
+        hit429 = res;
+      }
+    }
+
+    expect(hit429).not.toBeNull();
+    expect(hit429!.statusCode).toBe(429);
+    expect(hit429!.json<{ error: { code: string } }>().error.code).toBe("TOO_MANY_REQUESTS");
+    expect(Number(hit429!.headers["retry-after"])).toBeGreaterThanOrEqual(1);
+  });
+
+  it("rejects unauthenticated requests with 401 across all 3 canvas routes", async () => {
+    const owner = await signupUser("UnauthOwner");
+    const { workspaceId, generalId } = await createWorkspaceWithGeneral(
+      owner.accessToken,
+      "Unauth Org",
+    );
+
+    const getCanvasRes = await app.inject({
+      method: "GET",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/canvas`,
+      remoteAddress: "10.28.2.1",
+    });
+    expect(getCanvasRes.statusCode).toBe(401);
+    expect(getCanvasRes.json<{ error: { code: string } }>().error.code).toBe("UNAUTHORIZED");
+
+    const putCanvasRes = await app.inject({
+      method: "PUT",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/canvas`,
+      remoteAddress: "10.28.2.2",
+      headers: { origin: testConfig.WEB_ORIGIN },
+      payload: { content: EMPTY_CANVAS_CONTENT, expectedVersion: 0 },
+    });
+    expect(putCanvasRes.statusCode).toBe(401);
+    expect(putCanvasRes.json<{ error: { code: string } }>().error.code).toBe("UNAUTHORIZED");
+
+    const getHistoryRes = await app.inject({
+      method: "GET",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/canvas/history`,
+      remoteAddress: "10.28.2.3",
+    });
+    expect(getHistoryRes.statusCode).toBe(401);
+    expect(getHistoryRes.json<{ error: { code: string } }>().error.code).toBe("UNAUTHORIZED");
+  });
+
+  it("rejects PUT canvas with wrong or missing Origin with 403 FORBIDDEN", async () => {
+    const owner = await signupUser("OriginOwner");
+    const { workspaceId, generalId } = await createWorkspaceWithGeneral(
+      owner.accessToken,
+      "Origin Org",
+    );
+
+    const wrongOriginRes = await app.inject({
+      method: "PUT",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/canvas`,
+      remoteAddress: "10.28.3.1",
+      headers: { origin: "http://attacker.origin", authorization: `Bearer ${owner.accessToken}` },
+      payload: { content: EMPTY_CANVAS_CONTENT, expectedVersion: 0 },
+    });
+    expect(wrongOriginRes.statusCode).toBe(403);
+    expect(wrongOriginRes.json<{ error: { code: string } }>().error.code).toBe("FORBIDDEN");
+
+    const missingOriginRes = await app.inject({
+      method: "PUT",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/canvas`,
+      remoteAddress: "10.28.3.2",
+      headers: { authorization: `Bearer ${owner.accessToken}` },
+      payload: { content: EMPTY_CANVAS_CONTENT, expectedVersion: 0 },
+    });
+    expect(missingOriginRes.statusCode).toBe(403);
+    expect(missingOriginRes.json<{ error: { code: string } }>().error.code).toBe("FORBIDDEN");
+  });
+
+  it("writes canvas.updated audit logs with only channelId and version and never canvas text", async () => {
+    const owner = await signupUser("AuditOwner");
+    const { workspaceId, generalId } = await createWorkspaceWithGeneral(
+      owner.accessToken,
+      "Audit Canvas Org",
+    );
+    const sensitiveBody = "TOP_SECRET_CANVAS_BODY_9911";
+
+    const put1 = await app.inject({
+      method: "PUT",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/canvas`,
+      remoteAddress: "10.28.4.1",
+      headers: { origin: testConfig.WEB_ORIGIN, authorization: `Bearer ${owner.accessToken}` },
+      payload: { content: { format: "markdown-lite", text: sensitiveBody }, expectedVersion: 0 },
+    });
+    expect(put1.statusCode).toBe(200);
+
+    const put2 = await app.inject({
+      method: "PUT",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/canvas`,
+      remoteAddress: "10.28.4.2",
+      headers: { origin: testConfig.WEB_ORIGIN, authorization: `Bearer ${owner.accessToken}` },
+      payload: {
+        content: { format: "markdown-lite", text: `${sensitiveBody}_V2` },
+        expectedVersion: 1,
+      },
+    });
+    expect(put2.statusCode).toBe(200);
+
+    const auditRes = await adminClient.query<{ metadata: Record<string, unknown> }>(
+      `SELECT metadata FROM audit_logs
+       WHERE workspace_id = $1 AND action = 'canvas.updated'
+       ORDER BY id ASC`,
+      [workspaceId],
+    );
+    expect(auditRes.rows).toHaveLength(2);
+    auditRes.rows.forEach((row, index) => {
+      expect(Object.keys(row.metadata).sort()).toEqual(["channelId", "version"]);
+      expect(row.metadata).toEqual({ channelId: generalId, version: index + 1 });
+      expect(JSON.stringify(row.metadata)).not.toContain(sensitiveBody);
+    });
+  });
+
+  it("rejects expectedVersion 2147483648 with 400 VALIDATION_ERROR instead of Postgres int overflow", async () => {
+    const owner = await signupUser("VersionBoundOwner");
+    const { workspaceId, generalId } = await createWorkspaceWithGeneral(
+      owner.accessToken,
+      "Version Bound Org",
+    );
+
+    const res = await app.inject({
+      method: "PUT",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${generalId}/canvas`,
+      remoteAddress: "10.28.5.1",
+      headers: { origin: testConfig.WEB_ORIGIN, authorization: `Bearer ${owner.accessToken}` },
+      payload: { content: EMPTY_CANVAS_CONTENT, expectedVersion: 2_147_483_648 },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json<{ error: { code: string } }>().error.code).toBe("VALIDATION_ERROR");
+  });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CANVAS_MAX_EXPECTED_VERSION,
   CANVAS_MAX_TEXT_LENGTH,
   EMPTY_CANVAS_CONTENT,
   canvasContentSchema,
@@ -78,6 +79,20 @@ describe("Canvas Schemas (Phase 13.1)", () => {
           content: EMPTY_CANVAS_CONTENT,
           expectedVersion: 0,
           injected: "bad",
+        }),
+      ).toThrow();
+    });
+    it("accepts max expectedVersion (int32 max) and rejects values above 2147483647", () => {
+      expect(
+        putCanvasBodySchema.parse({
+          content: EMPTY_CANVAS_CONTENT,
+          expectedVersion: CANVAS_MAX_EXPECTED_VERSION,
+        }).expectedVersion,
+      ).toBe(2_147_483_647);
+      expect(() =>
+        putCanvasBodySchema.parse({
+          content: EMPTY_CANVAS_CONTENT,
+          expectedVersion: 2_147_483_648,
         }),
       ).toThrow();
     });

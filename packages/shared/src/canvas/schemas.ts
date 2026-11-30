@@ -19,10 +19,12 @@ export const EMPTY_CANVAS_CONTENT: CanvasContent = {
   text: "",
 };
 
+export const CANVAS_MAX_EXPECTED_VERSION = 2_147_483_647;
+
 export const putCanvasBodySchema = z
   .object({
     content: canvasContentSchema,
-    expectedVersion: z.number().int().min(0),
+    expectedVersion: z.number().int().min(0).max(CANVAS_MAX_EXPECTED_VERSION),
   })
   .strict();
 

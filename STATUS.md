@@ -11,7 +11,7 @@ Single source of truth for tiers, decisions, architecture, schema, rules, and bu
 ---
 
 ## ⚠️ Known Inconsistencies (Doc vs Git History)
-- **Canvas (`Rejected`) vs `Phase 13.1`:** Phase 13.1 shipped in `985f167` while Canvas is listed Rejected, pending developer decision (`0028_channel_canvases.sql`); no further Canvas work (`13.2` / `13.3`) is scheduled until the developer decides.
+- **Canvas (`Approved P1`, 1 Dec 2026) vs `Phase 13.1/13.1b`:** Canvas was moved from Rejected to Approved (P1) by developer decision on Tue Dec 1 2026; backend (`13.1`, `985f167`, `0028_channel_canvases.sql`) and hardening proofs (`13.1b`) shipped, while `13.2` (realtime) & `13.3` (UI) are NOT scheduled until all remaining P0 items are done.
 - **Threads (`Deferred`) vs `Phase 3.1`:** Phase 3.1 shipped in `99730f3` while Threads is listed Deferred, pending developer decision (`0016_message_threads.sql`).
 - **Duplicate `Phase 12` & P1 Scope Drift:** Two `Phase 12` rows exist (`Moderation Kit` and `Polls, Saved, Reminders, Scheduled Send`); `Phase 11` shipped Saved Items/Reminders + Incoming Webhooks (`0024`–`0025`, originally Roadmap 12 & P2 18) instead of Moderation Kit; `git log` `Phase 12.1–12.3` (`a82944a`, `3ae540c`, `3314e75`, `0026`–`0027`) backfilled Group DMs & Notification Prefs/DND (originally P0 Phase 2 & 5). Phases are kept unrenumbered pending developer instruction.
 
@@ -21,7 +21,7 @@ Private, tenant-isolated team messaging combining Slack's workflow/integrations,
 ---
 
 ## 🧭 Roadmap & Current Build Status
-**Status (`master` @ `985f167`, migrations `0000`–`0028`):** Current = detach repo from `ui-ux-example` (cleanup); Next = remaining P0 gaps. **Execution order:** complete all remaining Tier P0 items first, then resume P1 (`Phases 10–12` already shipped; `13.1` Canvas anomaly noted above; no further Canvas work `13.2`/`13.3` is scheduled until the developer decides).
+**Status (`master` @ `HEAD`, migrations `0000`–`0028`):** Current = `Phase 13.1b` Canvas backend hardening & approval; Next = remaining P0 gaps. **Execution order:** complete all remaining Tier P0 items first, then resume P1 (`Phases 10–12` and `13.1/13.1b` backend shipped; `13.2`/`13.3` Canvas realtime & UI scheduled only after all remaining P0 items are done).
 
 | Phase | Tier | Focus | Status | Evidence / Unpaid P0 Backlog Notes |
 |---|---|---|---|---|
@@ -41,7 +41,7 @@ Private, tenant-isolated team messaging combining Slack's workflow/integrations,
 | **Phase 12 (`12.1–12.3`) [Backfilled from git log]** | P0/P1 | Group DMs / MPIM (`12.1`), channel notification prefs & DND engine (`12.2`), Web UI (`12.3`) | ✅ | `a82944a`, `3ae540c`, `3314e75`, `0026`–`0027` |
 | **Phase 12 (Roadmap)** | P1 | Moderation Kit (reports, mute, timeout, ban/kick, AutoMod word/spam filters, mod queue) | ⬜ | Not started |
 | **Phase 12 (Roadmap dup)** | P1 | Polls (anonymous, deadline), Scheduled Send *(Saved items & reminders shipped in Phase 11)* | ⬜ | Partial (`11.1`/`11.3`) |
-| **Phase 13** | P1 | Keyword highlight alerts, work-hour notification schedules, OOO auto-reply *(13.1 Canvas anomaly `985f167`/`0028`; no further Canvas work `13.2`/`13.3` scheduled until developer decides)* | ⬜ | `985f167` anomaly noted |
+| **Phase 13** | P1 | Keyword highlight alerts, work-hour notification schedules, OOO auto-reply; Channel Canvas (`13.1`/`13.1b` backend shipped; `13.2`/`13.3` gated on P0 sign-off) | ⬜ *(13.1/13.1b ✅)* | `985f167`, `0028` |
 | **Phases 14–16** | P1 | **14:** Ephemeral/one-time, access log, forwarding, channel brief; **15:** Onboarding, domain auto-join, allowlist, guest expiry; **16:** Nightly analytics | ⬜ | Not started |
 | **Phases 17–18** | P2 | **17:** Visual workflow builder; **18:** Slash commands, Block Kit, `/mcp` *(confirm scope; Incoming Webhooks shipped in `11.2`)* | ⬜ | Partial (`2af9f1b`) |
 | **Phases 19–23** | P3 | **19:** Tauri+Flutter+FCM/APNs; **20:** Slack/Pumble import; **21:** Meilisearch/Centrifugo/Citus/EKM; **22:** AI/pgvector; **23:** File text search | ⬜ | Not started |
@@ -141,6 +141,7 @@ P1 work starts only after P0 sign-off (developer decision).
 5. Ephemeral/self-destructing messages + one-time-view secrets, personal access log, message forwarding + shared-message cards, channel brief
 6. Onboarding flows + events, email-domain auto-join, invite allowlist, guest expiry dates
 7. *(end of P1)* Simple admin analytics
+8. Channel Canvas (markdown-lite, versioned) — approved by developer
 
 ### P2
 - Visual workflow builder (starts P2; e.g. join → welcome DM → assign role)
@@ -208,7 +209,7 @@ P1 work starts only after P0 sign-off (developer decision).
 ~~Retention policies, legal hold, eDiscovery~~
 ~~Shared channels across workspaces (Slack Connect), Enterprise Grid~~
 ~~Data residency regions, DLP policies, sandbox/test workspaces~~
-~~Canvas / Docs / Lists~~
+~~Docs / Lists~~
 ~~Meeting recording, public app marketplace~~
 ~~Message read receipts per message~~ *(was in v1 P2; not carried — confirm if wanted)*
 
@@ -345,7 +346,7 @@ Timeout/ban/kick respect role hierarchy (cannot act on equal/higher roles). Ever
 ## 🗄️ Architecture, Database Schema & Setup
 - **Write & Realtime Flow:** Client HTTPS REST (`/api/v1/*`) + presigned R2/local PUT -> Fastify pipeline -> Postgres persist (`UUIDv7`, `client_msg_id`) -> Audit log + Valkey Pub/Sub -> `ws` Gateway fan-out (`ctrl:membership`, `ctrl:session`, `ctrl:user`); BullMQ (`apps/worker`) runs unfurls, GCal sync, email delivery, push, exports, scheduled reminders.
 - **P0 Core & v2 Tables (1–27):** `workspaces`, `users`, `sessions`, `workspace_members`, `channels` (`public|private|dm|mpim`, `dm_hash`, `category_id`, `is_announcement`, `slow_mode_seconds`, `is_group_dm`), `channel_members`, `messages` (dormant `parent_message_id`/`reply_count`/`latest_reply_at`; P1 cols), `message_reactions`, `files`/`attachments`, `link_unfurls` (`generic|github|gdrive`), `notifications`/`push_subscriptions`, `audit_logs` (append-only), `roles`, `member_roles`, `channel_permission_overwrites`, `pins`, `invites`/`workspace_invites`, `message_edits`, `channel_events`, `user_settings`, `mentions`/`message_mentions`, `email_verification_tokens`, `password_reset_tokens`, `mfa_totp`, `mfa_recovery_codes`, `passkey_credentials`, `oauth_connections`, `data_export_jobs`/`account_deletion_requests`.
-- **P1+ Tables (awareness + shipped `0022–0028`):** `channel_categories`, `role_requests`, `saved_messages` (`0024`), `message_reminders` (`0024`), `incoming_webhooks` (`0025`), `channel_notification_preferences` (`0027`), `channel_canvases`/`canvas_versions` (`0028`, anomaly), plus planned `reports`, `moderation_actions`, `automod_rules`, `polls`, `poll_options`, `poll_votes`, `scheduled_messages`, `keyword_alerts`, `notification_schedules`, `out_of_office`, `onboarding_flows`, `workspace_events`, `email_domain_rules`, `invite_allowlist`, `channel_briefs`, `analytics_daily_rollups`, `workflows`, `workflow_runs`.
+- **P1+ Tables (awareness + shipped `0022–0028`):** `channel_categories`, `role_requests`, `saved_messages` (`0024`), `message_reminders` (`0024`), `incoming_webhooks` (`0025`), `channel_notification_preferences` (`0027`), `channel_canvases`/`canvas_versions` (`0028`), plus planned `reports`, `moderation_actions`, `automod_rules`, `polls`, `poll_options`, `poll_votes`, `scheduled_messages`, `keyword_alerts`, `notification_schedules`, `out_of_office`, `onboarding_flows`, `workspace_events`, `email_domain_rules`, `invite_allowlist`, `channel_briefs`, `analytics_daily_rollups`, `workflows`, `workflow_runs`.
 - **Mandatory Indexes:**
 ```sql
 CREATE INDEX idx_messages_channel_feed ON messages (channel_id, id DESC) WHERE deleted_at IS NULL;
@@ -364,11 +365,11 @@ CREATE INDEX idx_overwrites_target ON channel_permission_overwrites (target_type
 ---
 
 ## 📝 Session Log & Open Items
-*Current: detach repo from `ui-ux-example` (cleanup). Next: remaining P0 gaps.*
+*Current: Phase 13.1b Canvas backend hardening & approval. Next: remaining P0 gaps.*
 - **v1–v3 & Foundation (`0.1–0.5`, 23–27 Nov 2026):** Competitor analysis & roadmap decisions (`v1`–`v3`); rename KOVA -> Empulz Chat (`45edb28`), Drizzle + RLS (`03df04c`, `c06c2d2`, `0000`–`0002`), Fastify 5 API shell (`c7d6c23`), React 19 SPA shell (`bfa0c6f`).
 - **Demo Cut (`DC-1..DC-7`) & Stretch (`DC-S1..S4b`):** Argon2id/JWT/sessions/dual `audit_logs` RLS (`f144970`, `0003`, `a29e3ac`), workspaces/invites/channels/DMs (`e4d132b`, `1c649f5`, `aa66bfc`, `0004`–`0005`), messaging/WS ticket gateway/catch-up (`7e78527`, `16ab652`, `472d154`, `0006`), unread/typing/presence/AST markdown/emoji (`43e560a`, `407e303`, `0007`), GitHub OAuth & unfurls (`a06c4d9`, `4bdbcc3`, `0008`), Google Calendar `freeBusy` (`bf181a8`, `5fbd71b`, `0009`), demo seed & walkthrough (`2ff870d`), `Cmd+K` switcher (`7776564`), FTS search (`5e1a56f`, `5b8d28a`, `0010`), GitHub repo feed (`f8fd94e`), local `.storage/` uploads (`19c9c8c`, `9d9cf14`, `0011`).
 - **P0 Remainder (`0.6–0.7`, `1–9`) & UI Remap (`R1–R6`):** CI + OpenAPI `/docs` (`b393d86`, `e16b190`); email verify, password reset, sessions, change pw, audit viewer (`674232b`..`9521ed4`, `0012`–`0013`); email invites & channel lifecycle (`2e5ecc4`, `009e71b`, `0014`–`0015`); **Phase 3.1 shipped in `99730f3` while Threads is listed Deferred, pending developer decision** (`0016`); pins & broadcast mentions (`0a91afe`, `465082c`, `0017`); Web Push & offline outbox (`58c53c6`, `ef62e4a`, `0018`); S3/R2 adapter & rate limits (`721290f`); prod-check & smoke tests (`614e636`); 4-zone UI/UX Remap (`29031ba`..`6f8a734`); search operators + `pg_trgm` (`b6469d1`, `0912ec9`, `0019`); Drive previews (`de43507`, `0020`); GDPR export + account deletion anonymization & Tier P0 sign-off (`924d3a1`, `0021`).
-- **P1 Shipped (`10–12`) & Phase 13.1 Anomaly:** Phase 10 categories/announcement/slow-mode/custom roles/role requests (`71b2e7d`..`d943199`, `0022`–`0023`); Phase 11 saved items/reminders + incoming webhooks (`ebfc5dd`..`f55f970`, `0024`–`0025`); **Phase 12 (backfilled from git log):** `12.1` Group DMs/MPIM (`a82944a`, `0026_group_dms.sql`), `12.2` channel notification prefs/mute/DND (`3ae540c`, `0027_channel_notifications_and_dnd.sql`), `12.3` Web UI (`3314e75`); **Phase 13.1 shipped in `985f167` while Canvas is listed Rejected, pending developer decision** (`0028_channel_canvases.sql`; no further Canvas work `13.2` / `13.3` is scheduled until the developer decides).
+- **P1 Shipped (`10–12`) & Phase `13.1`/`13.1b`:** Phase 10 categories/announcement/slow-mode/custom roles/role requests (`71b2e7d`..`d943199`, `0022`–`0023`); Phase 11 saved items/reminders + incoming webhooks (`ebfc5dd`..`f55f970`, `0024`–`0025`); **Phase 12 (backfilled from git log):** `12.1` Group DMs/MPIM (`a82944a`, `0026_group_dms.sql`), `12.2` channel notification prefs/mute/DND (`3ae540c`, `0027_channel_notifications_and_dnd.sql`), `12.3` Web UI (`3314e75`); **Phase 13.1 (`985f167`, `0028_channel_canvases.sql`) & 13.1b:** Channel Canvas schema, REST & versioning (`985f167`) + hardening proofs (`429`, `401` x3, Origin `403`, audit metadata check, `expectedVersion` int32 max bound `2147483647`, RLS verification), approved as P1 by developer; `13.2` (realtime) & `13.3` (UI) scheduled only after remaining P0 items are done.
 
 ### Open Items (Need Developer Input)
 1. **Ping etiquette hints** — assumed to mean heavy `@channel/@here/@everyone` usage (confirm when Deferred item #5 starts).
@@ -416,6 +417,7 @@ CREATE INDEX idx_overwrites_target ON channel_permission_overwrites (target_type
 | Account-level Audit Logs & Sessions | **audit_logs.workspace_id nullable with dual RLS policy; sessions table is account-level (no tenant RLS)** | Resolves Open Item 11 for DC-1a. Dual policy enforces tenant isolation for workspace logs and user isolation for account-level auth logs. Sessions accessed only via token hash / session ID. |
 | Execution Order (Tue Dec 1 2026) | **Developer decision: complete all remaining P0 gaps before any P1 work.** | Prevents P1 scope drift before core P0 security, sync, and UX gaps are finished. |
 | `ui-ux-example/` Folder Policy (Tue Dec 1 2026) | **ui-ux-example/ is a temporary, untracked, reference-only folder. Nothing in the repo may import or reference it. Developer will delete it manually.** | Keeps repo build and bundle detached from temporary reference UI files. *(Current = detach repo from ui-ux-example; Next = remaining P0 gaps.)* |
+| Channel Canvas Approval (Tue Dec 1 2026) | **Canvas approved by developer (overrides earlier Rejected). Format = markdown-lite envelope, max 100k chars. DMs and group DMs excluded. 13.2/13.3 scheduled only after remaining P0.** | Moved Canvas to Approved P1; backend (`13.1`/`13.1b`) retained and hardened while P0 remains first priority. |
 
 ## 🤖 Rules for AI Agents Working on This Repo
 
