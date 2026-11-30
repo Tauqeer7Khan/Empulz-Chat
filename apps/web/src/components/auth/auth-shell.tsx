@@ -33,7 +33,7 @@ interface AuthCardProps {
 }
 
 /**
- * Elevated high-contrast container matching StandaloneViews.tsx.
+ * Elevated high-contrast container for standalone auth views.
  */
 export function AuthCard({ children, className = "" }: AuthCardProps) {
   return (

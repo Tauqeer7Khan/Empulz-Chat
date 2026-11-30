@@ -21,7 +21,7 @@ Private, tenant-isolated team messaging combining Slack's workflow/integrations,
 ---
 
 ## 🧭 Roadmap & Current Build Status
-**Status (`master` @ `HEAD`, migrations `0000`–`0028`):** Current = `Phase 13.1b` Canvas backend hardening & approval; Next = remaining P0 gaps. **Execution order:** complete all remaining Tier P0 items first, then resume P1 (`Phases 10–12` and `13.1/13.1b` backend shipped; `13.2`/`13.3` Canvas realtime & UI scheduled only after all remaining P0 items are done).
+**Status (`master` @ `HEAD`, migrations `0000`–`0028`):** Current = remaining P0 gaps (item 1: verify 45s desktop-active push suppression); Next = `seq` + `channel_events`, 5s undo send, edit history UI. **Execution order:** complete all remaining Tier P0 items first, then resume P1 (`Phases 10–12` and `13.1/13.1b` backend shipped; `13.2`/`13.3` Canvas realtime & UI scheduled only after all remaining P0 items are done).
 
 | Phase | Tier | Focus | Status | Evidence / Unpaid P0 Backlog Notes |
 |---|---|---|---|---|
@@ -365,11 +365,12 @@ CREATE INDEX idx_overwrites_target ON channel_permission_overwrites (target_type
 ---
 
 ## 📝 Session Log & Open Items
-*Current: Phase 13.1b Canvas backend hardening & approval. Next: remaining P0 gaps.*
+*Current: remaining P0 gaps (item 1: verify 45s desktop-active push suppression). Next: `seq` + `channel_events`, 5s undo send, edit history UI.*
 - **v1–v3 & Foundation (`0.1–0.5`, 23–27 Nov 2026):** Competitor analysis & roadmap decisions (`v1`–`v3`); rename KOVA -> Empulz Chat (`45edb28`), Drizzle + RLS (`03df04c`, `c06c2d2`, `0000`–`0002`), Fastify 5 API shell (`c7d6c23`), React 19 SPA shell (`bfa0c6f`).
 - **Demo Cut (`DC-1..DC-7`) & Stretch (`DC-S1..S4b`):** Argon2id/JWT/sessions/dual `audit_logs` RLS (`f144970`, `0003`, `a29e3ac`), workspaces/invites/channels/DMs (`e4d132b`, `1c649f5`, `aa66bfc`, `0004`–`0005`), messaging/WS ticket gateway/catch-up (`7e78527`, `16ab652`, `472d154`, `0006`), unread/typing/presence/AST markdown/emoji (`43e560a`, `407e303`, `0007`), GitHub OAuth & unfurls (`a06c4d9`, `4bdbcc3`, `0008`), Google Calendar `freeBusy` (`bf181a8`, `5fbd71b`, `0009`), demo seed & walkthrough (`2ff870d`), `Cmd+K` switcher (`7776564`), FTS search (`5e1a56f`, `5b8d28a`, `0010`), GitHub repo feed (`f8fd94e`), local `.storage/` uploads (`19c9c8c`, `9d9cf14`, `0011`).
 - **P0 Remainder (`0.6–0.7`, `1–9`) & UI Remap (`R1–R6`):** CI + OpenAPI `/docs` (`b393d86`, `e16b190`); email verify, password reset, sessions, change pw, audit viewer (`674232b`..`9521ed4`, `0012`–`0013`); email invites & channel lifecycle (`2e5ecc4`, `009e71b`, `0014`–`0015`); **Phase 3.1 shipped in `99730f3` while Threads is listed Deferred, pending developer decision** (`0016`); pins & broadcast mentions (`0a91afe`, `465082c`, `0017`); Web Push & offline outbox (`58c53c6`, `ef62e4a`, `0018`); S3/R2 adapter & rate limits (`721290f`); prod-check & smoke tests (`614e636`); 4-zone UI/UX Remap (`29031ba`..`6f8a734`); search operators + `pg_trgm` (`b6469d1`, `0912ec9`, `0019`); Drive previews (`de43507`, `0020`); GDPR export + account deletion anonymization & Tier P0 sign-off (`924d3a1`, `0021`).
 - **P1 Shipped (`10–12`) & Phase `13.1`/`13.1b`:** Phase 10 categories/announcement/slow-mode/custom roles/role requests (`71b2e7d`..`d943199`, `0022`–`0023`); Phase 11 saved items/reminders + incoming webhooks (`ebfc5dd`..`f55f970`, `0024`–`0025`); **Phase 12 (backfilled from git log):** `12.1` Group DMs/MPIM (`a82944a`, `0026_group_dms.sql`), `12.2` channel notification prefs/mute/DND (`3ae540c`, `0027_channel_notifications_and_dnd.sql`), `12.3` Web UI (`3314e75`); **Phase 13.1 (`985f167`, `0028_channel_canvases.sql`) & 13.1b:** Channel Canvas schema, REST & versioning (`985f167`) + hardening proofs (`429`, `401` x3, Origin `403`, audit metadata check, `expectedVersion` int32 max bound `2147483647`, RLS verification), approved as P1 by developer; `13.2` (realtime) & `13.3` (UI) scheduled only after remaining P0 items are done.
+- **GitHub Public Remote & Cleanup (Tue Dec 1 2026):** `ui-ux-example/` was deleted manually by the developer (repo confirmed independent); removed remaining ignore/comment references, connected `origin` (`git@github.com:Tauqeer7Khan/Empulz-Chat.git`, public), installed `.git/hooks/post-commit` auto-push hook, and kept existing Gmail author email (`tauquir061@gmail.com`) without rewriting history.
 
 ### Open Items (Need Developer Input)
 1. **Ping etiquette hints** — assumed to mean heavy `@channel/@here/@everyone` usage (confirm when Deferred item #5 starts).
@@ -412,12 +413,17 @@ CREATE INDEX idx_overwrites_target ON channel_permission_overwrites (target_type
 | Presence & Typing | Valkey ZSET + fire-and-forget | No SQL write storms |
 | Search ACLs | Pre-filter `channel_id IN [allowed]` | No leakage |
 | Canonical Profile Route | `/api/v1/me` (`GET` and `PATCH`), not `/api/v1/auth/me` | Single canonical user profile route used by `apps/web` and `apps/api` without duplicates |
-| Repository | **Private, local only. No git push, no remote, no GitHub** | Developer decision (24 Nov 2026 plan, set during Step 0.2). Revisit only when the developer asks. |
+| Repository | **Private, local only. No git push, no remote, no GitHub** | Developer decision (24 Nov 2026 plan, set during Step 0.2). Revisit only when the developer asks. (superseded, see Tue Dec 1 2026 push-allowed row) |
 | RLS Tenant Context | **Two GUCs (app.current_workspace_id, app.current_user_id) via parameterized set_config(is_local=true); NULLIF-safe helper functions; FORCE RLS** | Core multi-tenant security architecture (Step 0.3) |
 | Account-level Audit Logs & Sessions | **audit_logs.workspace_id nullable with dual RLS policy; sessions table is account-level (no tenant RLS)** | Resolves Open Item 11 for DC-1a. Dual policy enforces tenant isolation for workspace logs and user isolation for account-level auth logs. Sessions accessed only via token hash / session ID. |
 | Execution Order (Tue Dec 1 2026) | **Developer decision: complete all remaining P0 gaps before any P1 work.** | Prevents P1 scope drift before core P0 security, sync, and UX gaps are finished. |
-| `ui-ux-example/` Folder Policy (Tue Dec 1 2026) | **ui-ux-example/ is a temporary, untracked, reference-only folder. Nothing in the repo may import or reference it. Developer will delete it manually.** | Keeps repo build and bundle detached from temporary reference UI files. *(Current = detach repo from ui-ux-example; Next = remaining P0 gaps.)* |
+| `ui-ux-example/` Folder Policy (Tue Dec 1 2026) | **ui-ux-example/ is a temporary, untracked, reference-only folder. Nothing in the repo may import or reference it. Developer will delete it manually.** | Keeps repo build and bundle detached from temporary reference UI files. *(Folder deleted by developer on Tue Dec 1 2026; repo verified independent.)* |
 | Channel Canvas Approval (Tue Dec 1 2026) | **Canvas approved by developer (overrides earlier Rejected). Format = markdown-lite envelope, max 100k chars. DMs and group DMs excluded. 13.2/13.3 scheduled only after remaining P0.** | Moved Canvas to Approved P1; backend (`13.1`/`13.1b`) retained and hardened while P0 remains first priority. |
+| Push & Auto-Push Policy (Tue Dec 1 2026) | **Push to the public GitHub repo allowed; auto-push hook installed; no force push.** | Developer decision replacing 24 Nov 2026 local-only rule (`origin` = `https://github.com/Tauqeer7Khan/Empulz-Chat`). |
+| Repo Visibility (Tue Dec 1 2026) | **Repo made public by developer (Tue Dec 1 2026).** | Developer created/configured GitHub `origin` as public after secret/privacy audit. |
+| Commit Email Policy (Tue Dec 1 2026) | **Commit email: developer chose to keep the existing Gmail; it is visible in public history. No history rewrite.** | Developer decision (`tauquir061@gmail.com` retained in git config & history). |
+| `ui-ux-example/` Removal (Tue Dec 1 2026) | **ui-ux-example/ deleted by developer; repo verified independent.** | `pnpm check`, `build`, `ci:local`, and `smoke` verified with folder absent; ignore rules removed. |
+| P0 Build Order (Tue Dec 1 2026) | **P0 build order (developer decision): push suppression verify, seq/channel_events + undo send + edit history, unread views + delta-sync, virtualized feed then TipTap, security (2FA, passkeys, Turnstile, HIBP, disposable email), files (AV/EXIF/thumbnails, generic unfurler), permission bitfield + overwrites, infra (OTel/Sentry, PITR, Google verification/Picker).** | Locked execution sequence for remaining Tier P0 gaps. |
 
 ## 🤖 Rules for AI Agents Working on This Repo
 
@@ -436,8 +442,9 @@ CREATE INDEX idx_overwrites_target ON channel_permission_overwrites (target_type
 13. **Ask before assuming.** If a requirement is ambiguous or touches an Open Item, ask the developer.
 14. **Update this file at the end of EVERY coding session:** tick the Build Progress table, add a Session Log entry (what was built, deviations, next step), update Open Items, and move items between Approved / Deferred / On Hold / Rejected only on the developer's instruction. Always note the **current phase** and **next phase** at the top of the log entry.
 15. **Respond to the developer in simple English (or Hinglish).** Explain unfamiliar concepts plainly, and give resource cost + a recommendation when asking for decisions.
-16. **Never push or publish the repo.** No git remote, no git push, no GitHub repo creation. The project is private and local-only until the developer says otherwise.
+16. **Push only to origin (`https://github.com/Tauqeer7Khan/Empulz-Chat`, public).** A post-commit hook auto-pushes after each commit. Never force push, never push to other remotes, never push tags, never put tokens in URLs.
 17. **Demo Cut shortcuts must be recorded in the Demo Debt table.** Security non-negotiables still apply in the Demo Cut: RLS, Argon2id, Zod, Origin check, WS ticket, encrypted OAuth tokens, no raw HTML rendering, no OFFSET on messages.
+18. **Commit messages:** one short lowercase line, plain words, max ~60 chars, say what changed. No emojis, no feat(scope) templates, no Co-authored-by or any AI-tool mention. Author stays the git config user.
 
 ## ✅ Verification & Security Checklist
 **P0 Remaining Proofs (unverified / backlog):**
