@@ -1,5 +1,17 @@
 import { sql } from "drizzle-orm";
-import { pgTable, uuid, text, varchar, timestamp, unique, check, index } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
+import { channelCategories } from "./channel-categories.js";
 import { workspaces } from "./workspaces.js";
 import { users } from "./users.js";
 
@@ -12,10 +24,17 @@ export const channels = pgTable(
     workspaceId: uuid("workspace_id")
       .references(() => workspaces.id, { onDelete: "cascade" })
       .notNull(),
+    categoryId: uuid("category_id").references(() => channelCategories.id, {
+      onDelete: "set null",
+    }),
     type: text("type").notNull(), // 'public' | 'private' | 'dm'
     name: varchar("name", { length: 80 }),
     topic: varchar("topic", { length: 250 }),
     description: varchar("description", { length: 1000 }),
+    isAnnouncement: boolean("is_announcement").default(false).notNull(),
+    isDefault: boolean("is_default").default(false).notNull(),
+    slowModeSeconds: integer("slow_mode_seconds").default(0).notNull(),
+    position: integer("position").default(0).notNull(),
     createdBy: uuid("created_by")
       .references(() => users.id, { onDelete: "cascade" })
       .notNull(),

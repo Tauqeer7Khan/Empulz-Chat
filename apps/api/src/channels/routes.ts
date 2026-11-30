@@ -2,7 +2,9 @@ import crypto from "node:crypto";
 import type { FastifyPluginAsync } from "fastify";
 import type { Pool } from "pg";
 import {
+  createChannelCategorySchema,
   createChannelSchema,
+  updateChannelCategorySchema,
   updateChannelSchema,
   addChannelMemberSchema,
   createDmSchema,
@@ -13,6 +15,8 @@ import { createRequireAuth } from "../auth/middleware.js";
 import { createRequireWorkspaceMember, canAccessChannel, hasRole } from "../authz/index.js";
 import { withTenantContext } from "../security/rls-context.js";
 import {
+  channelCategoryDtoSchema,
+  channelCategoryParamSchema,
   channelDtoSchema,
   channelMemberParamSchema,
   channelParamSchema,
@@ -54,29 +58,64 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       preHandler: [requireAuth, requireWorkspaceMember],
     },
     async (request, reply) => {
-      const { workspaceId } = request.membership!;
+      const { workspaceId, role: workspaceRole } = request.membership!;
       const principal = request.principal!;
       const body = createChannelSchema.parse(request.body);
+
+      const requiresAdminSettings =
+        Boolean(body.isAnnouncement) ||
+        Boolean(body.isDefault) ||
+        (body.slowModeSeconds !== undefined && body.slowModeSeconds > 0);
+      if (requiresAdminSettings && !hasRole(workspaceRole, "admin")) {
+        return reply.status(403).send({
+          error: {
+            code: "FORBIDDEN",
+            message:
+              "Only workspace admins or owners can configure announcement, default, or slow mode settings",
+            requestId: request.id,
+          },
+        });
+      }
 
       try {
         const result = await withTenantContext(
           pool,
           { workspaceId, userId: principal.userId },
           async (_tx, client) => {
+            if (body.categoryId) {
+              const catRes = await client.query(
+                `SELECT id FROM channel_categories WHERE id = $1 AND workspace_id = $2`,
+                [body.categoryId, workspaceId],
+              );
+              if (catRes.rows.length === 0) {
+                return { error: "CATEGORY_NOT_FOUND" as const };
+              }
+            }
+
             const channelId = crypto.randomUUID();
 
             let channelRow;
             try {
               const res = await client.query(
-                `INSERT INTO channels (id, workspace_id, type, name, topic, created_by)
-                 VALUES ($1, $2, $3, $4, $5, $6)
-                 RETURNING id, workspace_id, type, name, topic, created_by, archived_at, created_at`,
+                `INSERT INTO channels (
+                   id, workspace_id, type, name, topic, category_id,
+                   is_announcement, is_default, slow_mode_seconds, position, created_by
+                 )
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                 RETURNING id, workspace_id, type, name, topic, category_id,
+                           is_announcement, is_default, slow_mode_seconds, position,
+                           created_by, archived_at, created_at`,
                 [
                   channelId,
                   workspaceId,
                   body.type,
                   body.name,
                   body.topic ?? null,
+                  body.categoryId ?? null,
+                  body.isAnnouncement ?? false,
+                  body.isDefault ?? false,
+                  body.slowModeSeconds ?? 0,
+                  body.position ?? 0,
                   principal.userId,
                 ],
               );
@@ -124,6 +163,11 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                 type: channelRow.type,
                 name: channelRow.name,
                 topic: channelRow.topic,
+                categoryId: channelRow.category_id ?? null,
+                isAnnouncement: Boolean(channelRow.is_announcement),
+                isDefault: Boolean(channelRow.is_default),
+                slowModeSeconds: Number(channelRow.slow_mode_seconds ?? 0),
+                position: Number(channelRow.position ?? 0),
                 createdBy: channelRow.created_by,
                 archivedAt: channelRow.archived_at,
                 createdAt: channelRow.created_at,
@@ -132,6 +176,16 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             };
           },
         );
+
+        if ("error" in result && result.error === "CATEGORY_NOT_FOUND") {
+          return reply.status(404).send({
+            error: {
+              code: "NOT_FOUND",
+              message: "Channel category not found",
+              requestId: request.id,
+            },
+          });
+        }
 
         if ("error" in result && result.error === "CONFLICT") {
           return reply.status(409).send({
@@ -191,10 +245,15 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
     {
       ...openApiDoc({
         tags: ["Channels"],
-        summary: "List visible workspace channels and DMs",
+        summary: "List visible workspace channels, categories, and DMs",
         bearerAuth: true,
         params: workspaceIdParamSchema,
-        response: { 200: z.object({ channels: z.array(channelDtoSchema) }) },
+        response: {
+          200: z.object({
+            channels: z.array(channelDtoSchema),
+            categories: z.array(channelCategoryDtoSchema),
+          }),
+        },
       }),
       preHandler: [requireAuth, requireWorkspaceMember],
     },
@@ -202,10 +261,24 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       const { workspaceId } = request.membership!;
       const principal = request.principal!;
 
-      const channels = await withTenantContext(
+      const { channels, categories } = await withTenantContext(
         pool,
         { workspaceId, userId: principal.userId },
         async (_tx, client) => {
+          const catRes = await client.query<{
+            id: string;
+            workspace_id: string;
+            name: string;
+            position: number;
+            is_collapsed_default: boolean;
+            created_at: Date;
+          }>(
+            `SELECT id, workspace_id, name, position, is_collapsed_default, created_at
+             FROM channel_categories
+             WHERE workspace_id = app_current_workspace_id()
+             ORDER BY position ASC, name ASC`,
+          );
+
           const res = await client.query(
             `SELECT 
                c.id,
@@ -214,6 +287,11 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                c.name,
                c.topic,
                c.description,
+               c.category_id,
+               c.is_announcement,
+               c.is_default,
+               c.slow_mode_seconds,
+               c.position,
                c.created_by,
                c.dm_hash,
                c.archived_at,
@@ -261,6 +339,7 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                  WHEN 'private' THEN 2 
                  WHEN 'dm' THEN 3 
                END,
+               c.position ASC,
                c.name ASC,
                c.created_at ASC`,
             [principal.userId],
@@ -273,6 +352,11 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             name: string | null;
             topic: string | null;
             description: string | null;
+            category_id: string | null;
+            is_announcement: boolean;
+            is_default: boolean;
+            slow_mode_seconds: number;
+            position: number;
             created_by: string;
             dm_hash: string | null;
             archived_at: Date | null;
@@ -287,7 +371,7 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             other_user_display_name: string | null;
           }
 
-          return (res.rows as ChannelListRow[]).map((row) => {
+          const mappedChannels = (res.rows as ChannelListRow[]).map((row) => {
             const isMember = Boolean(row.is_member);
             const hasUnread =
               isMember &&
@@ -323,6 +407,11 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               name: row.name,
               topic: row.topic,
               description: row.description,
+              categoryId: row.category_id ?? null,
+              isAnnouncement: Boolean(row.is_announcement),
+              isDefault: Boolean(row.is_default),
+              slowModeSeconds: Number(row.slow_mode_seconds ?? 0),
+              position: Number(row.position ?? 0),
               createdBy: row.created_by,
               archivedAt: row.archived_at,
               archivedBy: row.archived_by,
@@ -335,10 +424,344 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               isMember,
             };
           });
+
+          const mappedCategories = catRes.rows.map((cat) => ({
+            id: cat.id,
+            workspaceId: cat.workspace_id,
+            name: cat.name,
+            position: Number(cat.position),
+            isCollapsedDefault: Boolean(cat.is_collapsed_default),
+            createdAt: cat.created_at,
+          }));
+
+          return { channels: mappedChannels, categories: mappedCategories };
         },
       );
 
-      return reply.status(200).send({ channels });
+      return reply.status(200).send({ channels, categories });
+    },
+  );
+
+  // POST /workspaces/:workspaceId/categories
+  fastify.post(
+    "/workspaces/:workspaceId/categories",
+    {
+      ...openApiDoc({
+        tags: ["Channels"],
+        summary: "Create a channel category (admin/owner only)",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        body: createChannelCategorySchema,
+        response: { 201: z.object({ category: channelCategoryDtoSchema }) },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
+    async (request, reply) => {
+      const { workspaceId, role: workspaceRole } = request.membership!;
+      const principal = request.principal!;
+      if (!hasRole(workspaceRole, "admin")) {
+        return reply.status(403).send({
+          error: {
+            code: "FORBIDDEN",
+            message: "Only workspace admins or owners can manage categories",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const body = createChannelCategorySchema.parse(request.body);
+
+      const result = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const categoryId = crypto.randomUUID();
+          try {
+            const res = await client.query<{
+              id: string;
+              workspace_id: string;
+              name: string;
+              position: number;
+              is_collapsed_default: boolean;
+              created_at: Date;
+            }>(
+              `INSERT INTO channel_categories (id, workspace_id, name, position, is_collapsed_default)
+               VALUES ($1, $2, $3, $4, $5)
+               RETURNING id, workspace_id, name, position, is_collapsed_default, created_at`,
+              [categoryId, workspaceId, body.name, body.position, body.isCollapsedDefault],
+            );
+            const row = res.rows[0]!;
+            await recordTenantAuditLog(client, {
+              workspaceId,
+              actorId: principal.userId,
+              actorType: "user",
+              action: "category.created",
+              metadata: { categoryId, name: body.name },
+              ipAddress: request.ip,
+              userAgent: request.headers["user-agent"],
+            });
+            return {
+              category: {
+                id: row.id,
+                workspaceId: row.workspace_id,
+                name: row.name,
+                position: Number(row.position),
+                isCollapsedDefault: Boolean(row.is_collapsed_default),
+                createdAt: row.created_at,
+              },
+            };
+          } catch (err: unknown) {
+            if ((err as { code?: string }).code === "23505") {
+              return { error: "CONFLICT" as const };
+            }
+            throw err;
+          }
+        },
+      );
+
+      if ("error" in result) {
+        return reply.status(409).send({
+          error: {
+            code: "CONFLICT",
+            message: "A category with this name already exists in this workspace",
+            requestId: request.id,
+          },
+        });
+      }
+
+      await publishWorkspaceEvent(
+        valkey,
+        {
+          type: "category.created",
+          workspaceId,
+          data: result.category,
+        },
+        request.log,
+      );
+
+      return reply.status(201).send({ category: result.category });
+    },
+  );
+
+  // PATCH /workspaces/:workspaceId/categories/:categoryId
+  fastify.patch(
+    "/workspaces/:workspaceId/categories/:categoryId",
+    {
+      ...openApiDoc({
+        tags: ["Channels"],
+        summary: "Update a channel category (admin/owner only)",
+        bearerAuth: true,
+        params: channelCategoryParamSchema,
+        body: updateChannelCategorySchema,
+        response: { 200: z.object({ category: channelCategoryDtoSchema }) },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
+    async (request, reply) => {
+      const { workspaceId, role: workspaceRole } = request.membership!;
+      const { categoryId } = request.params as { categoryId: string };
+      const principal = request.principal!;
+
+      if (!hasRole(workspaceRole, "admin")) {
+        return reply.status(403).send({
+          error: {
+            code: "FORBIDDEN",
+            message: "Only workspace admins or owners can manage categories",
+            requestId: request.id,
+          },
+        });
+      }
+
+      if (!z.string().uuid().safeParse(categoryId).success) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Category not found", requestId: request.id },
+        });
+      }
+
+      const body = updateChannelCategorySchema.parse(request.body);
+
+      const result = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const existingRes = await client.query<{
+            id: string;
+            name: string;
+            position: number;
+            is_collapsed_default: boolean;
+          }>(
+            `SELECT id, name, position, is_collapsed_default
+             FROM channel_categories
+             WHERE id = $1 AND workspace_id = $2`,
+            [categoryId, workspaceId],
+          );
+          const existing = existingRes.rows[0];
+          if (!existing) {
+            return { error: "NOT_FOUND" as const };
+          }
+
+          try {
+            const updRes = await client.query<{
+              id: string;
+              workspace_id: string;
+              name: string;
+              position: number;
+              is_collapsed_default: boolean;
+              created_at: Date;
+            }>(
+              `UPDATE channel_categories
+               SET name = $1, position = $2, is_collapsed_default = $3
+               WHERE id = $4 AND workspace_id = $5
+               RETURNING id, workspace_id, name, position, is_collapsed_default, created_at`,
+              [
+                body.name ?? existing.name,
+                body.position ?? existing.position,
+                body.isCollapsedDefault ?? existing.is_collapsed_default,
+                categoryId,
+                workspaceId,
+              ],
+            );
+            const row = updRes.rows[0]!;
+            await recordTenantAuditLog(client, {
+              workspaceId,
+              actorId: principal.userId,
+              actorType: "user",
+              action: "category.updated",
+              metadata: { categoryId, changes: body },
+              ipAddress: request.ip,
+              userAgent: request.headers["user-agent"],
+            });
+            return {
+              category: {
+                id: row.id,
+                workspaceId: row.workspace_id,
+                name: row.name,
+                position: Number(row.position),
+                isCollapsedDefault: Boolean(row.is_collapsed_default),
+                createdAt: row.created_at,
+              },
+            };
+          } catch (err: unknown) {
+            if ((err as { code?: string }).code === "23505") {
+              return { error: "CONFLICT" as const };
+            }
+            throw err;
+          }
+        },
+      );
+
+      if ("error" in result) {
+        if (result.error === "NOT_FOUND") {
+          return reply.status(404).send({
+            error: { code: "NOT_FOUND", message: "Category not found", requestId: request.id },
+          });
+        }
+        return reply.status(409).send({
+          error: {
+            code: "CONFLICT",
+            message: "A category with this name already exists in this workspace",
+            requestId: request.id,
+          },
+        });
+      }
+
+      await publishWorkspaceEvent(
+        valkey,
+        {
+          type: "category.updated",
+          workspaceId,
+          data: result.category,
+        },
+        request.log,
+      );
+
+      return reply.status(200).send({ category: result.category });
+    },
+  );
+
+  // DELETE /workspaces/:workspaceId/categories/:categoryId
+  fastify.delete(
+    "/workspaces/:workspaceId/categories/:categoryId",
+    {
+      ...openApiDoc({
+        tags: ["Channels"],
+        summary: "Delete a channel category and unlink its channels (admin/owner only)",
+        bearerAuth: true,
+        params: channelCategoryParamSchema,
+        response: { 200: z.object({ ok: z.boolean(), categoryId: z.string().uuid() }) },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
+    async (request, reply) => {
+      const { workspaceId, role: workspaceRole } = request.membership!;
+      const { categoryId } = request.params as { categoryId: string };
+      const principal = request.principal!;
+
+      if (!hasRole(workspaceRole, "admin")) {
+        return reply.status(403).send({
+          error: {
+            code: "FORBIDDEN",
+            message: "Only workspace admins or owners can manage categories",
+            requestId: request.id,
+          },
+        });
+      }
+
+      if (!z.string().uuid().safeParse(categoryId).success) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Category not found", requestId: request.id },
+        });
+      }
+
+      const deleted = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          await client.query(
+            `UPDATE channels
+             SET category_id = NULL
+             WHERE workspace_id = $1 AND category_id = $2`,
+            [workspaceId, categoryId],
+          );
+          const delRes = await client.query<{ id: string }>(
+            `DELETE FROM channel_categories
+             WHERE id = $1 AND workspace_id = $2
+             RETURNING id`,
+            [categoryId, workspaceId],
+          );
+          if (delRes.rows.length === 0) {
+            return false;
+          }
+          await recordTenantAuditLog(client, {
+            workspaceId,
+            actorId: principal.userId,
+            actorType: "user",
+            action: "category.deleted",
+            metadata: { categoryId },
+            ipAddress: request.ip,
+            userAgent: request.headers["user-agent"],
+          });
+          return true;
+        },
+      );
+
+      if (!deleted) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Category not found", requestId: request.id },
+        });
+      }
+
+      await publishWorkspaceEvent(
+        valkey,
+        {
+          type: "category.deleted",
+          workspaceId,
+          data: { id: categoryId },
+        },
+        request.log,
+      );
+
+      return reply.status(200).send({ ok: true, categoryId });
     },
   );
 
@@ -946,7 +1369,14 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           pool,
           { workspaceId, userId: principal.userId },
           async (_tx, client) => {
-            const isTopicOnlyUpdate = body.name === undefined && body.description === undefined;
+            const isTopicOnlyUpdate =
+              body.name === undefined &&
+              body.description === undefined &&
+              body.categoryId === undefined &&
+              body.isAnnouncement === undefined &&
+              body.isDefault === undefined &&
+              body.slowModeSeconds === undefined &&
+              body.position === undefined;
             const access = await canAccessChannel(
               client,
               { userId: principal.userId, workspaceRole },
@@ -968,7 +1398,8 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             }
 
             const chRes = await client.query(
-              `SELECT id, type, name, topic, description FROM channels WHERE id = $1`,
+              `SELECT id, type, name, topic, description, category_id, is_announcement, is_default, slow_mode_seconds, position
+               FROM channels WHERE id = $1`,
               [channelId],
             );
             const channel = chRes.rows[0];
@@ -984,19 +1415,50 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               return { error: "CANNOT_RENAME_GENERAL" };
             }
 
+            if (body.categoryId) {
+              const catRes = await client.query(
+                `SELECT id FROM channel_categories WHERE id = $1 AND workspace_id = $2`,
+                [body.categoryId, workspaceId],
+              );
+              if (catRes.rows.length === 0) {
+                return { error: "CATEGORY_NOT_FOUND" };
+              }
+            }
+
             const newName = body.name ?? channel.name;
             const newTopic = body.topic !== undefined ? body.topic : channel.topic;
             const newDescription =
               body.description !== undefined ? body.description : channel.description;
+            const newCategoryId =
+              body.categoryId !== undefined ? body.categoryId : channel.category_id;
+            const newIsAnnouncement =
+              body.isAnnouncement !== undefined ? body.isAnnouncement : channel.is_announcement;
+            const newIsDefault = body.isDefault !== undefined ? body.isDefault : channel.is_default;
+            const newSlowModeSeconds =
+              body.slowModeSeconds !== undefined ? body.slowModeSeconds : channel.slow_mode_seconds;
+            const newPosition = body.position !== undefined ? body.position : channel.position;
 
             let updRes;
             try {
               updRes = await client.query(
                 `UPDATE channels 
-                 SET name = $1, topic = $2, description = $3
-                 WHERE id = $4 
-                 RETURNING id, workspace_id, type, name, topic, description, created_by, archived_at, archived_by, created_at`,
-                [newName, newTopic, newDescription, channelId],
+                 SET name = $1, topic = $2, description = $3, category_id = $4,
+                     is_announcement = $5, is_default = $6, slow_mode_seconds = $7, position = $8
+                 WHERE id = $9 
+                 RETURNING id, workspace_id, type, name, topic, description, category_id,
+                           is_announcement, is_default, slow_mode_seconds, position,
+                           created_by, archived_at, archived_by, created_at`,
+                [
+                  newName,
+                  newTopic,
+                  newDescription,
+                  newCategoryId,
+                  newIsAnnouncement,
+                  newIsDefault,
+                  newSlowModeSeconds,
+                  newPosition,
+                  channelId,
+                ],
               );
             } catch (err: unknown) {
               const pgErr = err as { code?: string };
@@ -1026,6 +1488,11 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                 name: updated.name,
                 topic: updated.topic,
                 description: updated.description ?? null,
+                categoryId: updated.category_id ?? null,
+                isAnnouncement: Boolean(updated.is_announcement),
+                isDefault: Boolean(updated.is_default),
+                slowModeSeconds: Number(updated.slow_mode_seconds ?? 0),
+                position: Number(updated.position ?? 0),
                 createdBy: updated.created_by,
                 archivedAt: updated.archived_at,
                 archivedBy: updated.archived_by ?? null,
@@ -1036,6 +1503,15 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
         );
 
         if ("error" in result) {
+          if (result.error === "CATEGORY_NOT_FOUND") {
+            return reply.status(404).send({
+              error: {
+                code: "NOT_FOUND",
+                message: "Channel category not found",
+                requestId: request.id,
+              },
+            });
+          }
           if (result.error === "NOT_FOUND") {
             return reply.status(404).send({
               error: { code: "NOT_FOUND", message: "Channel not found", requestId: request.id },

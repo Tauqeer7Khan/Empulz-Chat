@@ -177,6 +177,20 @@ export const channelParamSchema = z.object({
   channelId: z.string().uuid(),
 });
 
+export const channelCategoryParamSchema = z.object({
+  workspaceId: z.string().uuid(),
+  categoryId: z.string().uuid(),
+});
+
+export const channelCategoryDtoSchema = z.object({
+  id: z.string().uuid(),
+  workspaceId: z.string().uuid(),
+  name: z.string(),
+  position: z.number().int(),
+  isCollapsedDefault: z.boolean(),
+  createdAt: z.string(),
+});
+
 export const channelMemberParamSchema = z.object({
   workspaceId: z.string().uuid(),
   channelId: z.string().uuid(),
@@ -271,6 +285,11 @@ export const channelDtoSchema = z.object({
   name: z.string().nullable(),
   topic: z.string().nullable(),
   description: z.string().nullable().optional(),
+  categoryId: z.string().uuid().nullable().optional(),
+  isAnnouncement: z.boolean().optional(),
+  isDefault: z.boolean().optional(),
+  slowModeSeconds: z.number().int().optional(),
+  position: z.number().int().optional(),
   archivedAt: z.string().nullable(),
   archivedBy: z.string().uuid().nullable().optional(),
   createdAt: z.string(),

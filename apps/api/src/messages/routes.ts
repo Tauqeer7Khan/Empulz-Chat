@@ -375,6 +375,34 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             return { denial: access.reason ?? "NOT_FOUND" };
           }
 
+          const policyRes = await client.query<{
+            is_announcement: boolean;
+            slow_mode_seconds: number;
+          }>(
+            `SELECT is_announcement, slow_mode_seconds
+             FROM channels
+             WHERE id = $1 AND workspace_id = $2`,
+            [channelId, workspaceId],
+          );
+          const channelPolicy = policyRes.rows[0];
+          const slowModeSeconds = Number(channelPolicy?.slow_mode_seconds ?? 0);
+
+          if (channelPolicy?.is_announcement && !hasRole(workspaceRole, "admin")) {
+            return { error: "ANNOUNCEMENT_RESTRICTED" as const };
+          }
+
+          if (slowModeSeconds > 0 && !hasRole(workspaceRole, "admin")) {
+            const slowModeKey = `slowmode:${channelId}:${principal.userId}`;
+            const valkeyWithTtl = valkey as unknown as {
+              ttl?: (key: string) => Promise<number>;
+            };
+            const remainingTtl =
+              typeof valkeyWithTtl.ttl === "function" ? await valkeyWithTtl.ttl(slowModeKey) : -2;
+            if (remainingTtl > 0) {
+              return { error: "SLOW_MODE" as const, retryAfterSeconds: remainingTtl };
+            }
+          }
+
           // Validate parent message for thread replies (strictly 1-level flat threads)
           if (body.parentId) {
             const parentRes = await client.query<{ id: string; parent_id: string | null }>(
@@ -627,7 +655,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             principal.userId,
           );
 
-          return { isNew, hydrated: hydrated!, parentMeta, pushMeta };
+          return { isNew, hydrated: hydrated!, parentMeta, pushMeta, slowModeSeconds };
         },
       );
 
@@ -639,6 +667,26 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       }
 
       if ("error" in result) {
+        if (result.error === "ANNOUNCEMENT_RESTRICTED") {
+          return reply.status(403).send({
+            error: {
+              code: "ANNOUNCEMENT_CHANNEL_RESTRICTED",
+              message: "Only workspace admins or owners can post in this announcement channel",
+              requestId: request.id,
+            },
+          });
+        }
+        if (result.error === "SLOW_MODE") {
+          reply.header("Retry-After", String(result.retryAfterSeconds));
+          return reply.status(429).send({
+            error: {
+              code: "TOO_MANY_REQUESTS",
+              message: `Slow mode is active. You can send another message in ${result.retryAfterSeconds}s.`,
+              retryAfter: result.retryAfterSeconds,
+              requestId: request.id,
+            },
+          });
+        }
         if (result.error === "PARENT_NOT_FOUND") {
           return reply.status(404).send({
             error: {
@@ -668,6 +716,15 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       }
 
       if (result.isNew) {
+        if (result.slowModeSeconds > 0 && !hasRole(workspaceRole, "admin")) {
+          const slowModeKey = `slowmode:${channelId}:${principal.userId}`;
+          const valkeyWithSet = valkey as unknown as {
+            set?: (key: string, val: string, exFlag: "EX", ttl: number) => Promise<unknown>;
+          };
+          if (typeof valkeyWithSet.set === "function") {
+            await valkeyWithSet.set(slowModeKey, "1", "EX", result.slowModeSeconds);
+          }
+        }
         const publicMessage = toPublicDto(result.hydrated);
         await publishWorkspaceEvent(
           valkey,

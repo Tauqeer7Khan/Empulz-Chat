@@ -155,6 +155,13 @@
       "when": 1795865400000,
       "tag": "0021_account_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795951800000,
+      "tag": "0022_channel_categories_and_teams",
+      "breakpoints": true
     }
   ]
 }

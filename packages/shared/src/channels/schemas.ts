@@ -13,11 +13,58 @@ export const channelNameSchema = z
     "Channel name must start with a lowercase letter or number and contain only lowercase letters, numbers, underscores, and hyphens",
   );
 
+export const channelCategoryNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Category name is required")
+  .max(64, "Category name cannot exceed 64 characters");
+
+export const createChannelCategorySchema = z
+  .object({
+    name: channelCategoryNameSchema,
+    position: z.number().int().min(0).max(10000).optional().default(0),
+    isCollapsedDefault: z.boolean().optional().default(false),
+  })
+  .strict();
+
+export const updateChannelCategorySchema = z
+  .object({
+    name: channelCategoryNameSchema.optional(),
+    position: z.number().int().min(0).max(10000).optional(),
+    isCollapsedDefault: z.boolean().optional(),
+  })
+  .strict()
+  .refine(
+    (data) =>
+      data.name !== undefined ||
+      data.position !== undefined ||
+      data.isCollapsedDefault !== undefined,
+    { message: "At least one field must be provided" },
+  );
+
+export const channelCategoryDtoSchema = z.object({
+  id: z.string().uuid(),
+  workspaceId: z.string().uuid(),
+  name: z.string(),
+  position: z.number().int(),
+  isCollapsedDefault: z.boolean(),
+  createdAt: z.string(),
+});
+
+export type CreateChannelCategoryInput = z.infer<typeof createChannelCategorySchema>;
+export type UpdateChannelCategoryInput = z.infer<typeof updateChannelCategorySchema>;
+export type ChannelCategoryDto = z.infer<typeof channelCategoryDtoSchema>;
+
 export const createChannelSchema = z
   .object({
     name: channelNameSchema,
     type: z.enum(["public", "private"]),
     topic: z.string().trim().max(250, "Topic too long").nullable().optional(),
+    categoryId: z.string().uuid("Invalid category ID").nullable().optional(),
+    isAnnouncement: z.boolean().optional(),
+    isDefault: z.boolean().optional(),
+    slowModeSeconds: z.number().int().min(0).max(21600).optional(),
+    position: z.number().int().min(0).max(10000).optional(),
     workspaceId: z.string().optional(), // Client-supplied workspaceId must be ignored
   })
   .strict();
@@ -27,9 +74,35 @@ export const updateChannelSchema = z
     name: channelNameSchema.optional(),
     topic: z.string().trim().max(255, "Topic too long").nullable().optional(),
     description: z.string().trim().max(1000, "Description too long").nullable().optional(),
+    categoryId: z.string().uuid("Invalid category ID").nullable().optional(),
+    isAnnouncement: z.boolean().optional(),
+    isDefault: z.boolean().optional(),
+    slowModeSeconds: z.number().int().min(0).max(21600).optional(),
+    position: z.number().int().min(0).max(10000).optional(),
     workspaceId: z.string().optional(), // Client-supplied workspaceId must be ignored
   })
   .strict();
+
+export const sharedChannelDtoSchema = z.object({
+  id: z.string().uuid(),
+  workspaceId: z.string().uuid(),
+  type: z.enum(["public", "private", "dm"]),
+  name: z.string().nullable(),
+  topic: z.string().nullable(),
+  description: z.string().nullable().optional(),
+  categoryId: z.string().uuid().nullable().optional(),
+  isAnnouncement: z.boolean().optional(),
+  isDefault: z.boolean().optional(),
+  slowModeSeconds: z.number().int().optional(),
+  position: z.number().int().optional(),
+  archivedAt: z.string().nullable(),
+  archivedBy: z.string().uuid().nullable().optional(),
+  createdAt: z.string(),
+  isMember: z.boolean().optional(),
+  hasUnread: z.boolean().optional(),
+  mentionCount: z.number().int().optional(),
+});
+export type SharedChannelDto = z.infer<typeof sharedChannelDtoSchema>;
 
 export const addChannelMemberSchema = z
   .object({

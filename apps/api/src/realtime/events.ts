@@ -18,7 +18,10 @@ export type WorkspaceEventType =
   | "channel.updated"
   | "channel.archived"
   | "channel.unarchived"
-  | "channel.member_removed";
+  | "channel.member_removed"
+  | "category.created"
+  | "category.updated"
+  | "category.deleted";
 
 export interface WorkspaceEvent<T = unknown> {
   v: 1;
