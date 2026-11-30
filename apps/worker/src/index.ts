@@ -8,6 +8,7 @@ import {
   createGitHubUnfurlWorker,
   createGoogleCalendarSyncWorker,
   createGoogleDriveUnfurlWorker,
+  createMessageReminderWorker,
   createPushNotificationWorker,
 } from "./worker.js";
 
@@ -17,6 +18,7 @@ export {
   createGitHubUnfurlWorker,
   createGoogleCalendarSyncWorker,
   createGoogleDriveUnfurlWorker,
+  createMessageReminderWorker,
   createPushNotificationWorker,
 } from "./worker.js";
 
@@ -124,9 +126,20 @@ export async function startWorker() {
     },
   });
 
+  const reminderWorker = createMessageReminderWorker({
+    db,
+    valkey,
+    connection: queueConnection,
+    logger: {
+      info: (obj, msg) => writeLog("info", msg ?? "", obj),
+      warn: (obj, msg) => writeLog("warn", msg, obj),
+      error: (obj, msg) => writeLog("error", msg, obj),
+    },
+  });
+
   writeLog(
     "info",
-    "Empulz Chat workers started (github-unfurl, gdrive-unfurl, google-calendar-sync, email_delivery, push_notifications, data_export).",
+    "Empulz Chat workers started (github-unfurl, gdrive-unfurl, google-calendar-sync, email_delivery, push_notifications, data_export, message-reminder-delivery).",
   );
 
   let shuttingDown = false;
@@ -149,6 +162,7 @@ export async function startWorker() {
         emailWorker.close(),
         pushWorker.close(),
         dataExportWorker.close(),
+        reminderWorker.close(),
       ]);
       await queueConnection.quit();
       await valkey.quit();
@@ -170,6 +184,7 @@ export async function startWorker() {
     emailWorker,
     pushWorker,
     dataExportWorker,
+    reminderWorker,
     db,
     valkey,
     queueConnection,

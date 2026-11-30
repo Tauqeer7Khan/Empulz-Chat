@@ -238,6 +238,49 @@ export const messageParamSchema = z.object({
   messageId: z.string().uuid(),
 });
 
+export const workspaceMessageParamSchema = z.object({
+  workspaceId: z.string().uuid(),
+  messageId: z.string().uuid(),
+});
+
+export const reminderParamSchema = z.object({
+  workspaceId: z.string().uuid(),
+  reminderId: z.string().uuid(),
+});
+
+export const savedMessageDtoSchema = z.object({
+  id: z.string().uuid(),
+  workspaceId: z.string().uuid(),
+  userId: z.string().uuid(),
+  messageId: z.string().uuid(),
+  note: z.string().nullable(),
+  createdAt: z.string(),
+  message: z.object({
+    id: z.string().uuid(),
+    channelId: z.string().uuid(),
+    channelName: z.string().nullable(),
+    channelType: z.enum(["public", "private", "dm"]),
+    body: z.string().nullable(),
+    createdAt: z.string(),
+    author: z.object({
+      id: z.string().uuid(),
+      displayName: z.string(),
+      avatarUrl: z.string().nullable(),
+    }),
+  }),
+});
+
+export const messageReminderDtoSchema = z.object({
+  id: z.string().uuid(),
+  workspaceId: z.string().uuid(),
+  userId: z.string().uuid(),
+  messageId: z.string().uuid(),
+  dueAt: z.string(),
+  status: z.enum(["pending", "completed", "cancelled"]),
+  bullmqJobId: z.string().nullable(),
+  createdAt: z.string(),
+});
+
 export const reactionParamSchema = z.object({
   workspaceId: z.string().uuid(),
   channelId: z.string().uuid(),

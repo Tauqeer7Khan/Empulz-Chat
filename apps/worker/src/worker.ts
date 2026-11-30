@@ -10,6 +10,10 @@ import {
 import { processGitHubUnfurlJob, syncMemberGoogleCalendar } from "@empulz/api/integrations";
 
 export { createDataExportWorker, type CreateDataExportWorkerOptions } from "./export-worker.js";
+export {
+  createMessageReminderWorker,
+  type CreateMessageReminderWorkerOptions,
+} from "./reminder-worker.js";
 
 export {
   createEmailDeliveryWorker,

@@ -20,6 +20,11 @@ import { workspaceRoutes } from "./workspaces/routes.js";
 import { roleRoutes } from "./roles/routes.js";
 import { channelRoutes } from "./channels/routes.js";
 import { messageRoutes } from "./messages/routes.js";
+import { savedRemindersRoutes } from "./messages/saved-reminders-routes.js";
+import {
+  createBullMqReminderDispatcher,
+  type ReminderDispatcher,
+} from "./messages/reminder-queue.js";
 import { searchRoutes } from "./search/routes.js";
 import { githubIntegrationRoutes } from "./integrations/github-routes.js";
 import { googleIntegrationRoutes } from "./integrations/google-routes.js";
@@ -106,6 +111,7 @@ export interface AppDependencies {
   unfurlDispatcher?: UnfurlDispatcher;
   emailDispatcher?: EmailDispatcher;
   dataExportDispatcher?: DataExportDispatcher;
+  reminderDispatcher?: ReminderDispatcher;
   pushDispatcher?: PushDispatcher;
   calendarSyncScheduler?: CalendarSyncScheduler;
   githubOAuth?: GitHubOAuthClient;
@@ -422,6 +428,10 @@ export async function buildApp(
     !deps.dataExportDispatcher && hasRealValkeyClient
       ? createBullMqDataExportDispatcher(deps.config.VALKEY_URL)
       : null;
+  const ownedReminderDispatcher =
+    !deps.reminderDispatcher && hasRealValkeyClient
+      ? createBullMqReminderDispatcher(deps.config.VALKEY_URL)
+      : null;
   const ownedPushDispatcher =
     !deps.pushDispatcher && hasRealValkeyClient
       ? createBullMqPushDispatcher(deps.config.VALKEY_URL)
@@ -435,6 +445,7 @@ export async function buildApp(
     unfurlDispatcher: deps.unfurlDispatcher ?? ownedUnfurlDispatcher ?? undefined,
     emailDispatcher: deps.emailDispatcher ?? ownedEmailDispatcher ?? undefined,
     dataExportDispatcher: deps.dataExportDispatcher ?? ownedDataExportDispatcher ?? undefined,
+    reminderDispatcher: deps.reminderDispatcher ?? ownedReminderDispatcher ?? undefined,
     pushDispatcher: deps.pushDispatcher ?? ownedPushDispatcher ?? undefined,
     calendarSyncScheduler: deps.calendarSyncScheduler ?? ownedCalendarSyncScheduler ?? undefined,
   };
@@ -449,6 +460,7 @@ export async function buildApp(
   await app.register(roleRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(channelRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(messageRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(savedRemindersRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(searchRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(githubIntegrationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(googleIntegrationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
@@ -484,6 +496,7 @@ export async function buildApp(
     await ownedUnfurlDispatcher?.close?.();
     await ownedEmailDispatcher?.close?.();
     await ownedDataExportDispatcher?.close?.();
+    await ownedReminderDispatcher?.close?.();
     await ownedPushDispatcher?.close?.();
     await ownedCalendarSyncScheduler?.close?.();
   });

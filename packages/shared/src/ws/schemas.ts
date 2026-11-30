@@ -160,7 +160,8 @@ export interface WsEventFrame<T = unknown> {
     | "category.updated"
     | "category.deleted"
     | "role_request.created"
-    | "role_request.reviewed";
+    | "role_request.reviewed"
+    | "notification.reminder_due";
   workspaceId: string;
   channelId?: string;
   ts: string;

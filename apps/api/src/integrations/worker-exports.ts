@@ -8,4 +8,8 @@ export {
   type SyncMemberOutcome,
 } from "./google-sync.js";
 export { processDataExportJob, type ProcessDataExportDeps } from "../auth/data-export.js";
+export {
+  processMessageReminderJob,
+  type ProcessMessageReminderDeps,
+} from "../messages/reminder-processor.js";
 export { createStorageService, type StorageService } from "../storage/storage-service.js";

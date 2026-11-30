@@ -57,7 +57,16 @@ export interface ControlSessionEvent {
   userId: string;
 }
 
-export type ControlUserEvent = WsReadUpdatedFrame;
+export interface WsReminderDueControlEvent {
+  type: "notification.reminder_due";
+  workspaceId: string;
+  userId: string;
+  channelId: string;
+  messageId: string;
+  reminderId: string;
+}
+
+export type ControlUserEvent = WsReadUpdatedFrame | WsReminderDueControlEvent;
 
 export async function publishControlEvent(
   valkey: Pick<ValkeyDependency, "publish">,
