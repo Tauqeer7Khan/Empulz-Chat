@@ -17,10 +17,36 @@ export const GOOGLE_CALENDAR_FREEBUSY_SCOPE =
   "https://www.googleapis.com/auth/calendar.freebusy" as const;
 export const GOOGLE_CALENDAR_SYNC_QUEUE_NAME = "google-calendar-sync" as const;
 
+export const GENERIC_UNFURL_QUEUE_NAME = "generic-unfurl" as const;
+
 export const ALL_UNFURL_TARGET_KINDS = [
   ...GITHUB_UNFURL_TARGET_KINDS,
   ...GDRIVE_UNFURL_TARGET_KINDS,
+  "generic_link",
 ] as const;
+
+export const genericUnfurlJobSchema = z
+  .object({
+    workspaceId: z.string().uuid(),
+    channelId: z.string().uuid(),
+    messageId: z.string().uuid(),
+    authorId: z.string().uuid(),
+    urls: z.array(z.string().url()).min(1).max(MAX_UNFURLS_PER_MESSAGE),
+  })
+  .strict();
+
+export type GenericUnfurlJobPayload = z.infer<typeof genericUnfurlJobSchema>;
+
+export const unfurlRequestSchema = z
+  .object({
+    url: z.string().url(),
+    workspaceId: z.string().uuid().optional(),
+    channelId: z.string().uuid().optional(),
+    messageId: z.string().uuid().optional(),
+  })
+  .strict();
+
+export type UnfurlRequestInput = z.infer<typeof unfurlRequestSchema>;
 
 export const messageUnfurlSchema = z.object({
   id: z.string().uuid(),

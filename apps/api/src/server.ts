@@ -1,8 +1,8 @@
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { Redis } from "ioredis";
 import { getConfig } from "./config.js";
 import { buildApp } from "./app.js";
+import { createValkeyClient } from "./realtime/valkey.js";
 
 export async function startServer() {
   const config = getConfig();
@@ -12,10 +12,10 @@ export async function startServer() {
     max: 20,
   });
 
-  const valkey = new Redis(config.VALKEY_URL, {
-    maxRetriesPerRequest: 3,
-    enableReadyCheck: true,
-    lazyConnect: false,
+  const valkey = createValkeyClient(config.VALKEY_URL);
+  valkey.on("error", (err) => {
+    // eslint-disable-next-line no-console
+    console.error("API Valkey connection error:", err);
   });
 
   const app = await buildApp({ db, valkey, config });

@@ -7,6 +7,7 @@ import pg from "pg";
 import { Redis } from "ioredis";
 import type { DataExportJobPayload } from "@empulz/shared";
 import { buildApp } from "../app.js";
+import { purgeExpiredDeletedAccounts } from "../auth/account-purge.js";
 import { processDataExportJob } from "../auth/data-export.js";
 import {
   getTestMigrationUrl,
@@ -352,7 +353,42 @@ describe("Phase 9 Account Lifecycle & GDPR Data Export Integration Tests", () =>
     expect(revokedEvents.length).toBe(2);
     expect(revokedEvents.every((e) => e.type === "session.revoked")).toBe(true);
 
-    // Verify user anonymization
+    // Tokens rejected immediately & login shows ACCOUNT_PENDING_DELETION during 30-day grace period
+    const meARes = await app.inject({
+      method: "GET",
+      url: "/api/v1/me",
+      headers: { authorization: `Bearer ${victim.accessToken}` },
+    });
+    const meBRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/me",
+      headers: { authorization: `Bearer ${tokenB}` },
+    });
+    expect(meARes.statusCode).toBe(401);
+    expect(meBRes.statusCode).toBe(401);
+
+    const pendingLoginRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      headers: { origin: testConfig.WEB_ORIGIN },
+      payload: { email: "victim@example.com", password: "VictimSecret123!" },
+    });
+    expect(pendingLoginRes.statusCode).toBe(403);
+    expect(pendingLoginRes.json()).toMatchObject({
+      error: { code: "ACCOUNT_PENDING_DELETION" },
+    });
+
+    // Simulate 30-day grace period expiration and run purge worker logic
+    await adminClient.query(
+      `UPDATE account_deletion_requests
+       SET scheduled_purge_at = now() - interval '1 hour'
+       WHERE user_id = $1`,
+      [victim.user.id],
+    );
+    const purgeResult = await purgeExpiredDeletedAccounts(appPool);
+    expect(purgeResult.purgedCount).toBeGreaterThanOrEqual(1);
+
+    // Verify user anonymization after purge
     const userRowRes = await adminClient.query<{
       email: string;
       display_name: string;
@@ -380,20 +416,6 @@ describe("Phase 9 Account Lifecycle & GDPR Data Export Integration Tests", () =>
     expect(wmRes.rows.length).toBe(0);
     expect(cmRes.rows.length).toBe(0);
 
-    // Tokens & login rejected immediately
-    const meARes = await app.inject({
-      method: "GET",
-      url: "/api/v1/me",
-      headers: { authorization: `Bearer ${victim.accessToken}` },
-    });
-    const meBRes = await app.inject({
-      method: "GET",
-      url: "/api/v1/me",
-      headers: { authorization: `Bearer ${tokenB}` },
-    });
-    expect(meARes.statusCode).toBe(401);
-    expect(meBRes.statusCode).toBe(401);
-
     const reloginRes = await app.inject({
       method: "POST",
       url: "/api/v1/auth/login",
@@ -418,7 +440,7 @@ describe("Phase 9 Account Lifecycle & GDPR Data Export Integration Tests", () =>
 
     // Audit log written
     const auditRes = await adminClient.query<{ action: string }>(
-      `SELECT action FROM audit_logs WHERE actor_id = $1 AND action = 'auth.account_deleted'`,
+      `SELECT action FROM audit_logs WHERE actor_id = $1 AND action = 'auth.account_deletion_scheduled'`,
       [victim.user.id],
     );
     expect(auditRes.rows.length).toBe(1);

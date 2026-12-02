@@ -6,6 +6,7 @@ import {
   Calendar,
   Check,
   Copy,
+  Download,
   GitBranch,
   HardDrive,
   Loader2,
@@ -39,6 +40,7 @@ import {
   getGitHubStatus,
   getGoogleCalendarStatus,
   getGoogleDriveStatus,
+  getWorkspaceExportStatus,
   getWorkspacePresence,
   listChannels,
   listWorkspaceInvites,
@@ -46,6 +48,7 @@ import {
   listWorkspaces,
   postGitHubRepoFeed,
   removeWorkspaceMember,
+  requestWorkspaceExport,
   revokeWorkspaceInvite,
   sendWorkspaceEmailInvite,
   updateWorkspaceMemberRole,
@@ -57,7 +60,14 @@ import { setWorkspacePresenceSnapshot, useRealtimeStore } from "../stores/realti
 import { useUiStore } from "../stores/ui";
 
 type SettingsTab =
-  "overview" | "members" | "invites" | "role-requests" | "integrations" | "webhooks" | "audit-logs";
+  | "overview"
+  | "members"
+  | "invites"
+  | "role-requests"
+  | "integrations"
+  | "webhooks"
+  | "data-management"
+  | "audit-logs";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -185,6 +195,31 @@ export function WorkspaceSettingsView() {
     enabled: Boolean(workspaceId),
     retry: false,
   });
+
+  const [exportRequesting, setExportRequesting] = useState(false);
+  const workspaceExportQuery = useQuery({
+    queryKey: ["workspace", workspaceId ?? "", "export-status"],
+    queryFn: () => getWorkspaceExportStatus(workspaceId!),
+    enabled: Boolean(workspaceId && canManageInvites && activeTab === "data-management"),
+    refetchInterval: (q) =>
+      q.state.data?.status === "pending" || q.state.data?.status === "processing" ? 2000 : false,
+    retry: false,
+  });
+
+  const handleRequestWorkspaceExport = async () => {
+    if (!workspaceId || exportRequesting) return;
+    setExportRequesting(true);
+    try {
+      await requestWorkspaceExport(workspaceId);
+      await workspaceExportQuery.refetch();
+      showToast("Workspace export started. You can download the archive once ready.");
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : "Failed to request workspace export";
+      showToast(message, "error");
+    } finally {
+      setExportRequesting(false);
+    }
+  };
 
   useEffect(() => {
     if (handledOAuthReturnRef.current) return;
@@ -503,6 +538,12 @@ export function WorkspaceSettingsView() {
       label: "Integrations (3)",
       icon: <Puzzle className="h-3.5 w-3.5" aria-hidden="true" />,
       visible: true,
+    },
+    {
+      id: "data-management",
+      label: "Data Management",
+      icon: <Download className="h-3.5 w-3.5" aria-hidden="true" />,
+      visible: canManageInvites,
     },
     {
       id: "audit-logs",
@@ -1384,6 +1425,77 @@ export function WorkspaceSettingsView() {
                 type: c.type,
               }))}
             />
+          )}
+
+          {/* Data Management Tab (Admin+) */}
+          {activeTab === "data-management" && canManageInvites && (
+            <section className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] p-6 space-y-4">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                    Workspace Data Export
+                  </h2>
+                  <p className="text-xs text-[var(--text-secondary)] mt-1">
+                    Export a ZIP archive containing workspace metadata, channels, and channel
+                    messages. Limited to one export per 24 hours; download links expire after 7
+                    days.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  onClick={handleRequestWorkspaceExport}
+                  disabled={
+                    exportRequesting ||
+                    workspaceExportQuery.data?.status === "pending" ||
+                    workspaceExportQuery.data?.status === "processing"
+                  }
+                >
+                  {exportRequesting ||
+                  workspaceExportQuery.data?.status === "pending" ||
+                  workspaceExportQuery.data?.status === "processing" ? (
+                    <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                  ) : (
+                    <Download className="h-4 w-4 mr-1.5" />
+                  )}
+                  Export Workspace Data
+                </Button>
+              </div>
+
+              {workspaceExportQuery.data && (
+                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4 flex items-center justify-between gap-4">
+                  <div className="text-xs space-y-1">
+                    <p className="font-medium text-[var(--text-primary)]">
+                      Status:{" "}
+                      <span className="uppercase tracking-wide">
+                        {workspaceExportQuery.data.status}
+                      </span>
+                    </p>
+                    <p className="text-[var(--text-secondary)]">
+                      Requested: {new Date(workspaceExportQuery.data.createdAt).toLocaleString()}
+                      {workspaceExportQuery.data.fileSizeBytes !== null &&
+                      workspaceExportQuery.data.fileSizeBytes !== undefined
+                        ? ` · ${(workspaceExportQuery.data.fileSizeBytes / 1024).toFixed(1)} KB`
+                        : ""}
+                    </p>
+                    {workspaceExportQuery.data.errorMessage && (
+                      <p className="text-rose-500">{workspaceExportQuery.data.errorMessage}</p>
+                    )}
+                  </div>
+
+                  {workspaceExportQuery.data.status === "completed" &&
+                    workspaceExportQuery.data.downloadUrl && (
+                      <a
+                        href={workspaceExportQuery.data.downloadUrl}
+                        download
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Download Archive
+                      </a>
+                    )}
+                </div>
+              )}
+            </section>
           )}
 
           {/* Audit Logs Tab (Admin+) */}

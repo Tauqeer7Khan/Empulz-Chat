@@ -932,6 +932,7 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
       .values({
         workspaceId: wsA!.id,
         channelId: chA!.id,
+        seq: 1,
         authorId: userA!.id,
         clientMsgId: crypto.randomUUID(),
         body: "Hello A",
@@ -942,6 +943,7 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
       .values({
         workspaceId: wsB!.id,
         channelId: chB!.id,
+        seq: 1,
         authorId: userB!.id,
         clientMsgId: crypto.randomUUID(),
         body: "Hello B",
@@ -1002,7 +1004,7 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
         label: "messages",
         run: (client) =>
           client.query(
-            `INSERT INTO messages (workspace_id, channel_id, author_id, client_msg_id, body) VALUES ($1, $2, $3, $4, 'cross')`,
+            `INSERT INTO messages (workspace_id, channel_id, seq, author_id, client_msg_id, body) VALUES ($1, $2, 999999, $3, $4, 'cross')`,
             [wsB!.id, chB!.id, userA!.id, crypto.randomUUID()],
           ),
       },
@@ -1102,6 +1104,7 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
       .values({
         workspaceId: wsA!.id,
         channelId: chA!.id,
+        seq: 1,
         authorId: userA!.id,
         clientMsgId: crypto.randomUUID(),
         body: "https://github.com/octocat/Hello-World",
@@ -1112,6 +1115,7 @@ describe("Database Foundation & Row Level Security (Step 0.3)", () => {
       .values({
         workspaceId: wsB!.id,
         channelId: chB!.id,
+        seq: 1,
         authorId: userB!.id,
         clientMsgId: crypto.randomUUID(),
         body: "https://github.com/vercel/next.js",

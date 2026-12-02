@@ -16,6 +16,11 @@ export const createRoleSchema = z
     name: roleNameSchema,
     color: roleColorSchema.optional().default("#6366f1"),
     isMentionable: z.boolean().optional().default(false),
+    permissionsBitwise: z
+      .string()
+      .trim()
+      .regex(/^(0|[1-9]\d*|0x[0-9a-fA-F]+)$/)
+      .optional(),
   })
   .strict();
 
@@ -27,6 +32,7 @@ export const roleDtoSchema = z.object({
   name: z.string(),
   color: z.string(),
   isMentionable: z.boolean(),
+  permissionsBitwise: z.string().optional(),
   createdAt: z.string(),
 });
 

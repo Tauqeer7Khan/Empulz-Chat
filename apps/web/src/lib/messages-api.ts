@@ -1,10 +1,19 @@
 import type {
   AttachmentDto,
+  CreatePollInput,
+  PollDto,
   PresignAttachmentInput,
+  ScheduledMessageDto,
   SearchMessagesResponseDto,
 } from "@empulz/shared";
 import { apiClient } from "./api-client";
-import { mergePage, type ChannelMessageCache, type MessageDto } from "./message-cache";
+import {
+  applyChannelEvents,
+  mergePage,
+  type ChannelEventDto,
+  type ChannelMessageCache,
+  type MessageDto,
+} from "./message-cache";
 
 export interface PresignAttachmentResult {
   uploadUrl: string;
@@ -62,6 +71,7 @@ export async function postMessage(
     parentId?: string;
     mentions?: string[];
     attachmentIds?: string[];
+    keepalive?: boolean;
   },
 ): Promise<MessageDto> {
   const payload: {
@@ -89,6 +99,7 @@ export async function postMessage(
     {
       method: "POST",
       body: JSON.stringify(payload),
+      ...(input.keepalive ? { keepalive: true } : {}),
     },
   );
   return res.message;
@@ -206,23 +217,207 @@ export async function markChannelRead(
   );
 }
 
+export interface MessageEditDto {
+  id: string;
+  messageId: string;
+  previousBody: string;
+  editedBy: string;
+  editedByName: string;
+  editedAt: string;
+}
+
+export interface ListMessageEditsResponse {
+  edits: MessageEditDto[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export async function listMessageEdits(
+  workspaceId: string,
+  messageId: string,
+  options: { cursor?: string; limit?: number } = {},
+): Promise<ListMessageEditsResponse> {
+  const params = new URLSearchParams();
+  if (options.cursor) params.set("cursor", options.cursor);
+  if (options.limit) params.set("limit", String(options.limit));
+  const qs = params.toString();
+  return apiClient<ListMessageEditsResponse>(
+    `/workspaces/${workspaceId}/messages/${messageId}/edits${qs ? `?${qs}` : ""}`,
+  );
+}
+
+export interface MarkUnreadResponse {
+  lastReadMessageId: string | null;
+  mentionCount: number;
+}
+
+export async function markMessageUnread(
+  workspaceId: string,
+  channelId: string,
+  messageId: string,
+): Promise<MarkUnreadResponse> {
+  return apiClient<MarkUnreadResponse>(`/workspaces/${workspaceId}/channels/${channelId}/unread`, {
+    method: "POST",
+    body: JSON.stringify({ messageId }),
+  });
+}
+
+export interface UnreadChannelItemDto {
+  channelId: string;
+  channelName: string | null;
+  channelType: "public" | "private" | "dm";
+  isGroupDm: boolean;
+  otherUserDisplayName: string | null;
+  unreadCount: number;
+  mentionCount: number;
+  lastReadMessageId: string | null;
+  latestMessageId: string;
+  latestAuthorId: string | null;
+  latestAuthorDisplayName: string | null;
+  latestExcerpt: string;
+  latestCreatedAt: string;
+}
+
+export interface ListUnreadsResponse {
+  items: UnreadChannelItemDto[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export async function listUnreads(
+  workspaceId: string,
+  options: { cursor?: string; limit?: number } = {},
+): Promise<ListUnreadsResponse> {
+  const params = new URLSearchParams();
+  if (options.cursor) params.set("cursor", options.cursor);
+  if (options.limit) params.set("limit", String(options.limit));
+  const qs = params.toString();
+  return apiClient<ListUnreadsResponse>(`/workspaces/${workspaceId}/unreads${qs ? `?${qs}` : ""}`);
+}
+
+export interface MentionReactionItemDto {
+  id: string;
+  kind: "mention" | "reaction";
+  channelId: string;
+  channelName: string | null;
+  channelType: "public" | "private" | "dm";
+  isGroupDm: boolean;
+  otherUserDisplayName: string | null;
+  messageId: string;
+  actorId: string;
+  actorDisplayName: string;
+  emoji: string | null;
+  excerpt: string;
+  occurredAt: string;
+}
+
+export interface ListMentionsReactionsResponse {
+  items: MentionReactionItemDto[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export async function listMentionsReactions(
+  workspaceId: string,
+  options: { cursor?: string; limit?: number } = {},
+): Promise<ListMentionsReactionsResponse> {
+  const params = new URLSearchParams();
+  if (options.cursor) params.set("cursor", options.cursor);
+  if (options.limit) params.set("limit", String(options.limit));
+  const qs = params.toString();
+  return apiClient<ListMentionsReactionsResponse>(
+    `/workspaces/${workspaceId}/mentions-reactions${qs ? `?${qs}` : ""}`,
+  );
+}
+
 export const MAX_CATCHUP_PAGES = 5;
+export const DELTA_SYNC_LIMIT = 100;
+
+export interface ListChannelEventsResponse {
+  events: ChannelEventDto[];
+  nextAfterSeq: number;
+  hasMore: boolean;
+}
+
+export async function listChannelEvents(
+  workspaceId: string,
+  channelId: string,
+  params: { afterSeq: number; limit?: number },
+): Promise<ListChannelEventsResponse> {
+  const sp = new URLSearchParams();
+  sp.set("after_seq", String(params.afterSeq));
+  sp.set("limit", String(params.limit ?? DELTA_SYNC_LIMIT));
+  return apiClient<ListChannelEventsResponse>(
+    `/workspaces/${workspaceId}/channels/${channelId}/events?${sp.toString()}`,
+  );
+}
 
 /**
- * Fetches missed messages via `after=<lastKnownId>` (up to 5 pages of 50)
- * AND refetches the latest page (`limit=50`) to reconcile missed edits/deletes/reactions.
- * If the gap exceeds 5 pages, replaces confirmed messages with the fresh latest page.
+ * Catches up a channel's message cache using `channel_events?after_seq=<lastSeenSeq>&limit=100`
+ * when `lastSeenSeq` is known, falling back to a full latest-page refetch when the gap
+ * exceeds 100 events or the events endpoint errors.
  */
 export async function catchUpChannelMessages(
   currentCache: ChannelMessageCache | undefined,
   workspaceId: string,
   channelId: string,
   fetcher: typeof listMessages = listMessages,
+  eventsFetcher: typeof listChannelEvents = listChannelEvents,
+  currentUserId = "",
 ): Promise<ChannelMessageCache> {
   const confirmed = (currentCache?.messages ?? []).filter(
     (m) => m.optimisticStatus !== "pending" && m.optimisticStatus !== "failed",
   );
   const lastKnownId = confirmed.length > 0 ? confirmed[confirmed.length - 1]!.id : null;
+
+  if (typeof currentCache?.lastSeenSeq === "number" && currentCache.lastSeenSeq > 0) {
+    try {
+      const eventsRes = await eventsFetcher(workspaceId, channelId, {
+        afterSeq: currentCache.lastSeenSeq,
+        limit: DELTA_SYNC_LIMIT,
+      });
+
+      if (eventsRes.hasMore || eventsRes.events.length > DELTA_SYNC_LIMIT) {
+        const latest = await fetcher(workspaceId, channelId, { limit: 50 });
+        return mergePage(currentCache, latest.messages, {
+          hasMore: latest.hasMore,
+          replaceAll: true,
+        });
+      }
+
+      if (eventsRes.events.length === 0) {
+        return currentCache;
+      }
+
+      let nextCache = currentCache;
+      const needsHydratedCreates = eventsRes.events.some(
+        (ev) => ev.type === "message.created" && !ev.payload?.message,
+      );
+      const needsHydratedEdits = eventsRes.events.some(
+        (ev) => ev.type === "message.edited" && typeof ev.payload?.body !== "string",
+      );
+
+      if (needsHydratedEdits) {
+        const latest = await fetcher(workspaceId, channelId, { limit: 50 });
+        nextCache = mergePage(nextCache, latest.messages);
+      } else if (needsHydratedCreates) {
+        const deltaPage = await fetcher(
+          workspaceId,
+          channelId,
+          lastKnownId ? { after: lastKnownId, limit: DELTA_SYNC_LIMIT } : { limit: 50 },
+        );
+        nextCache = mergePage(nextCache, deltaPage.messages);
+      }
+
+      return applyChannelEvents(nextCache, eventsRes.events, currentUserId);
+    } catch {
+      const latest = await fetcher(workspaceId, channelId, { limit: 50 });
+      return mergePage(currentCache, latest.messages, {
+        hasMore: latest.hasMore,
+        replaceAll: true,
+      });
+    }
+  }
 
   if (!lastKnownId) {
     const latest = await fetcher(workspaceId, channelId, { limit: 50 });
@@ -336,4 +531,75 @@ export async function completeAttachment(
     },
   );
   return res.data.attachment;
+}
+
+export async function createPoll(
+  workspaceId: string,
+  channelId: string,
+  input: CreatePollInput,
+): Promise<{ message: MessageDto; poll: PollDto }> {
+  return apiClient<{ message: MessageDto; poll: PollDto }>(
+    `/workspaces/${workspaceId}/channels/${channelId}/polls`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export async function votePoll(
+  workspaceId: string,
+  pollId: string,
+  optionIds: string[],
+): Promise<PollDto> {
+  const res = await apiClient<{ poll: PollDto }>(
+    `/workspaces/${workspaceId}/polls/${pollId}/vote`,
+    {
+      method: "POST",
+      body: JSON.stringify({ optionIds }),
+    },
+  );
+  return res.poll;
+}
+
+export async function closePoll(workspaceId: string, pollId: string): Promise<PollDto> {
+  const res = await apiClient<{ poll: PollDto }>(
+    `/workspaces/${workspaceId}/polls/${pollId}/close`,
+    {
+      method: "POST",
+      body: JSON.stringify({}),
+    },
+  );
+  return res.poll;
+}
+
+export async function createScheduledMessage(
+  workspaceId: string,
+  channelId: string,
+  input: { body: string; scheduledFor: string },
+): Promise<ScheduledMessageDto> {
+  const res = await apiClient<{ scheduledMessage: ScheduledMessageDto }>(
+    `/workspaces/${workspaceId}/channels/${channelId}/scheduled-messages`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+  return res.scheduledMessage;
+}
+
+export async function listScheduledMessages(
+  workspaceId: string,
+  channelId: string,
+): Promise<ScheduledMessageDto[]> {
+  const res = await apiClient<{ scheduledMessages: ScheduledMessageDto[] }>(
+    `/workspaces/${workspaceId}/channels/${channelId}/scheduled-messages`,
+  );
+  return res.scheduledMessages;
+}
+
+export async function cancelScheduledMessage(workspaceId: string, id: string): Promise<void> {
+  await apiClient<{ ok: boolean }>(`/workspaces/${workspaceId}/scheduled-messages/${id}`, {
+    method: "DELETE",
+  });
 }

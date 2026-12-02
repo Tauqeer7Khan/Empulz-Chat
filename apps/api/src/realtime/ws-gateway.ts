@@ -19,6 +19,7 @@ import {
 import { openApiDoc } from "../openapi.js";
 import type { AppDependencies } from "../app.js";
 import { consumeWsTicket, type ValkeyTicketClient } from "../auth/ws-ticket.js";
+import { canAccessChannel, type WorkspaceRole } from "../authz/index.js";
 import { withTenantContext } from "../security/rls-context.js";
 import {
   CTRL_MEMBERSHIP_CHANNEL,
@@ -83,11 +84,21 @@ export function createWsGatewayController(
     channelId: string,
   ): Promise<boolean> => {
     return withTenantContext(pool, { workspaceId, userId }, async (_tx, client) => {
-      const res = await client.query(
-        `SELECT 1 FROM channel_members WHERE workspace_id = $1 AND channel_id = $2 AND user_id = $3`,
-        [workspaceId, channelId, userId],
-      );
-      return res.rows.length > 0;
+      const [memberRes, chMemberRes] = await Promise.all([
+        client.query<{ role: WorkspaceRole }>(
+          `SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`,
+          [workspaceId, userId],
+        ),
+        client.query(
+          `SELECT 1 FROM channel_members WHERE workspace_id = $1 AND channel_id = $2 AND user_id = $3`,
+          [workspaceId, channelId, userId],
+        ),
+      ]);
+      const workspaceRole = memberRes.rows[0]?.role;
+      if (!workspaceRole || chMemberRes.rows.length === 0) return false;
+
+      const access = await canAccessChannel(client, { userId, workspaceRole }, channelId, "read");
+      return access.allowed;
     });
   };
 

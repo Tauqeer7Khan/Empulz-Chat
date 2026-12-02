@@ -206,17 +206,37 @@ export const storageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             file_size: number;
             mime_type: string;
             storage_key: string;
+            thumbnail_storage_key: string | null;
+            width: number | null;
+            height: number | null;
+            quarantine_status: "pending" | "clean" | "infected";
             created_at: Date;
           }>(
             `UPDATE attachments
              SET status = 'ready'
              WHERE id = $1 AND workspace_id = $2 AND uploader_id = $3
-             RETURNING id, file_name, file_size, mime_type, storage_key, created_at`,
+             RETURNING id, file_name, file_size, mime_type, storage_key, thumbnail_storage_key, width, height, quarantine_status, created_at`,
             [attachmentId, workspaceId, principal.userId],
           );
           return res.rows[0]!;
         },
       );
+
+      if (deps.mediaDispatcher) {
+        try {
+          await deps.mediaDispatcher.enqueue({
+            attachmentId: completed.id,
+            workspaceId,
+            storageKey: completed.storage_key,
+            mimeType: completed.mime_type,
+          });
+        } catch (err) {
+          request.log.warn(
+            { err, attachmentId: completed.id },
+            "Failed to enqueue media processing job",
+          );
+        }
+      }
 
       const dto: AttachmentDto = {
         id: completed.id,
@@ -224,6 +244,12 @@ export const storageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
         fileSize: completed.file_size,
         mimeType: completed.mime_type,
         url: buildAttachmentUrl(completed.storage_key),
+        thumbnailUrl: completed.thumbnail_storage_key
+          ? buildAttachmentUrl(completed.thumbnail_storage_key)
+          : null,
+        width: completed.width,
+        height: completed.height,
+        quarantineStatus: completed.quarantine_status,
         createdAt: completed.created_at,
       };
 
@@ -331,6 +357,76 @@ export const storageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               requestId: request.id,
             },
           });
+        }
+      } else if (decodedKey.startsWith("ws-export--")) {
+        const exportWorkspaceId = decodedKey.split("--")[1];
+        const validWorkspaceId =
+          exportWorkspaceId && z.string().uuid().safeParse(exportWorkspaceId).success
+            ? exportWorkspaceId
+            : null;
+        if (!validWorkspaceId) {
+          return reply.status(404).send({
+            error: {
+              code: "NOT_FOUND",
+              message: "Workspace export file not found or expired",
+              requestId: request.id,
+            },
+          });
+        }
+        const wsExportFound = await withTenantContext(
+          pool,
+          { workspaceId: validWorkspaceId },
+          async (_tx, client) => {
+            const wsExportRes = await client.query<{ id: string }>(
+              `SELECT id FROM workspace_exports
+               WHERE storage_key = $1
+                 AND workspace_id = $2
+                 AND status = 'completed'
+                 AND expires_at > now()
+               LIMIT 1`,
+              [decodedKey, validWorkspaceId],
+            );
+            return wsExportRes.rows.length > 0;
+          },
+        );
+        if (!wsExportFound) {
+          return reply.status(404).send({
+            error: {
+              code: "NOT_FOUND",
+              message: "Workspace export file not found or expired",
+              requestId: request.id,
+            },
+          });
+        }
+      }
+
+      if (!decodedKey.startsWith("export--") && !decodedKey.startsWith("ws-export--")) {
+        const prefixWorkspaceId = decodedKey.split("--")[0];
+        if (prefixWorkspaceId && z.string().uuid().safeParse(prefixWorkspaceId).success) {
+          const quarantined = await withTenantContext(
+            pool,
+            { workspaceId: prefixWorkspaceId },
+            async (_tx, client) => {
+              const res = await client.query<{ quarantine_status: string }>(
+                `SELECT quarantine_status
+                 FROM attachments
+                 WHERE (storage_key = $1 OR thumbnail_storage_key = $1)
+                   AND workspace_id = $2
+                 LIMIT 1`,
+                [decodedKey, prefixWorkspaceId],
+              );
+              return res.rows[0]?.quarantine_status === "infected";
+            },
+          );
+          if (quarantined) {
+            return reply.status(403).send({
+              error: {
+                code: "ATTACHMENT_INFECTED",
+                message: "Attachment has been quarantined and cannot be served",
+                requestId: request.id,
+              },
+            });
+          }
         }
       }
 

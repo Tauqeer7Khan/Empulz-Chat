@@ -12,6 +12,7 @@ import {
   workspaceKeys,
   type WorkspaceDto,
 } from "../../lib/workspace-api";
+import { getWorkspaceBadgeTone } from "../../lib/workspace-colors";
 import { useAuthStore } from "../../stores/auth";
 import { useRealtimeStore } from "../../stores/realtime";
 import { useThemeStore } from "../../stores/theme";
@@ -108,11 +109,12 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
       <div className="flex flex-col items-center gap-2.5 w-full">
         {workspaces.map((ws, idx) => {
           const isActive = ws.id === activeWorkspaceId;
+          const badgeTone = getWorkspaceBadgeTone(ws.id || ws.name);
           return (
             <div key={ws.id} className="relative flex items-center justify-center w-full group">
               <span
                 aria-hidden="true"
-                className={`w-1 bg-indigo-500 rounded-r-full absolute left-0 transition-all duration-150 ${
+                className={`w-1 ${badgeTone.indicator} rounded-r-full absolute left-0 transition-all duration-150 ${
                   isActive
                     ? "h-8 opacity-100"
                     : "h-2 opacity-0 group-hover:h-5 group-hover:opacity-70"
@@ -129,9 +131,7 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
                 aria-label={ws.name}
                 title={ws.name}
                 className={`h-10 w-10 rounded-2xl flex items-center justify-center font-bold text-[13px] tracking-tight transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-                  isActive
-                    ? "bg-indigo-600 text-white shadow-xs ring-2 ring-indigo-400/70 rounded-xl"
-                    : "bg-white/[0.06] text-slate-200 hover:bg-white/[0.12] hover:text-white hover:rounded-xl"
+                  isActive ? badgeTone.active : badgeTone.inactive
                 }`}
               >
                 {getInitials(ws.name)}

@@ -25,6 +25,7 @@ import {
   workspaceIdParamSchema,
 } from "../openapi.js";
 import { recordTenantAuditLog } from "../workspaces/audit.js";
+import { getFrozenChannelIds } from "./moderation-store.js";
 import { channelEvents } from "../realtime/channel-events.js";
 import {
   CTRL_MEMBERSHIP_CHANNEL,
@@ -258,7 +259,7 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       preHandler: [requireAuth, requireWorkspaceMember],
     },
     async (request, reply) => {
-      const { workspaceId } = request.membership!;
+      const { workspaceId, role: workspaceRole } = request.membership!;
       const principal = request.principal!;
 
       const { channels, categories } = await withTenantContext(
@@ -404,7 +405,47 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             }
           }
 
-          const mappedChannels = rows.map((row) => {
+          const hasOverwritesRes = await client.query<{ has_ow: boolean; is_guest: boolean }>(
+            `SELECT
+               EXISTS (
+                 SELECT 1 FROM channel_permission_overwrites WHERE workspace_id = $1
+               ) AS has_ow,
+               COALESCE(
+                 (SELECT is_guest FROM workspace_members WHERE workspace_id = $1 AND user_id = $2 LIMIT 1),
+                 false
+               ) AS is_guest`,
+            [workspaceId, principal.userId],
+          );
+          let visibleRows = rows;
+          if (
+            (hasOverwritesRes.rows[0]?.has_ow || hasOverwritesRes.rows[0]?.is_guest) &&
+            !hasRole(workspaceRole, "admin")
+          ) {
+            const filtered: ChannelListRow[] = [];
+            for (const row of rows) {
+              if (row.type === "dm") {
+                filtered.push(row);
+                continue;
+              }
+              const access = await canAccessChannel(
+                client,
+                { userId: principal.userId, workspaceRole },
+                row.id,
+                "read",
+              );
+              if (access.allowed) {
+                filtered.push(row);
+              }
+            }
+            visibleRows = filtered;
+          }
+
+          const frozenIds = await getFrozenChannelIds(
+            valkey,
+            visibleRows.map((r) => r.id),
+          );
+
+          const mappedChannels = visibleRows.map((row) => {
             const isMember = Boolean(row.is_member);
             const hasUnread =
               isMember &&
@@ -464,6 +505,7 @@ export const channelRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               isAnnouncement: Boolean(row.is_announcement),
               isDefault: Boolean(row.is_default),
               slowModeSeconds: Number(row.slow_mode_seconds ?? 0),
+              isFrozen: frozenIds.has(row.id),
               position: Number(row.position ?? 0),
               createdBy: row.created_by,
               archivedAt: row.archived_at,

@@ -1,6 +1,7 @@
 import { useAuthStore } from "../stores/auth";
+import { API_BASE_URL, HEALTH_BASE_URL } from "./env";
 
-const API_BASE = import.meta.env.VITE_API_URL || "/api/v1";
+const API_BASE = API_BASE_URL;
 
 export interface HealthResponse {
   status: string;
@@ -35,7 +36,7 @@ export class ApiError extends Error {
 }
 
 export async function fetchHealth(): Promise<HealthResponse> {
-  const res = await fetch("/api/health");
+  const res = await fetch(`${HEALTH_BASE_URL}/health`, { credentials: "include" });
   if (!res.ok) {
     throw new Error(`Health check failed: HTTP ${res.status}`);
   }
@@ -43,7 +44,7 @@ export async function fetchHealth(): Promise<HealthResponse> {
 }
 
 export async function fetchReady(): Promise<ReadyResponse> {
-  const res = await fetch("/api/ready");
+  const res = await fetch(`${HEALTH_BASE_URL}/ready`, { credentials: "include" });
   if (!res.ok) {
     let message = `Readiness check failed: HTTP ${res.status}`;
     try {
@@ -69,8 +70,9 @@ export async function requestTokenRefresh(): Promise<string | null> {
 
   singleFlightRefreshPromise = (async () => {
     try {
-      const res = await fetch("/api/v1/auth/refresh", {
+      const res = await fetch(`${API_BASE}/auth/refresh`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
       });
 
@@ -158,6 +160,7 @@ export async function apiClient<T>(
   }
 
   const res = await fetch(url, {
+    credentials: "include",
     ...options,
     headers,
   });

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   index,
@@ -42,6 +43,7 @@ export const channels = pgTable(
     dmHash: text("dm_hash"),
     lastMessageId: uuid("last_message_id"),
     lastMessageAt: timestamp("last_message_at", { withTimezone: true, mode: "date" }),
+    lastSeq: bigint("last_seq", { mode: "number" }).default(0).notNull(),
     archivedAt: timestamp("archived_at", { withTimezone: true, mode: "date" }),
     archivedBy: uuid("archived_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),

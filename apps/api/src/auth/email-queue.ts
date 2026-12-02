@@ -1,6 +1,6 @@
 import { Queue, type JobsOptions } from "bullmq";
-import { Redis } from "ioredis";
 import { EMAIL_DELIVERY_QUEUE_NAME, type EmailDeliveryJobPayload } from "@empulz/shared";
+import { createBullMqValkeyClient } from "../realtime/valkey.js";
 
 export const DEFAULT_EMAIL_JOB_OPTIONS: JobsOptions = {
   attempts: 3,
@@ -21,11 +21,7 @@ export interface EmailDispatcher {
  * Creates a BullMQ Queue and dispatcher for outbound transactional emails.
  */
 export function createBullMqEmailDispatcher(valkeyUrl: string): EmailDispatcher {
-  const connection = new Redis(valkeyUrl, {
-    maxRetriesPerRequest: null,
-    enableReadyCheck: true,
-    lazyConnect: false,
-  });
+  const connection = createBullMqValkeyClient(valkeyUrl);
 
   const queue = new Queue<EmailDeliveryJobPayload>(EMAIL_DELIVERY_QUEUE_NAME, {
     connection,

@@ -95,3 +95,27 @@ export async function withInviteLookup<T>(
     client.release();
   }
 }
+
+/**
+ * Executes a callback with the passkey credential ID GUC set for unauthenticated WebAuthn lookup.
+ */
+export async function withPasskeyLookup<T>(
+  pool: Pool,
+  credentialId: string,
+  fn: (tx: NodePgDatabase<typeof schema>, client: PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT set_config('app.passkey_credential_id', $1, true)", [credentialId]);
+    const tx = drizzle(client, { schema });
+    const result = await fn(tx, client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}

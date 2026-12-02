@@ -1,6 +1,6 @@
 import { Queue, type JobsOptions } from "bullmq";
-import { Redis } from "ioredis";
 import { DATA_EXPORT_QUEUE_NAME, type DataExportJobPayload } from "@empulz/shared";
+import { createBullMqValkeyClient } from "../realtime/valkey.js";
 
 export const DEFAULT_DATA_EXPORT_JOB_OPTIONS: JobsOptions = {
   attempts: 3,
@@ -21,11 +21,7 @@ export interface DataExportDispatcher {
  * Creates a BullMQ Queue and dispatcher for background GDPR account data exports.
  */
 export function createBullMqDataExportDispatcher(valkeyUrl: string): DataExportDispatcher {
-  const connection = new Redis(valkeyUrl, {
-    maxRetriesPerRequest: null,
-    enableReadyCheck: true,
-    lazyConnect: false,
-  });
+  const connection = createBullMqValkeyClient(valkeyUrl);
 
   const queue = new Queue<DataExportJobPayload>(DATA_EXPORT_QUEUE_NAME, {
     connection,

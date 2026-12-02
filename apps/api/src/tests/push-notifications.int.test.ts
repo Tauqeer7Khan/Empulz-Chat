@@ -24,7 +24,10 @@ describe("Web Push Notifications & Offline Trigger Integration Tests (Phase 4.1)
   let appPool: pg.Pool;
   let valkey: Redis;
   let app: FastifyInstance;
-  const enqueuedJobs: PushNotificationJobPayload[] = [];
+  const enqueuedJobs: Array<{
+    payload: PushNotificationJobPayload;
+    options?: { delayMs?: number; jobId?: string };
+  }> = [];
   const baseConfig = getConfig();
   const config = { ...baseConfig, VALKEY_URL: testValkeyUrl };
 
@@ -43,8 +46,14 @@ describe("Web Push Notifications & Offline Trigger Integration Tests (Phase 4.1)
         valkey,
         config,
         pushDispatcher: {
-          enqueue: async (payload) => {
-            enqueuedJobs.push(payload);
+          enqueue: async (payload, options) => {
+            if (
+              options?.jobId &&
+              enqueuedJobs.some((existing) => existing.options?.jobId === options.jobId)
+            ) {
+              return;
+            }
+            enqueuedJobs.push({ payload, options });
           },
         },
       },
@@ -230,13 +239,15 @@ describe("Web Push Notifications & Offline Trigger Integration Tests (Phase 4.1)
     // Mark Charlie ONLINE via active WS socket score in Valkey; leave Bob OFFLINE
     await valkey.zadd(presenceKey(charlie.userId), Date.now() + 60_000, "ws-charlie-1");
 
-    // 1. Mention both Bob (offline) and Charlie (online) in #alerts -> pushes ONLY Bob
+    // 1. Mention both Bob (offline) and Charlie (online) in #alerts:
+    //    Bob gets delayMs=0, Charlie gets delayMs=45000, both get deterministic jobIds
+    const mentionClientMsgId = crypto.randomUUID();
     const mentionRes = await app.inject({
       method: "POST",
       url: `/api/v1/workspaces/${workspaceId}/channels/${channelId}/messages`,
       headers: authed(alice.token, true),
       payload: {
-        clientMsgId: crypto.randomUUID(),
+        clientMsgId: mentionClientMsgId,
         body: "Hey @Bob Offline and @Charlie Online please check deploy status",
         mentions: [bob.userId, charlie.userId],
       },
@@ -244,8 +255,11 @@ describe("Web Push Notifications & Offline Trigger Integration Tests (Phase 4.1)
     expect(mentionRes.statusCode).toBe(201);
     const parentMessageId = mentionRes.json().message.id as string;
 
-    expect(enqueuedJobs).toHaveLength(1);
-    expect(enqueuedJobs[0]).toMatchObject({
+    expect(enqueuedJobs).toHaveLength(2);
+    const bobJob = enqueuedJobs.find((j) => j.payload.userId === bob.userId);
+    const charlieJob = enqueuedJobs.find((j) => j.payload.userId === charlie.userId);
+
+    expect(bobJob?.payload).toMatchObject({
       type: "send_push",
       userId: bob.userId,
       title: "Alice Sender mentioned you in #alerts",
@@ -257,8 +271,36 @@ describe("Web Push Notifications & Offline Trigger Integration Tests (Phase 4.1)
         messageId: parentMessageId,
       },
     });
+    expect(bobJob?.options).toEqual({
+      delayMs: 0,
+      jobId: `push_${parentMessageId}_${bob.userId}`,
+    });
 
-    // 2. Thread reply mentioning offline Bob ALSO triggers offline push with parentId
+    expect(charlieJob?.payload).toMatchObject({
+      type: "send_push",
+      userId: charlie.userId,
+      title: "Alice Sender mentioned you in #alerts",
+    });
+    expect(charlieJob?.options).toEqual({
+      delayMs: 45_000,
+      jobId: `push_${parentMessageId}_${charlie.userId}`,
+    });
+
+    // Repeat send with same clientMsgId must NOT create duplicate push jobs
+    const repeatRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/workspaces/${workspaceId}/channels/${channelId}/messages`,
+      headers: authed(alice.token, true),
+      payload: {
+        clientMsgId: mentionClientMsgId,
+        body: "Hey @Bob Offline and @Charlie Online please check deploy status",
+        mentions: [bob.userId, charlie.userId],
+      },
+    });
+    expect(repeatRes.statusCode).toBe(200);
+    expect(enqueuedJobs).toHaveLength(2);
+
+    // 2. Thread reply mentioning offline Bob ALSO triggers offline push (delay 0) with parentId
     enqueuedJobs.length = 0;
     const replyRes = await app.inject({
       method: "POST",
@@ -273,12 +315,13 @@ describe("Web Push Notifications & Offline Trigger Integration Tests (Phase 4.1)
     });
     expect(replyRes.statusCode).toBe(201);
     expect(enqueuedJobs).toHaveLength(1);
-    expect(enqueuedJobs[0]?.data).toMatchObject({
+    expect(enqueuedJobs[0]?.payload.data).toMatchObject({
       url: `/w/${workspaceId}/c/${channelId}`,
       parentId: parentMessageId,
     });
+    expect(enqueuedJobs[0]?.options?.delayMs).toBe(0);
 
-    // 3. DM between Alice and offline Bob -> pushes Bob without requiring @mention
+    // 3. DM between Alice and offline Bob -> pushes Bob with delay 0 without requiring @mention
     const dmRes = await app.inject({
       method: "POST",
       url: `/api/v1/workspaces/${workspaceId}/dms`,
@@ -300,7 +343,7 @@ describe("Web Push Notifications & Offline Trigger Integration Tests (Phase 4.1)
     });
     expect(dmMsgRes.statusCode).toBe(201);
     expect(enqueuedJobs).toHaveLength(1);
-    expect(enqueuedJobs[0]).toMatchObject({
+    expect(enqueuedJobs[0]?.payload).toMatchObject({
       type: "send_push",
       userId: bob.userId,
       title: "Message from Alice Sender",
@@ -311,8 +354,9 @@ describe("Web Push Notifications & Offline Trigger Integration Tests (Phase 4.1)
         channelId: dmChannelId,
       },
     });
+    expect(enqueuedJobs[0]?.options?.delayMs).toBe(0);
 
-    // 4. DM between Alice and online Charlie -> does NOT enqueue push
+    // 4. DM between Alice and online Charlie -> enqueues delayed push (45_000ms) with deterministic jobId
     const dmCharlieRes = await app.inject({
       method: "POST",
       url: `/api/v1/workspaces/${workspaceId}/dms`,
@@ -323,7 +367,7 @@ describe("Web Push Notifications & Offline Trigger Integration Tests (Phase 4.1)
     const dmCharlieChannelId = dmCharlieRes.json().channel.id as string;
 
     enqueuedJobs.length = 0;
-    await app.inject({
+    const dmCharlieMsgRes = await app.inject({
       method: "POST",
       url: `/api/v1/workspaces/${workspaceId}/channels/${dmCharlieChannelId}/messages`,
       headers: authed(alice.token, true),
@@ -332,6 +376,18 @@ describe("Web Push Notifications & Offline Trigger Integration Tests (Phase 4.1)
         body: "Are you here?",
       },
     });
-    expect(enqueuedJobs).toHaveLength(0);
+    expect(dmCharlieMsgRes.statusCode).toBe(201);
+    const dmCharlieMsgId = dmCharlieMsgRes.json().message.id as string;
+    expect(enqueuedJobs).toHaveLength(1);
+    expect(enqueuedJobs[0]?.payload).toMatchObject({
+      type: "send_push",
+      userId: charlie.userId,
+      title: "Message from Alice Sender",
+      body: "Are you here?",
+    });
+    expect(enqueuedJobs[0]?.options).toEqual({
+      delayMs: 45_000,
+      jobId: `push_${dmCharlieMsgId}_${charlie.userId}`,
+    });
   });
 });

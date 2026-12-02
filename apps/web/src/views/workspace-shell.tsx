@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AtSign, Hash, Inbox, RefreshCw, WifiOff } from "lucide-react";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AtSign, Hash, Inbox, Loader2, RefreshCw, WifiOff } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { WorkspaceRail } from "../components/workspace/workspace-rail";
 import { ChannelSidebar } from "../components/workspace/channel-sidebar";
@@ -27,6 +27,7 @@ import {
   NETWORK_HEARTBEAT_INTERVAL_MS,
   useNetworkStore,
 } from "../lib/network";
+import { listMentionsReactions, listUnreads } from "../lib/messages-api";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import {
@@ -60,6 +61,7 @@ export function WorkspaceShell() {
   const setQuickSwitcherOpen = useUiStore((s) => s.setQuickSwitcherOpen);
   const mainNavFilter = useUiStore((s) => s.mainNavFilter);
   const setMainNavFilter = useUiStore((s) => s.setMainNavFilter);
+  const triggerJumpHighlight = useUiStore((s) => s.triggerJumpHighlight);
   const showToast = useUiStore((s) => s.showToast);
 
   const prevWorkspaceIdRef = useRef<string | undefined>(workspaceId);
@@ -140,6 +142,41 @@ export function WorkspaceShell() {
     enabled: Boolean(workspaceId),
     retry: false,
   });
+
+  const unreadsQuery = useInfiniteQuery({
+    queryKey: ["workspace", workspaceId ?? "", "unreads"],
+    queryFn: ({ pageParam }) =>
+      listUnreads(workspaceId!, {
+        cursor: typeof pageParam === "string" ? pageParam : undefined,
+        limit: 25,
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) =>
+      lastPage.hasMore ? (lastPage.nextCursor ?? undefined) : undefined,
+    enabled: Boolean(workspaceId && mainNavFilter === "unreads"),
+    retry: false,
+  });
+
+  const mentionsReactionsQuery = useInfiniteQuery({
+    queryKey: ["workspace", workspaceId ?? "", "mentions-reactions"],
+    queryFn: ({ pageParam }) =>
+      listMentionsReactions(workspaceId!, {
+        cursor: typeof pageParam === "string" ? pageParam : undefined,
+        limit: 25,
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) =>
+      lastPage.hasMore ? (lastPage.nextCursor ?? undefined) : undefined,
+    enabled: Boolean(workspaceId && mainNavFilter === "mentions"),
+    retry: false,
+  });
+
+  const unreadItems = (unreadsQuery.data?.pages.flatMap((p) => p?.items ?? []) ?? []).filter(
+    Boolean,
+  );
+  const mentionReactionItems = (
+    mentionsReactionsQuery.data?.pages.flatMap((p) => p?.items ?? []) ?? []
+  ).filter(Boolean);
 
   const channels = channelsQuery.data ?? [];
   const channelFromList = channelId ? channels.find((c) => c.id === channelId) : undefined;
@@ -305,43 +342,97 @@ export function WorkspaceShell() {
               </Button>
             </div>
 
-            {channels.filter((c) => c.hasUnread).length === 0 ? (
+            {unreadsQuery.isLoading ? (
+              <div className="flex items-center justify-center p-8 text-sm text-[var(--text-muted)]">
+                <Loader2 className="h-4 w-4 animate-spin mr-2 text-indigo-400" />
+                Loading unreads...
+              </div>
+            ) : unreadsQuery.isError ? (
+              <div
+                role="alert"
+                className="p-8 rounded-xl border border-dashed border-[var(--border-hairline)] text-center space-y-3"
+              >
+                <p className="text-sm text-danger">Failed to load unread channels.</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void unreadsQuery.refetch()}
+                  className="gap-1.5"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Retry
+                </Button>
+              </div>
+            ) : unreadItems.length === 0 ? (
               <div className="p-8 rounded-xl border border-dashed border-[var(--border-hairline)] text-center text-sm text-[var(--text-muted)]">
                 All caught up! Zero unread channels in {activeWorkspace.name}.
               </div>
             ) : (
               <div className="space-y-2">
-                {channels
-                  .filter((c) => c.hasUnread)
-                  .map((ch) => (
+                {unreadItems.map((item) => {
+                  const channelLabel =
+                    item.channelType === "dm"
+                      ? (item.otherUserDisplayName ?? "Direct Message")
+                      : `#${item.channelName ?? "channel"}`;
+                  return (
                     <div
-                      key={ch.id}
+                      key={item.channelId}
                       className="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex items-center justify-between gap-3"
                     >
-                      <div className="min-w-0">
-                        <div className="font-mono text-xs text-indigo-400 font-semibold">
-                          {ch.type === "dm"
-                            ? (ch.otherUser?.displayName ?? "Direct Message")
-                            : `#${ch.name}`}
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono text-xs text-indigo-400 font-semibold">
+                            {channelLabel}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-mono text-[11px] font-bold tabular-nums">
+                            {item.unreadCount} unread
+                          </span>
+                          {item.mentionCount > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white font-mono text-[11px] font-bold tabular-nums">
+                              @{item.mentionCount}
+                            </span>
+                          )}
+                          <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                            {new Date(item.latestCreatedAt).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </span>
                         </div>
-                        {ch.topic && (
-                          <div className="text-xs text-[var(--text-muted)] truncate mt-0.5">
-                            {ch.topic}
-                          </div>
-                        )}
+                        <div className="text-xs text-[var(--text-secondary)] truncate">
+                          {item.latestAuthorDisplayName ? (
+                            <span className="font-semibold text-[var(--text-primary)] mr-1.5">
+                              {item.latestAuthorDisplayName}:
+                            </span>
+                          ) : null}
+                          <span>{item.latestExcerpt || "Sent an attachment"}</span>
+                        </div>
                       </div>
                       <Button
                         size="sm"
                         variant="primary"
                         onClick={() => {
                           setMainNavFilter("channel");
-                          navigate(`/w/${workspaceId}/c/${ch.id}`);
+                          navigate(`/w/${workspaceId}/c/${item.channelId}`);
                         }}
                       >
                         Open →
                       </Button>
                     </div>
-                  ))}
+                  );
+                })}
+                {unreadsQuery.hasNextPage && (
+                  <div className="pt-2 flex justify-center">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={unreadsQuery.isFetchingNextPage}
+                      onClick={() => void unreadsQuery.fetchNextPage()}
+                    >
+                      {unreadsQuery.isFetchingNextPage ? "Loading..." : "Load more"}
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </main>
@@ -358,7 +449,8 @@ export function WorkspaceShell() {
                     Mentions &amp; Reactions Activity
                   </h1>
                   <p className="text-[12.5px] text-[var(--text-muted)]">
-                    Unread @mentions and @channel/@here broadcasts across {activeWorkspace.name}.
+                    @mentions, broadcasts, and reactions on your messages across{" "}
+                    {activeWorkspace.name}.
                   </p>
                 </div>
               </div>
@@ -367,41 +459,93 @@ export function WorkspaceShell() {
               </Button>
             </div>
 
-            {channels.filter((c) => (c.mentionCount ?? 0) > 0).length === 0 ? (
+            {mentionsReactionsQuery.isLoading ? (
+              <div className="flex items-center justify-center p-8 text-sm text-[var(--text-muted)]">
+                <Loader2 className="h-4 w-4 animate-spin mr-2 text-amber-400" />
+                Loading mentions &amp; reactions...
+              </div>
+            ) : mentionsReactionsQuery.isError ? (
+              <div
+                role="alert"
+                className="p-8 rounded-xl border border-dashed border-[var(--border-hairline)] text-center space-y-3"
+              >
+                <p className="text-sm text-danger">Failed to load mentions &amp; reactions.</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void mentionsReactionsQuery.refetch()}
+                  className="gap-1.5"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Retry
+                </Button>
+              </div>
+            ) : mentionReactionItems.length === 0 ? (
               <div className="p-8 rounded-xl border border-dashed border-[var(--border-hairline)] text-center text-sm text-[var(--text-muted)]">
-                No unread mentions right now.
+                No mentions or reactions yet.
               </div>
             ) : (
               <div className="space-y-2">
-                {channels
-                  .filter((c) => (c.mentionCount ?? 0) > 0)
-                  .map((ch) => (
+                {mentionReactionItems.map((item) => {
+                  const channelLabel =
+                    item.channelType === "dm"
+                      ? (item.otherUserDisplayName ?? "Direct Message")
+                      : `#${item.channelName ?? "channel"}`;
+                  return (
                     <div
-                      key={ch.id}
+                      key={item.id}
                       className="p-4 rounded-xl bg-[var(--bg-elevated)] border border-amber-500/25 flex items-center justify-between gap-3"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white font-mono text-[11px] font-bold tabular-nums">
-                          {ch.mentionCount}
-                        </span>
-                        <span className="font-mono text-xs text-amber-300 font-semibold truncate">
-                          {ch.type === "dm"
-                            ? (ch.otherUser?.displayName ?? "Direct Message")
-                            : `#${ch.name}`}
-                        </span>
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono text-xs text-amber-300 font-semibold">
+                            {channelLabel}
+                          </span>
+                          <span className="text-xs font-semibold text-[var(--text-primary)]">
+                            {item.actorDisplayName}
+                          </span>
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            {item.kind === "reaction"
+                              ? `reacted ${item.emoji ?? ""}`
+                              : "mentioned you"}
+                          </span>
+                          <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                            {new Date(item.occurredAt).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </span>
+                        </div>
+                        <div className="text-xs text-[var(--text-secondary)] truncate">
+                          {item.excerpt || "Message"}
+                        </div>
                       </div>
                       <Button
                         size="sm"
                         variant="primary"
                         onClick={() => {
+                          triggerJumpHighlight(item.messageId);
                           setMainNavFilter("channel");
-                          navigate(`/w/${workspaceId}/c/${ch.id}`);
+                          navigate(`/w/${workspaceId}/c/${item.channelId}`);
                         }}
                       >
-                        Jump to context →
+                        Jump to message →
                       </Button>
                     </div>
-                  ))}
+                  );
+                })}
+                {mentionsReactionsQuery.hasNextPage && (
+                  <div className="pt-2 flex justify-center">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={mentionsReactionsQuery.isFetchingNextPage}
+                      onClick={() => void mentionsReactionsQuery.fetchNextPage()}
+                    >
+                      {mentionsReactionsQuery.isFetchingNextPage ? "Loading..." : "Load more"}
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </main>

@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { hashPassword } from "../auth/argon2.js";
+import { allocateChannelSeq, appendChannelEvent } from "../realtime/channel-events.js";
 import { createSafeStorageKey, getDefaultStorageDir } from "../storage/storage-service.js";
 import { assertLocalhost, loadEnvIfPresent } from "./seed.js";
 
@@ -218,15 +219,17 @@ export async function runDemoSeed(targetUrl?: string): Promise<void> {
       if (existing.rows[0]) {
         return existing.rows[0].id;
       }
+      const seq = await allocateChannelSeq(client, m.channelId);
       const res = await client.query<{ id: string }>(
         `INSERT INTO messages (
-           id, workspace_id, channel_id, author_id, client_msg_id, kind, body, edited_at, deleted_at, created_at
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+           id, workspace_id, channel_id, seq, author_id, client_msg_id, kind, body, edited_at, deleted_at, created_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          RETURNING id`,
         [
           m.id,
           workspaceId,
           m.channelId,
+          seq,
           m.authorId,
           m.clientMsgId,
           m.kind,
@@ -236,6 +239,15 @@ export async function runDemoSeed(targetUrl?: string): Promise<void> {
           m.createdAt,
         ],
       );
+      await appendChannelEvent(client, {
+        workspaceId,
+        channelId: m.channelId,
+        seq,
+        type: "message.created",
+        messageId: res.rows[0]!.id,
+        actorUserId: m.authorId,
+        payload: { messageId: res.rows[0]!.id, kind: m.kind },
+      });
       return res.rows[0]!.id;
     };
 

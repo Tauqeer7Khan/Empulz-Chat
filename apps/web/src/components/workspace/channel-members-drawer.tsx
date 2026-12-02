@@ -19,6 +19,7 @@ import { useAuthStore } from "../../stores/auth";
 import { useUiStore } from "../../stores/ui";
 import { useRealtimeStore } from "../../stores/realtime";
 import { PresenceDot } from "./presence-dot";
+import { RolePill } from "./role-pill";
 
 interface ChannelMembersDrawerProps {
   workspaceId: string;
@@ -33,23 +34,6 @@ function getInitials(name: string): string {
     return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
   }
   return name.trim().slice(0, 2).toUpperCase() || "U";
-}
-
-function RolePill({ role }: { role: string }) {
-  const normalized = role.toLowerCase();
-  const tone =
-    normalized === "owner"
-      ? "bg-indigo-500/20 text-indigo-300 border-indigo-500/35"
-      : normalized === "admin"
-        ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-        : "bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-hairline)]";
-  return (
-    <span
-      className={`px-1.5 py-0.5 rounded font-mono text-[10px] uppercase tracking-wider font-semibold border ${tone}`}
-    >
-      {role}
-    </span>
-  );
 }
 
 export function ChannelMembersDrawer({

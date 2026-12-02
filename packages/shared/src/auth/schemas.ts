@@ -53,6 +53,7 @@ export const signupSchema = z
     email: emailSchema,
     password: passwordSchema,
     displayName: displayNameSchema,
+    turnstileToken: z.string().min(1).max(4096).optional(),
   })
   .strict();
 
@@ -62,6 +63,7 @@ export const loginSchema = z
   .object({
     email: emailSchema,
     password: z.string().min(1, "Password is required").max(128),
+    turnstileToken: z.string().min(1).max(4096).optional(),
   })
   .strict();
 
@@ -200,3 +202,55 @@ export const deleteAccountSchema = z
   .strict();
 
 export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
+
+export const cancelDeletionSchema = z
+  .object({
+    email: emailSchema,
+    password: z.string().min(1, "Password is required").max(128),
+  })
+  .strict();
+
+export type CancelDeletionInput = z.infer<typeof cancelDeletionSchema>;
+
+export const mfaTotpEnableSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, "Verification code must be 6 digits"),
+  })
+  .strict();
+
+export const mfaTotpDisableSchema = z
+  .object({
+    password: z.string().min(1, "Password is required").max(128),
+    code: z.string().trim().min(6, "Verification code is required").max(20),
+  })
+  .strict();
+
+export const mfaVerifySchema = z
+  .object({
+    mfaTicket: z.string().min(10, "Invalid MFA ticket"),
+    code: z.string().trim().min(6, "Verification code is required").max(20),
+    isRecoveryCode: z.boolean().optional().default(false),
+  })
+  .strict();
+
+export const passkeyRegisterVerifySchema = z
+  .object({
+    response: z.record(z.string(), z.unknown()),
+    name: z.string().trim().min(1).max(64).optional(),
+  })
+  .strict();
+
+export const passkeyAuthOptionsSchema = z
+  .object({
+    email: emailSchema.optional(),
+  })
+  .strict();
+
+export const passkeyAuthVerifySchema = z
+  .object({
+    response: z.record(z.string(), z.unknown()),
+  })
+  .strict();

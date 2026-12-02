@@ -1,5 +1,14 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, pgTable, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
 import { workspaces } from "./workspaces.js";
 
 export const roles = pgTable(
@@ -14,6 +23,7 @@ export const roles = pgTable(
     name: varchar("name", { length: 64 }).notNull(),
     color: varchar("color", { length: 16 }).default("#6366f1").notNull(),
     isMentionable: boolean("is_mentionable").default(false).notNull(),
+    permissionsBitwise: text("permissions_bitwise").default("0").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
   (table) => [

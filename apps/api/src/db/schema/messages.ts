@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   pgTable,
   uuid,
   text,
@@ -25,11 +26,12 @@ export const messages = pgTable(
       .references(() => workspaces.id, { onDelete: "cascade" })
       .notNull(),
     channelId: uuid("channel_id").notNull(),
+    seq: bigint("seq", { mode: "number" }).notNull(),
     authorId: uuid("author_id")
       .references(() => users.id, { onDelete: "cascade" })
       .notNull(),
     clientMsgId: uuid("client_msg_id").notNull(),
-    kind: text("kind").default("user").notNull(), // 'user' | 'system'
+    kind: text("kind").default("user").notNull(), // 'user' | 'system' | 'poll'
     body: text("body").notNull(),
     metadata: jsonb("metadata"),
     parentId: uuid("parent_id").references((): AnyPgColumn => messages.id, {
@@ -54,7 +56,7 @@ export const messages = pgTable(
       columns: [table.channelId, table.workspaceId],
       foreignColumns: [channels.id, channels.workspaceId],
     }).onDelete("cascade"),
-    check("messages_kind_check", sql`kind IN ('user', 'system')`),
+    check("messages_kind_check", sql`kind IN ('user', 'system', 'poll')`),
     check("messages_body_length_check", sql`char_length(body) <= 4000`),
   ],
 );

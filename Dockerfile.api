@@ -1,0 +1,37 @@
+# syntax=docker/dockerfile:1
+
+FROM node:24-alpine AS base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN corepack enable
+
+FROM base AS builder
+WORKDIR /app
+
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml tsconfig.base.json ./
+COPY packages/shared/package.json packages/shared/package.json
+COPY apps/api/package.json apps/api/package.json
+
+RUN pnpm install --frozen-lockfile --filter . --filter @empulz/api...
+
+COPY packages/shared packages/shared
+COPY apps/api apps/api
+
+RUN pnpm --filter @empulz/api typecheck && pnpm --filter @empulz/api build
+RUN pnpm --filter @empulz/api --prod --legacy deploy /prod/api
+
+FROM node:24-alpine AS runner
+WORKDIR /prod/api
+
+ENV NODE_ENV=production
+ENV PORT=3000
+
+RUN npm install -g tsx@4 && npm cache clean --force
+
+COPY --from=builder --chown=node:node /prod/api /prod/api
+COPY --from=builder --chown=node:node /app/apps/api/drizzle /prod/api/drizzle
+
+USER node
+EXPOSE 3000 8080
+
+CMD ["sh", "-c", "if [ -n \"${DATABASE_MIGRATION_URL:-}\" ]; then tsx src/db/migrate-prod.ts; fi && exec tsx src/server.ts"]

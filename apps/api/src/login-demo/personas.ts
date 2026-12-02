@@ -10,7 +10,7 @@ export type LoginDemoRoleKey = z.infer<typeof loginDemoRoleSchema>;
 
 export interface LoginDemoPersona {
   key: LoginDemoRoleKey;
-  label: "Owner" | "Admin" | "Moderator" | "Member";
+  label: "CEO" | "Admin" | "Moderator" | "Member";
   email: string;
   displayName: string;
   description: string;
@@ -19,7 +19,7 @@ export interface LoginDemoPersona {
 export const LOGIN_DEMO_PERSONAS: readonly LoginDemoPersona[] = [
   {
     key: "owner",
-    label: "Owner",
+    label: "CEO",
     email: "owner@empulz-demo.invalid",
     displayName: "Alex Mercer",
     description: "Workspace owner with full administrative and billing-free governance access",

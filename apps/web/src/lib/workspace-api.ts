@@ -31,6 +31,12 @@ export interface WorkspaceDto {
   createdAt: string;
 }
 
+export interface WorkspaceMemberCustomRoleDto {
+  id: string;
+  name: string;
+  color: string;
+}
+
 export interface WorkspaceMemberDto {
   id: string;
   displayName: string;
@@ -38,6 +44,7 @@ export interface WorkspaceMemberDto {
   role: WorkspaceRole;
   joinedAt: string;
   email?: string;
+  customRoles?: WorkspaceMemberCustomRoleDto[];
   customStatusText?: string | null;
   customStatusEmoji?: string | null;
   customStatusExpiresAt?: string | null;
@@ -104,6 +111,7 @@ export interface PublicOrPrivateChannelDto {
   isAnnouncement?: boolean;
   isDefault?: boolean;
   slowModeSeconds?: number;
+  isFrozen?: boolean;
   position?: number;
   createdBy: string;
   archivedAt: string | null;
@@ -888,4 +896,95 @@ export async function updateUserDndSchedule(
     },
   );
   return data.schedule;
+}
+
+export interface ChannelPermissionOverwriteDto {
+  id: string;
+  workspaceId: string;
+  channelId: string | null;
+  categoryId: string | null;
+  targetType: "role" | "user";
+  targetId: string;
+  allowPermissions: string;
+  denyPermissions: string;
+  createdAt: string;
+}
+
+export async function listChannelPermissions(
+  workspaceId: string,
+  channelId: string,
+): Promise<ChannelPermissionOverwriteDto[]> {
+  const data = await apiClient<{ overwrites: ChannelPermissionOverwriteDto[] }>(
+    `/workspaces/${workspaceId}/channels/${channelId}/permissions`,
+  );
+  return data.overwrites;
+}
+
+export async function upsertChannelPermissionOverwrite(
+  workspaceId: string,
+  channelId: string,
+  input: {
+    targetType: "role" | "user";
+    targetId: string;
+    categoryId?: string | null;
+    allowPermissions: string;
+    denyPermissions: string;
+  },
+): Promise<ChannelPermissionOverwriteDto> {
+  const data = await apiClient<{ overwrite: ChannelPermissionOverwriteDto }>(
+    `/workspaces/${workspaceId}/channels/${channelId}/permissions`,
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+    },
+  );
+  return data.overwrite;
+}
+
+export interface WorkspaceExportDto {
+  id: string;
+  workspaceId: string;
+  requesterId: string;
+  status: "pending" | "processing" | "completed" | "failed";
+  storageKey: string | null;
+  fileSizeBytes: number | null;
+  errorMessage: string | null;
+  downloadUrl: string | null;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export async function requestWorkspaceExport(workspaceId: string): Promise<WorkspaceExportDto> {
+  const data = await apiClient<{ export: WorkspaceExportDto }>(
+    `/workspaces/${workspaceId}/export`,
+    {
+      method: "POST",
+      body: JSON.stringify({}),
+    },
+  );
+  return data.export;
+}
+
+export async function getWorkspaceExportStatus(
+  workspaceId: string,
+): Promise<WorkspaceExportDto | null> {
+  const data = await apiClient<{ export: WorkspaceExportDto | null }>(
+    `/workspaces/${workspaceId}/export/status`,
+  );
+  return data.export;
+}
+
+export async function freezeChannel(
+  workspaceId: string,
+  channelId: string,
+  frozen: boolean,
+): Promise<{ id: string; workspaceId: string; isFrozen: boolean }> {
+  const data = await apiClient<{ channel: { id: string; workspaceId: string; isFrozen: boolean } }>(
+    `/workspaces/${workspaceId}/channels/${channelId}/freeze`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ frozen }),
+    },
+  );
+  return data.channel;
 }

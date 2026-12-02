@@ -9,8 +9,11 @@ import { ActiveSessionsCard } from "../components/auth/active-sessions-card";
 import { AccountDataExportCard } from "../components/auth/account-data-export-card";
 import { AUTH_LABEL_CLASS, AuthAlertBanner, authInputClass } from "../components/auth/auth-shell";
 import { ChangePasswordCard } from "../components/auth/change-password-card";
+import { PasskeysCard } from "../components/auth/passkeys-card";
+import { TwoFactorCard } from "../components/auth/two-factor-card";
 import { DeleteAccountCard } from "../components/auth/delete-account-card";
 import { PushNotificationsCard } from "../components/auth/push-notifications-card";
+import { GoogleCalendarSettings } from "../components/settings/google-calendar-settings";
 
 interface UpdateUserResponse {
   user: AuthUser;
@@ -203,11 +206,16 @@ export function ProfileView() {
         {/* 2. Active Multi-Device Sessions */}
         <ActiveSessionsCard />
 
-        {/* 3. Security Password Rotation & Web Push */}
+        {/* 3. Security Password Rotation, Two-Factor Authentication, Passkeys & Web Push */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
           <ChangePasswordCard />
+          <TwoFactorCard />
+          <PasskeysCard />
           <PushNotificationsCard />
         </div>
+
+        {/* 3b. Connected Integrations */}
+        <GoogleCalendarSettings />
 
         {/* 4. GDPR Data Export & Danger Zone */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">

@@ -1,4 +1,7 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import fastifyHelmet from "@fastify/helmet";
 import fastifyCors from "@fastify/cors";
@@ -7,7 +10,7 @@ import fastifySwagger from "@fastify/swagger";
 import fastifySwaggerUi from "@fastify/swagger-ui";
 import fastifyWebsocket from "@fastify/websocket";
 import type { Redis } from "ioredis";
-import { ZodError, WS_MAX_PAYLOAD_BYTES, type ServerEnv } from "@empulz/shared";
+import { ZodError, WS_MAX_PAYLOAD_BYTES, z, type ServerEnv } from "@empulz/shared";
 import {
   OPENAPI_TAGS,
   healthResponseSchema,
@@ -22,7 +25,14 @@ import { roleRoutes } from "./roles/routes.js";
 import { channelRoutes } from "./channels/routes.js";
 import { groupDmRoutes } from "./channels/group-dm-routes.js";
 import { canvasRoutes } from "./channels/canvas-routes.js";
+import { moderationRoutes } from "./channels/moderation-routes.js";
 import { messageRoutes } from "./messages/routes.js";
+import { pollsRoutes } from "./messages/polls-routes.js";
+import { scheduledRoutes } from "./messages/scheduled-routes.js";
+import {
+  createBullMqScheduledMessageDispatcher,
+  type ScheduledMessageDispatcher,
+} from "./messages/scheduled-queue.js";
 import { savedRemindersRoutes } from "./messages/saved-reminders-routes.js";
 import {
   createBullMqReminderDispatcher,
@@ -31,10 +41,13 @@ import {
 import { searchRoutes } from "./search/routes.js";
 import { githubIntegrationRoutes } from "./integrations/github-routes.js";
 import { googleIntegrationRoutes } from "./integrations/google-routes.js";
+import { userGoogleCalendarRoutes } from "./integrations/google/routes.js";
+import { genericUnfurlRoutes } from "./integrations/generic-unfurl-routes.js";
 import { webhookManagementRoutes } from "./integrations/webhooks-routes.js";
 import { publicWebhooksRoutes } from "./integrations/public-webhooks-routes.js";
 import { storageRoutes } from "./storage/routes.js";
 import type { StorageService } from "./storage/storage-service.js";
+import { createBullMqMediaDispatcher, type MediaDispatcher } from "./storage/media-queue.js";
 import { pushRoutes } from "./push/routes.js";
 import { notificationPreferencesRoutes } from "./push/notification-preferences-routes.js";
 import { createBullMqPushDispatcher, type PushDispatcher } from "./push/push-queue.js";
@@ -52,10 +65,16 @@ import {
   type DataExportDispatcher,
 } from "./auth/export-queue.js";
 import {
+  createBullMqWorkspaceExportDispatcher,
+  type WorkspaceExportDispatcher,
+} from "./workspaces/export-queue.js";
+import {
   createWsGatewayController,
   wsRoutes,
   type WsGatewayOptions,
 } from "./realtime/ws-gateway.js";
+import { createTracer, type SpanLike, type Tracer } from "./observability/otel.js";
+import { createErrorReporter, type ErrorReporter } from "./observability/sentry.js";
 
 export interface DatabaseDependency {
   query(
@@ -129,6 +148,11 @@ export interface AppDependencies {
   fetchImpl?: typeof fetch;
   storageDir?: string;
   storageService?: StorageService;
+  mediaDispatcher?: MediaDispatcher;
+  workspaceExportDispatcher?: WorkspaceExportDispatcher;
+  scheduledMessageDispatcher?: ScheduledMessageDispatcher;
+  tracer?: Tracer;
+  errorReporter?: ErrorReporter;
 }
 
 export interface BuildAppOptions {
@@ -209,6 +233,40 @@ async function checkValkey(valkey: ValkeyDependency): Promise<boolean> {
   }
 }
 
+async function checkMigrations(db: DatabaseDependency): Promise<number> {
+  let timeoutId: NodeJS.Timeout;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => reject(new Error("Migration check timed out")), 2000);
+  });
+  try {
+    const res = await Promise.race([
+      db.query("SELECT COUNT(*)::int AS count FROM drizzle.__drizzle_migrations"),
+      timeoutPromise,
+    ]);
+    const row = res.rows?.[0] as { count?: number | string } | undefined;
+    return Number(row?.count ?? 0);
+  } catch (err) {
+    const pgCode = (err as { code?: string } | null)?.code;
+    // Application role (empulz_app) may lack USAGE on schema drizzle (42501);
+    // only fall back to local journal count on permission-denied, not missing table/schema.
+    if (pgCode === "42501") {
+      try {
+        const journalPath = path.resolve(
+          path.dirname(fileURLToPath(import.meta.url)),
+          "../drizzle/meta/_journal.json",
+        );
+        const raw = JSON.parse(fs.readFileSync(journalPath, "utf8")) as { entries?: unknown[] };
+        return Array.isArray(raw.entries) ? raw.entries.length : 0;
+      } catch {
+        return 0;
+      }
+    }
+    return 0;
+  } finally {
+    clearTimeout(timeoutId!);
+  }
+}
+
 export async function buildApp(
   deps: AppDependencies,
   options?: BuildAppOptions,
@@ -251,34 +309,96 @@ export async function buildApp(
     reply.header("x-request-id", request.id);
   });
 
+  const tracer =
+    deps.tracer ??
+    createTracer({
+      endpoint: deps.config.OTEL_EXPORTER_OTLP_ENDPOINT,
+      serviceName: deps.config.OTEL_SERVICE_NAME,
+    });
+  const errorReporter =
+    deps.errorReporter ??
+    createErrorReporter({
+      dsn: deps.config.SENTRY_DSN,
+      serviceName: deps.config.OTEL_SERVICE_NAME,
+      logger: app.log,
+    });
+
+  if (tracer.enabled) {
+    const reqSpans = new WeakMap<object, SpanLike>();
+    app.addHook("onRequest", async (request) => {
+      reqSpans.set(
+        request,
+        tracer.startSpan("http.route", {
+          "http.method": request.method,
+          "http.route": request.routeOptions?.url ?? request.url.split("?")[0] ?? "/",
+        }),
+      );
+    });
+    app.addHook("onResponse", async (request, reply) => {
+      const span = reqSpans.get(request);
+      if (span) {
+        span.setAttribute("http.status_code", reply.statusCode);
+        span.end();
+      }
+    });
+  }
+
   // Security Headers via Helmet
   await app.register(fastifyHelmet);
 
   // Parse cookies (used for rotating HttpOnly refresh tokens)
   await app.register(fastifyCookie);
 
-  // CORS: allow ONLY WEB_ORIGIN, credentials true, no wildcard
+  const allowedOrigins = [
+    deps.config.WEB_ORIGIN,
+    ...(deps.config.CORS_ORIGIN
+      ? deps.config.CORS_ORIGIN.split(",")
+          .map((o) => o.trim())
+          .filter(Boolean)
+      : []),
+  ];
+
+  const isOriginAllowed = (origin: string): boolean => {
+    for (const pattern of allowedOrigins) {
+      if (pattern === origin) return true;
+      if (pattern.includes("*")) {
+        const escaped = pattern
+          .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+          .replace(/\*/g, "[a-zA-Z0-9-]+");
+        if (new RegExp(`^${escaped}$`).test(origin)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  // CORS: allow WEB_ORIGIN and configured CORS_ORIGIN entries, credentials true, no wildcard
   await app.register(fastifyCors, {
     origin: (origin, cb) => {
-      // Disallow mismatched origins (sends no Access-Control-Allow-Origin)
-      if (!origin || origin === deps.config.WEB_ORIGIN) {
+      if (!origin || isOriginAllowed(origin)) {
         cb(null, true);
       } else {
         cb(null, false);
       }
     },
     credentials: true,
+    exposedHeaders: ["set-cookie", "authorization", "x-request-id"],
   });
 
-  // Origin check hook: for POST/PUT/PATCH/DELETE, require Origin header === WEB_ORIGIN, else 403
-  // Exempt public incoming webhook ingestion endpoints (authenticated via webhook bearer token)
+  // Origin check hook: for POST/PUT/PATCH/DELETE, require Origin header matching allowed origins, else 403
+  // Exempt public incoming webhook ingestion and health probe endpoints
   app.addHook("preHandler", async (request, reply) => {
-    if (request.url.startsWith("/api/v1/webhooks/incoming/")) {
+    if (
+      request.url.startsWith("/api/v1/webhooks/incoming/") ||
+      request.url === "/health" ||
+      request.url.startsWith("/health/")
+    ) {
       return;
     }
     if (STATE_CHANGING_METHODS.has(request.method)) {
       const origin = request.headers.origin;
-      if (!origin || origin !== deps.config.WEB_ORIGIN) {
+      if (!origin || !isOriginAllowed(origin)) {
         return reply.status(403).send({
           error: {
             code: "FORBIDDEN",
@@ -333,6 +453,58 @@ export async function buildApp(
     }),
     async (_request, reply) => {
       return reply.status(200).send({ status: "ok" });
+    },
+  );
+
+  // GET /health/livez - Kubernetes/Docker liveness probe
+  app.get(
+    "/health/livez",
+    openApiDoc({
+      tags: ["System"],
+      summary: "Liveness probe (livez)",
+      response: { 200: healthResponseSchema },
+    }),
+    async (_request, reply) => {
+      return reply.status(200).send({ status: "alive" });
+    },
+  );
+
+  // GET /health/readyz - readiness probe (DB, Valkey, migrations)
+  app.get(
+    "/health/readyz",
+    openApiDoc({
+      tags: ["System"],
+      summary: "Readiness probe (readyz)",
+      response: {
+        200: z.object({
+          status: z.string(),
+          checks: z.object({
+            db: z.string(),
+            valkey: z.string(),
+            migrations: z.number().int(),
+          }),
+        }),
+      },
+    }),
+    async (_request, reply) => {
+      const [dbOk, valkeyOk] = await Promise.all([
+        tracer.traceAsync("db.query", { "db.statement": "SELECT 1" }, () => checkPostgres(deps.db)),
+        tracer.traceAsync("valkey.op", { "valkey.command": "PING" }, () =>
+          checkValkey(deps.valkey),
+        ),
+      ]);
+      const migrations = dbOk ? await checkMigrations(deps.db) : 0;
+
+      const checks = {
+        db: dbOk ? "healthy" : "unhealthy",
+        valkey: valkeyOk ? "healthy" : "unhealthy",
+        migrations,
+      };
+
+      if (dbOk && valkeyOk && migrations > 0) {
+        return reply.status(200).send({ status: "ready", checks });
+      }
+      return reply.status(503).send({ status: "unready", checks });
     },
   );
 
@@ -430,6 +602,13 @@ export async function buildApp(
     }
 
     // Any other error -> 500 generic message with NO stack or SQL in response body
+    void errorReporter.captureException(error, {
+      requestId: request.id,
+      tenantId: request.membership?.workspaceId,
+      route: request.url,
+      source: "http",
+    });
+
     return reply.status(500).send({
       error: {
         code: "INTERNAL_SERVER_ERROR",
@@ -464,6 +643,18 @@ export async function buildApp(
     !deps.calendarSyncScheduler && hasRealValkeyClient
       ? createBullMqCalendarSyncScheduler(deps.config.VALKEY_URL)
       : null;
+  const ownedMediaDispatcher =
+    !deps.mediaDispatcher && hasRealValkeyClient
+      ? createBullMqMediaDispatcher(deps.config.VALKEY_URL)
+      : null;
+  const ownedWorkspaceExportDispatcher =
+    !deps.workspaceExportDispatcher && hasRealValkeyClient
+      ? createBullMqWorkspaceExportDispatcher(deps.config.VALKEY_URL)
+      : null;
+  const ownedScheduledMessageDispatcher =
+    !deps.scheduledMessageDispatcher && hasRealValkeyClient
+      ? createBullMqScheduledMessageDispatcher(deps.config.VALKEY_URL)
+      : null;
   const effectiveDeps: AppDependencies = {
     ...deps,
     unfurlDispatcher: deps.unfurlDispatcher ?? ownedUnfurlDispatcher ?? undefined,
@@ -472,6 +663,11 @@ export async function buildApp(
     reminderDispatcher: deps.reminderDispatcher ?? ownedReminderDispatcher ?? undefined,
     pushDispatcher: deps.pushDispatcher ?? ownedPushDispatcher ?? undefined,
     calendarSyncScheduler: deps.calendarSyncScheduler ?? ownedCalendarSyncScheduler ?? undefined,
+    mediaDispatcher: deps.mediaDispatcher ?? ownedMediaDispatcher ?? undefined,
+    workspaceExportDispatcher:
+      deps.workspaceExportDispatcher ?? ownedWorkspaceExportDispatcher ?? undefined,
+    scheduledMessageDispatcher:
+      deps.scheduledMessageDispatcher ?? ownedScheduledMessageDispatcher ?? undefined,
   };
 
   // Auth, Workspace, Channel, Message & Integration routes mounted under /api/v1
@@ -487,11 +683,16 @@ export async function buildApp(
   await app.register(channelRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(groupDmRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(canvasRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(moderationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(messageRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(pollsRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(scheduledRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(savedRemindersRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(searchRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(githubIntegrationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(googleIntegrationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(userGoogleCalendarRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(genericUnfurlRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(webhookManagementRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(publicWebhooksRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(storageRoutes, { prefix: "/api/v1", deps: effectiveDeps });
@@ -530,6 +731,9 @@ export async function buildApp(
     await ownedReminderDispatcher?.close?.();
     await ownedPushDispatcher?.close?.();
     await ownedCalendarSyncScheduler?.close?.();
+    await ownedMediaDispatcher?.close?.();
+    await ownedWorkspaceExportDispatcher?.close?.();
+    await ownedScheduledMessageDispatcher?.close?.();
   });
 
   return app;

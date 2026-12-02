@@ -17,12 +17,15 @@ import {
   Pencil,
   Pin,
   Search,
+  Shield,
   UserPlus,
   Users,
   X,
 } from "lucide-react";
 import { hasRole, type WorkspaceRole } from "@empulz/shared";
 import { ChannelNotificationPopover } from "./channel-notification-popover";
+import { ChannelPermissionsModal } from "./channel-permissions-modal";
+import { UpcomingMeetingBanner } from "./upcoming-meeting-banner";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import {
@@ -36,14 +39,26 @@ import {
   type ChannelMessageCache,
   type MessageDto,
 } from "../../lib/message-cache";
-import { discardOutboxItem, enqueueOutboxMessage, retryOutboxItem } from "../../lib/outbox";
+import { discardOutboxItem, retryOutboxItem } from "../../lib/outbox";
+import {
+  flushAllHeldMessages,
+  holdMessageForUndo,
+  undoHeldMessage,
+  useUndoSendStore,
+} from "../../lib/undo-send";
 import {
   addReaction,
+  cancelScheduledMessage,
   catchUpChannelMessages,
+  createPoll,
+  createScheduledMessage,
   deleteMessage,
   editMessage,
+  listChannelEvents,
   listMessages,
   listPinnedMessages,
+  listScheduledMessages,
+  markMessageUnread,
   pinMessage,
   removeReaction,
   unpinMessage,
@@ -65,6 +80,7 @@ import {
 } from "../../lib/workspace-api";
 import { useAuthStore } from "../../stores/auth";
 import {
+  applyChannelReadState,
   channelTypingKey,
   clearActiveChannelContext,
   manualReconnectRealtime,
@@ -113,6 +129,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   const [isSavingTopic, setIsSavingTopic] = useState(false);
 
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
+  const [permissionsModalOpen, setPermissionsModalOpen] = useState(false);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
@@ -164,6 +181,15 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
     retry: false,
   });
   const pinnedCount = pinsQuery.data?.length ?? 0;
+
+  const [scheduledManagerOpen, setScheduledManagerOpen] = useState(false);
+  const scheduledMessagesQuery = useQuery({
+    queryKey: ["workspace", workspaceId, "channel", channel.id, "scheduled-messages"],
+    queryFn: () => listScheduledMessages(workspaceId, channel.id),
+    enabled: Boolean(workspaceId && channel.id && channel.isMember && !isDm),
+    retry: false,
+  });
+  const scheduledMessages = scheduledMessagesQuery.data ?? [];
 
   const savedMessagesQuery = useQuery({
     queryKey: workspaceKeys.savedMessages(workspaceId),
@@ -257,12 +283,27 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   const runCatchUp = useCallback(async () => {
     try {
       const current = queryClient.getQueryData<ChannelMessageCache>(cacheKey);
-      const next = await catchUpChannelMessages(current, workspaceId, channel.id);
+      const next = await catchUpChannelMessages(
+        current,
+        workspaceId,
+        channel.id,
+        listMessages,
+        listChannelEvents,
+        currentUserId,
+      );
       queryClient.setQueryData<ChannelMessageCache>(cacheKey, next);
     } catch {
       // Transient catch-up failure leaves existing cache intact
     }
-  }, [cacheKey, channel.id, queryClient, workspaceId]);
+  }, [cacheKey, channel.id, currentUserId, queryClient, workspaceId]);
+
+  // Catch up when switching back to a channel that already has cached lastSeenSeq
+  useEffect(() => {
+    const cached = queryClient.getQueryData<ChannelMessageCache>(cacheKey);
+    if (typeof cached?.lastSeenSeq === "number" && cached.lastSeenSeq > 0) {
+      void runCatchUp();
+    }
+  }, [cacheKey, queryClient, runCatchUp]);
 
   // Catch up after every WS reconnect
   useEffect(() => {
@@ -349,13 +390,48 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
     }
   };
 
+  const heldItems = useUndoSendStore((s) => s.items);
+  const heldClientMsgIds = useMemo(
+    () =>
+      new Set(
+        heldItems
+          .filter((item) => item.workspaceId === workspaceId && item.channelId === channel.id)
+          .map((item) => item.clientMsgId),
+      ),
+    [heldItems, workspaceId, channel.id],
+  );
+  const draftRestoreSeqRef = useRef(0);
+  const [restoredDraft, setRestoredDraft] = useState<{
+    id: number;
+    body: string;
+    attachments?: CachedMessage["attachments"];
+  } | null>(null);
+
+  useEffect(() => {
+    const flushNow = () => {
+      void flushAllHeldMessages(undefined, { keepalive: true });
+    };
+    window.addEventListener("pagehide", flushNow);
+    window.addEventListener("beforeunload", flushNow);
+    return () => {
+      window.removeEventListener("pagehide", flushNow);
+      window.removeEventListener("beforeunload", flushNow);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      void flushAllHeldMessages(workspaceId);
+    };
+  }, [workspaceId]);
+
   const handleSendMessage = (
     body: string,
     mentions: string[],
     attachmentIds?: string[],
     attachments?: CachedMessage["attachments"],
   ) => {
-    void enqueueOutboxMessage({
+    holdMessageForUndo({
       workspaceId,
       channelId: channel.id,
       authorId: currentUserId,
@@ -364,6 +440,14 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
       mentions,
       attachmentIds,
       attachments,
+      onRestoreDraft: (draft) => {
+        draftRestoreSeqRef.current += 1;
+        setRestoredDraft({
+          id: draftRestoreSeqRef.current,
+          body: draft.body,
+          attachments: draft.attachments,
+        });
+      },
     });
   };
 
@@ -817,6 +901,20 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
                       <span>Edit Topic</span>
                     </button>
                   )}
+                  {canManage && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setSettingsMenuOpen(false);
+                        setPermissionsModalOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <Shield className="h-3.5 w-3.5 text-indigo-400" />
+                      <span>Permissions</span>
+                    </button>
+                  )}
                   {canArchive && (
                     <button
                       type="button"
@@ -870,6 +968,24 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         </div>
       )}
 
+      <UpcomingMeetingBanner />
+
+      {scheduledMessages.length > 0 && (
+        <div className="px-6 py-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-hairline)] flex items-center justify-between text-xs">
+          <span className="text-[var(--text-secondary)]">
+            🕒 {scheduledMessages.length} scheduled{" "}
+            {scheduledMessages.length === 1 ? "message" : "messages"}
+          </span>
+          <button
+            type="button"
+            onClick={() => setScheduledManagerOpen(true)}
+            className="text-indigo-500 hover:underline font-medium cursor-pointer"
+          >
+            Manage
+          </button>
+        </div>
+      )}
+
       {/* Main Message List */}
       <MessageList
         key={`list-${channel.id}`}
@@ -885,12 +1001,18 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         members={membersQuery.data ?? []}
         initialLastReadId={channel.lastReadMessageId ?? null}
         hasInitialUnread={Boolean(channel.hasUnread || (channel.mentionCount ?? 0) > 0)}
+        heldClientMsgIds={heldClientMsgIds}
+        onUndoSend={(id) => {
+          undoHeldMessage(id);
+        }}
         onPinnedChange={(pinned) => {
           setIsPinnedAtBottom(pinned);
           setActiveChannelPinnedAtBottom(pinned);
         }}
         onReachedBottom={(latestId) => {
-          if (channel.hasUnread || (channel.mentionCount ?? 0) > 0) {
+          const isTabVisible =
+            typeof document === "undefined" || document.visibilityState === "visible";
+          if (isTabVisible && (channel.hasUnread || (channel.mentionCount ?? 0) > 0)) {
             scheduleMarkChannelRead(workspaceId, channel.id, latestId);
           }
         }}
@@ -905,6 +1027,35 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         }}
         onOpenThread={(messageId) => openThread(messageId)}
         onTogglePin={channel.isMember ? (msg) => void handleTogglePin(msg) : undefined}
+        onMarkUnread={
+          channel.isMember
+            ? async (msg) => {
+                try {
+                  const msgs = (messagesQuery.data?.messages ?? []).filter(
+                    (m) => !m.optimisticStatus,
+                  );
+                  if (msgs.length > 0) {
+                    markedEntryChannelRef.current = `${channel.id}:${msgs[msgs.length - 1]!.id}`;
+                  }
+                  const res = await markMessageUnread(workspaceId, channel.id, msg.id);
+                  applyChannelReadState(workspaceId, channel.id, {
+                    lastReadMessageId: res.lastReadMessageId,
+                    hasUnread: true,
+                    mentionCount: res.mentionCount,
+                    allowRewind: true,
+                  });
+                  await queryClient.invalidateQueries({
+                    queryKey: ["workspace", workspaceId, "unreads"],
+                  });
+                } catch (err) {
+                  showToast(
+                    err instanceof Error ? err.message : "Could not mark message as unread",
+                    "error",
+                  );
+                }
+              }
+            : undefined
+        }
         savedMessageIds={savedMessageIds}
         onToggleSave={
           channel.isMember
@@ -939,9 +1090,11 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         canUnarchive={canArchive}
         onUnarchive={() => setArchiveConfirmOpen(true)}
         isAnnouncement={Boolean(!isDm && channel.isAnnouncement)}
-        canPostInAnnouncement={canArchive}
+        canPostInAnnouncement={isAdminOrOwner}
+        isFrozen={Boolean(!isDm && channel.isFrozen)}
+        canPostInFrozen={isAdminOrOwner}
         slowModeSeconds={!isDm ? (channel.slowModeSeconds ?? 0) : 0}
-        isSlowModeExempt={canArchive}
+        isSlowModeExempt={isAdminOrOwner}
         isMember={channel.isMember}
         isJoining={isJoining}
         members={membersQuery.data ?? []}
@@ -950,7 +1103,93 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
           sendRealtimeTyping(workspaceId, channel.id);
         }}
         onJoinChannel={handleJoinChannel}
+        restoredDraft={restoredDraft}
         onSendMessage={handleSendMessage}
+        onCreatePoll={async (input) => {
+          const res = await createPoll(workspaceId, channel.id, input);
+          queryClient.setQueryData<ChannelMessageCache>(
+            messageKeys.channel(workspaceId, channel.id),
+            (prev) =>
+              applyServerEvent(
+                prev ?? EMPTY_MESSAGE_CACHE,
+                {
+                  v: 1,
+                  type: "message.created",
+                  workspaceId,
+                  channelId: channel.id,
+                  ts: res.message.createdAt,
+                  data: res.message,
+                },
+                currentUserId,
+              ),
+          );
+        }}
+        onScheduleMessage={
+          !isDm
+            ? async (msgBody, scheduledFor) => {
+                await createScheduledMessage(workspaceId, channel.id, {
+                  body: msgBody,
+                  scheduledFor,
+                });
+                await scheduledMessagesQuery.refetch();
+                showToast("Message scheduled");
+              }
+            : undefined
+        }
+      />
+
+      <Dialog open={scheduledManagerOpen} onOpenChange={setScheduledManagerOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Scheduled Messages</DialogTitle>
+            <DialogDescription>
+              Pending messages queued to be sent in #{displayName}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 max-h-72 overflow-y-auto py-2">
+            {scheduledMessages.map((sm) => (
+              <div
+                key={sm.id}
+                className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 flex items-start justify-between gap-3 text-xs"
+              >
+                <div className="space-y-1 min-w-0">
+                  <p className="text-[var(--text-primary)] break-words">{sm.body}</p>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Scheduled for {new Date(sm.scheduledFor).toLocaleString()}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={async () => {
+                    try {
+                      await cancelScheduledMessage(workspaceId, sm.id);
+                      await scheduledMessagesQuery.refetch();
+                      showToast("Scheduled message cancelled");
+                    } catch (err) {
+                      showToast(
+                        err instanceof Error ? err.message : "Could not cancel scheduled message",
+                        "error",
+                      );
+                    }
+                  }}
+                  className="text-rose-500 hover:text-rose-400 shrink-0 h-7 text-xs"
+                >
+                  Cancel
+                </Button>
+              </div>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <ChannelPermissionsModal
+        open={permissionsModalOpen}
+        onOpenChange={setPermissionsModalOpen}
+        workspaceId={workspaceId}
+        channelId={channel.id}
+        channelName={displayName}
       />
 
       {/* Archive / Unarchive Confirm Dialog */}

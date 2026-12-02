@@ -1,6 +1,6 @@
 import { Queue, type JobsOptions } from "bullmq";
-import { Redis } from "ioredis";
 import { MESSAGE_REMINDER_QUEUE_NAME, type MessageReminderJobPayload } from "@empulz/shared";
+import { createBullMqValkeyClient } from "../realtime/valkey.js";
 
 export const DEFAULT_REMINDER_JOB_OPTIONS: JobsOptions = {
   attempts: 3,
@@ -22,11 +22,7 @@ export interface ReminderDispatcher {
  * Creates a BullMQ Queue and dispatcher for delayed message reminder jobs.
  */
 export function createBullMqReminderDispatcher(valkeyUrl: string): ReminderDispatcher {
-  const connection = new Redis(valkeyUrl, {
-    maxRetriesPerRequest: null,
-    enableReadyCheck: true,
-    lazyConnect: false,
-  });
+  const connection = createBullMqValkeyClient(valkeyUrl);
 
   const queue = new Queue<MessageReminderJobPayload>(MESSAGE_REMINDER_QUEUE_NAME, {
     connection,

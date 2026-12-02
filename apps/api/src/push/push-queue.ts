@@ -1,6 +1,6 @@
 import { Queue, type JobsOptions } from "bullmq";
-import { Redis } from "ioredis";
 import { PUSH_DELIVERY_QUEUE_NAME, type PushNotificationJobPayload } from "@empulz/shared";
+import { createBullMqValkeyClient } from "../realtime/valkey.js";
 
 export const DEFAULT_PUSH_JOB_OPTIONS: JobsOptions = {
   attempts: 3,
@@ -12,8 +12,13 @@ export const DEFAULT_PUSH_JOB_OPTIONS: JobsOptions = {
   removeOnFail: 100,
 };
 
+export interface PushEnqueueOptions {
+  delayMs?: number;
+  jobId?: string;
+}
+
 export interface PushDispatcher {
-  enqueue(payload: PushNotificationJobPayload): Promise<void>;
+  enqueue(payload: PushNotificationJobPayload, options?: PushEnqueueOptions): Promise<void>;
   close?: () => Promise<void>;
 }
 
@@ -21,11 +26,7 @@ export interface PushDispatcher {
  * Creates a BullMQ Queue and dispatcher for outbound Web Push notifications.
  */
 export function createBullMqPushDispatcher(valkeyUrl: string): PushDispatcher {
-  const connection = new Redis(valkeyUrl, {
-    maxRetriesPerRequest: null,
-    enableReadyCheck: true,
-    lazyConnect: false,
-  });
+  const connection = createBullMqValkeyClient(valkeyUrl);
 
   const queue = new Queue<PushNotificationJobPayload>(PUSH_DELIVERY_QUEUE_NAME, {
     connection,
@@ -33,8 +34,14 @@ export function createBullMqPushDispatcher(valkeyUrl: string): PushDispatcher {
   });
 
   return {
-    async enqueue(payload: PushNotificationJobPayload): Promise<void> {
-      await queue.add(payload.type, payload);
+    async enqueue(
+      payload: PushNotificationJobPayload,
+      options?: PushEnqueueOptions,
+    ): Promise<void> {
+      await queue.add(payload.type, payload, {
+        ...(options?.delayMs && options.delayMs > 0 ? { delay: options.delayMs } : {}),
+        ...(options?.jobId ? { jobId: options.jobId } : {}),
+      });
     },
     async close(): Promise<void> {
       await queue.close();

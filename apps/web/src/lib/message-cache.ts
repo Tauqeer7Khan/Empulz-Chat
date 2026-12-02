@@ -2,6 +2,7 @@ import type {
   AttachmentDto,
   MessageUnfurlDto,
   ParsedMentionDto,
+  PollDto,
   SpecialMention,
 } from "@empulz/shared";
 import type { QueryClient } from "@tanstack/react-query";
@@ -18,13 +19,15 @@ export type { AttachmentDto, MessageUnfurlDto, ParsedMentionDto, SpecialMention 
 export interface MessageDto {
   id: string;
   channelId: string;
+  seq?: number;
   authorId: string;
   clientMsgId?: string;
   author: {
     displayName: string;
   };
-  kind: "user" | "system";
+  kind: "user" | "system" | "poll";
   body: string | null;
+  poll?: PollDto | null;
   parentId?: string | null;
   replyCount?: number;
   lastReplyAt?: string | null;
@@ -53,6 +56,25 @@ export interface CachedMessage extends MessageDto {
 export interface ChannelMessageCache {
   messages: CachedMessage[];
   hasMore: boolean;
+  lastSeenSeq?: number;
+}
+
+export interface ChannelEventDto {
+  id: string;
+  workspaceId: string;
+  channelId: string;
+  seq: number;
+  type:
+    | "message.created"
+    | "message.edited"
+    | "message.deleted"
+    | "reaction.added"
+    | "reaction.removed"
+    | "pin.changed";
+  messageId: string | null;
+  actorUserId: string | null;
+  payload: Record<string, unknown>;
+  createdAt: string;
 }
 
 export interface ThreadCache {
@@ -121,6 +143,29 @@ function sortAndPartition(messages: CachedMessage[]): CachedMessage[] {
   return [...confirmed, ...unresolved];
 }
 
+function computeMaxSeq(
+  messages: CachedMessage[],
+  ...extraSeqs: Array<number | undefined>
+): number | undefined {
+  let maxSeq: number | undefined;
+  for (const seq of extraSeqs) {
+    if (typeof seq === "number" && Number.isFinite(seq)) {
+      maxSeq = maxSeq === undefined ? seq : Math.max(maxSeq, seq);
+    }
+  }
+  for (const m of messages) {
+    if (typeof m.seq === "number" && Number.isFinite(m.seq)) {
+      maxSeq = maxSeq === undefined ? m.seq : Math.max(maxSeq, m.seq);
+    }
+  }
+  return maxSeq;
+}
+
+function withMaxSeq(cache: ChannelMessageCache, extraSeq?: number): ChannelMessageCache {
+  const lastSeenSeq = computeMaxSeq(cache.messages, cache.lastSeenSeq, extraSeq);
+  return lastSeenSeq !== undefined ? { ...cache, lastSeenSeq } : cache;
+}
+
 export function mergePage(
   existing: ChannelMessageCache | undefined,
   incomingMessages: MessageDto[],
@@ -158,9 +203,18 @@ export function mergePage(
     confirmedById.set(msg.id, { ...msg });
   }
 
+  const nextMessages = sortAndPartition([
+    ...confirmedById.values(),
+    ...unresolvedByClientId.values(),
+  ]);
+  const lastSeenSeq = computeMaxSeq(
+    nextMessages,
+    options?.replaceAll ? undefined : base.lastSeenSeq,
+  );
   return {
-    messages: sortAndPartition([...confirmedById.values(), ...unresolvedByClientId.values()]),
+    messages: nextMessages,
     hasMore: options?.hasMore ?? base.hasMore,
+    ...(lastSeenSeq !== undefined ? { lastSeenSeq } : {}),
   };
 }
 
@@ -215,10 +269,11 @@ export function resolveOptimisticMessage(
   const filtered = base.messages.filter(
     (m) => m.clientMsgId !== clientMsgId && m.id !== serverMessage.id,
   );
-  return {
+  const nextMessages = sortAndPartition([...filtered, { ...serverMessage }]);
+  return withMaxSeq({
     ...base,
-    messages: sortAndPartition([...filtered, { ...serverMessage }]),
-  };
+    messages: nextMessages,
+  });
 }
 
 export function markOptimisticFailed(
@@ -303,7 +358,21 @@ export function applyServerEvent(
   currentUserId: string,
 ): ChannelMessageCache {
   const base = existing ?? EMPTY_MESSAGE_CACHE;
+  const next = applyServerEventCore(base, frame, currentUserId);
+  const frameSeq =
+    typeof frame.seq === "number"
+      ? frame.seq
+      : typeof (frame.data as { seq?: unknown } | undefined)?.seq === "number"
+        ? (frame.data as { seq: number }).seq
+        : undefined;
+  return withMaxSeq(next, frameSeq);
+}
 
+function applyServerEventCore(
+  base: ChannelMessageCache,
+  frame: RealtimeIncomingFrame,
+  currentUserId: string,
+): ChannelMessageCache {
   if (frame.type === "message.created") {
     const incoming = frame.data as MessageDto | undefined;
     if (!incoming || !incoming.id || incoming.parentId) return base;
@@ -541,6 +610,112 @@ export function applyServerEvent(
   }
 
   return base;
+}
+
+/**
+ * Replays an ordered slice of `channel_events` onto the cached message list
+ * and advances `lastSeenSeq`.
+ */
+export function applyChannelEvents(
+  existing: ChannelMessageCache | undefined,
+  events: ChannelEventDto[],
+  currentUserId: string,
+): ChannelMessageCache {
+  let acc = existing ?? EMPTY_MESSAGE_CACHE;
+  for (const ev of events) {
+    const payload = ev.payload ?? {};
+    const targetMsgId =
+      ev.messageId ?? (typeof payload.messageId === "string" ? payload.messageId : undefined);
+
+    if (ev.type === "message.created") {
+      if (payload.message && typeof payload.message === "object") {
+        acc = applyServerEvent(
+          acc,
+          { type: "message.created", seq: ev.seq, ts: ev.createdAt, data: payload.message },
+          currentUserId,
+        );
+      } else {
+        acc = withMaxSeq(acc, ev.seq);
+      }
+      continue;
+    }
+
+    if (ev.type === "message.edited") {
+      if (targetMsgId) {
+        acc = applyServerEvent(
+          acc,
+          {
+            type: "message.updated",
+            seq: ev.seq,
+            ts: ev.createdAt,
+            data: {
+              id: targetMsgId,
+              ...(typeof payload.body === "string" ? { body: payload.body } : {}),
+              editedAt: typeof payload.editedAt === "string" ? payload.editedAt : ev.createdAt,
+            },
+          },
+          currentUserId,
+        );
+      } else {
+        acc = withMaxSeq(acc, ev.seq);
+      }
+      continue;
+    }
+
+    if (ev.type === "message.deleted") {
+      if (targetMsgId) {
+        acc = applyServerEvent(
+          acc,
+          {
+            type: "message.deleted",
+            seq: ev.seq,
+            ts: ev.createdAt,
+            data: { id: targetMsgId, deletedAt: ev.createdAt },
+          },
+          currentUserId,
+        );
+      } else {
+        acc = withMaxSeq(acc, ev.seq);
+      }
+      continue;
+    }
+
+    if (ev.type === "reaction.added" || ev.type === "reaction.removed") {
+      acc = applyServerEvent(
+        acc,
+        {
+          type: ev.type,
+          seq: ev.seq,
+          ts: ev.createdAt,
+          data: {
+            messageId: targetMsgId,
+            userId:
+              ev.actorUserId ?? (typeof payload.userId === "string" ? payload.userId : undefined),
+            emoji: typeof payload.emoji === "string" ? payload.emoji : undefined,
+          },
+        },
+        currentUserId,
+      );
+      continue;
+    }
+
+    if (ev.type === "pin.changed") {
+      const pinned = Boolean(payload.pinned);
+      acc = applyServerEvent(
+        acc,
+        {
+          type: pinned ? "message.pinned" : "message.unpinned",
+          seq: ev.seq,
+          ts: ev.createdAt,
+          data: pinned
+            ? { messageId: targetMsgId, pinnedAt: ev.createdAt, pinnedBy: ev.actorUserId }
+            : { messageId: targetMsgId },
+        },
+        currentUserId,
+      );
+    }
+  }
+  return acc;
 }
 
 export function applyThreadServerEvent(

@@ -14,14 +14,87 @@ export interface MemberJoinedEventPayload {
   userId: string;
 }
 
+export type ChannelEventType =
+  | "message.created"
+  | "message.edited"
+  | "message.deleted"
+  | "reaction.added"
+  | "reaction.removed"
+  | "pin.changed";
+
+export interface AppendChannelEventParams {
+  workspaceId: string;
+  channelId: string;
+  seq?: number;
+  type: ChannelEventType;
+  messageId?: string | null;
+  actorUserId?: string | null;
+  payload?: Record<string, unknown>;
+}
+
+/**
+ * Atomically increments `channels.last_seq` inside the caller's active transaction
+ * and returns the allocated per-channel monotonic sequence number.
+ */
+export async function allocateChannelSeq(
+  client: Pick<PoolClient, "query">,
+  channelId: string,
+): Promise<number> {
+  const res = await client.query<{ last_seq: string | number }>(
+    `UPDATE channels
+     SET last_seq = last_seq + 1
+     WHERE id = $1
+     RETURNING last_seq`,
+    [channelId],
+  );
+  const row = res.rows[0];
+  if (!row) {
+    throw new Error(`Channel ${channelId} not found when allocating seq`);
+  }
+  return Number(row.last_seq);
+}
+
+/**
+ * Appends an IDs-only event row to `channel_events` inside the caller's active transaction.
+ * Allocates a fresh per-channel `seq` when `params.seq` is not supplied.
+ */
+export async function appendChannelEvent(
+  client: Pick<PoolClient, "query">,
+  params: AppendChannelEventParams,
+): Promise<number> {
+  const seq = params.seq ?? (await allocateChannelSeq(client, params.channelId));
+  await client.query(
+    `INSERT INTO channel_events (
+       workspace_id,
+       channel_id,
+       seq,
+       type,
+       message_id,
+       actor_user_id,
+       payload
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+    [
+      params.workspaceId,
+      params.channelId,
+      seq,
+      params.type,
+      params.messageId ?? null,
+      params.actorUserId ?? null,
+      JSON.stringify(params.payload ?? {}),
+    ],
+  );
+  return seq;
+}
+
 export interface PublicMessageDto {
   id: string;
   channelId: string;
+  seq: number;
   authorId: string;
   author: {
     displayName: string;
   };
-  kind: "user" | "system";
+  kind: "user" | "system" | "poll";
   body: string | null;
   parentId?: string | null;
   replyCount?: number;
@@ -55,15 +128,17 @@ export const channelEvents = {
     payload: MemberJoinedEventPayload,
   ): Promise<PublicMessageDto | null> {
     const clientMsgId = crypto.randomUUID();
+    const seq = await allocateChannelSeq(client, payload.channelId);
     const res = await client.query(
       `WITH inserted AS (
-         INSERT INTO messages (workspace_id, channel_id, author_id, client_msg_id, kind, body)
-         VALUES ($1, $2, $3, $4, 'system', 'joined the channel')
-         RETURNING id, channel_id, author_id, kind, body, edited_at, deleted_at, created_at
+         INSERT INTO messages (workspace_id, channel_id, seq, author_id, client_msg_id, kind, body)
+         VALUES ($1, $2, $3, $4, $5, 'system', 'joined the channel')
+         RETURNING id, channel_id, seq, author_id, kind, body, edited_at, deleted_at, created_at
        )
        SELECT
          inserted.id,
          inserted.channel_id,
+         inserted.seq,
          inserted.author_id,
          inserted.kind,
          inserted.body,
@@ -73,15 +148,26 @@ export const channelEvents = {
          u.display_name AS author_display_name
        FROM inserted
        JOIN users u ON u.id = inserted.author_id`,
-      [payload.workspaceId, payload.channelId, payload.userId, clientMsgId],
+      [payload.workspaceId, payload.channelId, seq, payload.userId, clientMsgId],
     );
 
     const row = res.rows[0];
     if (!row) return null;
 
+    await appendChannelEvent(client, {
+      workspaceId: payload.workspaceId,
+      channelId: payload.channelId,
+      seq,
+      type: "message.created",
+      messageId: row.id,
+      actorUserId: row.author_id,
+      payload: { messageId: row.id, kind: row.kind },
+    });
+
     return {
       id: row.id,
       channelId: row.channel_id,
+      seq: Number(row.seq),
       authorId: row.author_id,
       author: { displayName: row.author_display_name },
       kind: row.kind,

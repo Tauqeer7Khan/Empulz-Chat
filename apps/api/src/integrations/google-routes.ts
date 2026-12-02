@@ -10,7 +10,9 @@ import {
   type GoogleDriveIntegrationStatusDto,
 } from "@empulz/shared";
 import type { AppDependencies, GoogleOAuthClient, GoogleOAuthExchangeResult } from "../app.js";
+import { handleUserGoogleCalendarCallback, isUserGoogleCalendarState } from "./google/routes.js";
 import { createRequireAuth } from "../auth/middleware.js";
+import { createBlockLoginDemoUserPreHandler } from "../login-demo/guard.js"; // LOGIN-DEMO (removable)
 import { createRequireWorkspaceMember } from "../authz/index.js";
 import { decryptOAuthToken, encryptOAuthToken } from "../crypto/token-crypto.js";
 import { publishWorkspaceEvent } from "../realtime/events.js";
@@ -131,6 +133,7 @@ export const googleIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
   const valkey = deps.valkey as unknown as Redis;
 
   const requireAuth = createRequireAuth(db, config.JWT_ACCESS_SECRET);
+  const blockLoginDemoUser = createBlockLoginDemoUserPreHandler(db); // LOGIN-DEMO (removable)
   const requireWorkspaceMember = createRequireWorkspaceMember(pool);
   const googleOAuth = deps.googleOAuth ?? createDefaultGoogleOAuthClient(deps.fetchImpl);
 
@@ -215,7 +218,7 @@ export const googleIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
         params: workspaceIdParamSchema,
         response: { 200: z.object({ authorizeUrl: z.string() }) },
       }),
-      preHandler: [requireAuth, requireWorkspaceMember],
+      preHandler: [requireAuth, blockLoginDemoUser, requireWorkspaceMember], // LOGIN-DEMO (removable)
     },
     async (request, reply) => {
       if (!isGoogleConfigured()) {
@@ -266,6 +269,10 @@ export const googleIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
     }),
     async (request, reply) => {
       const query = (request.query ?? {}) as { code?: string; state?: string; error?: string };
+
+      if (typeof query.state === "string" && isUserGoogleCalendarState(query.state)) {
+        return handleUserGoogleCalendarCallback(request, reply, deps);
+      }
 
       if (
         !query.state ||

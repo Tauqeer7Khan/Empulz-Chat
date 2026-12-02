@@ -55,6 +55,32 @@ export type CreateChannelCategoryInput = z.infer<typeof createChannelCategorySch
 export type UpdateChannelCategoryInput = z.infer<typeof updateChannelCategorySchema>;
 export type ChannelCategoryDto = z.infer<typeof channelCategoryDtoSchema>;
 
+export const SLOW_MODE_PRESETS = [0, 5, 10, 15, 30, 60, 300, 900, 3600] as const;
+
+export const freezeChannelSchema = z
+  .object({
+    frozen: z.boolean(),
+  })
+  .strict();
+export type FreezeChannelInput = z.infer<typeof freezeChannelSchema>;
+
+export const reportMessageSchema = z
+  .object({
+    reason: z.enum(["spam", "harassment", "inappropriate", "other"]),
+    details: z.string().trim().max(1000, "Details too long").optional(),
+  })
+  .strict();
+export type ReportMessageInput = z.infer<typeof reportMessageSchema>;
+
+export const resolveModerationReportSchema = z
+  .object({
+    action: z.enum(["dismiss", "delete_message", "warn_user", "delete_and_warn"]),
+    warnUser: z.boolean().optional(),
+    note: z.string().trim().max(1000, "Note too long").optional(),
+  })
+  .strict();
+export type ResolveModerationReportInput = z.infer<typeof resolveModerationReportSchema>;
+
 export const createChannelSchema = z
   .object({
     name: channelNameSchema,
@@ -95,6 +121,7 @@ export const sharedChannelDtoSchema = z.object({
   isDefault: z.boolean().optional(),
   isGroupDm: z.boolean().optional(),
   slowModeSeconds: z.number().int().optional(),
+  isFrozen: z.boolean().optional(),
   position: z.number().int().optional(),
   archivedAt: z.string().nullable(),
   archivedBy: z.string().uuid().nullable().optional(),

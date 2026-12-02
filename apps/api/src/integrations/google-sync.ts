@@ -1,6 +1,6 @@
 import { Queue } from "bullmq";
-import { Redis } from "ioredis";
 import type { Pool } from "pg";
+import { createBullMqValkeyClient } from "../realtime/valkey.js";
 import {
   GOOGLE_CALENDAR_SYNC_QUEUE_NAME,
   googleCalendarSyncJobSchema,
@@ -48,11 +48,7 @@ export interface CalendarSyncScheduler {
  * BullMQ repeatable job scheduler backed by Valkey.
  */
 export function createBullMqCalendarSyncScheduler(valkeyUrl: string): CalendarSyncScheduler {
-  const connection = new Redis(valkeyUrl, {
-    maxRetriesPerRequest: null,
-    enableReadyCheck: true,
-    lazyConnect: false,
-  });
+  const connection = createBullMqValkeyClient(valkeyUrl);
 
   const queue = new Queue<GoogleCalendarSyncJobPayload>(GOOGLE_CALENDAR_SYNC_QUEUE_NAME, {
     connection,

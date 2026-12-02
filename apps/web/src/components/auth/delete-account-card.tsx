@@ -91,17 +91,19 @@ export function DeleteAccountCard() {
               Danger Zone
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
-              Permanently delete and anonymize your account.
+              Schedule your account for permanent deletion after a 30-day grace period.
             </p>
           </div>
         </div>
 
         <div className="p-6 space-y-4">
           <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-            Deleting your account cannot be undone. Your profile will be anonymized to{" "}
-            <span className="font-semibold text-[var(--text-primary)]">Deleted User</span>, all
-            workspace and channel memberships will be removed, and every active session will be
-            revoked immediately. Authored messages remain visible for team continuity.
+            Your account will be scheduled for deletion with a{" "}
+            <span className="font-semibold text-[var(--text-primary)]">30-day grace period</span>{" "}
+            before permanent anonymization to{" "}
+            <span className="font-semibold text-[var(--text-primary)]">Deleted User</span>. All
+            active sessions are revoked immediately, and you can cancel deletion by signing back in
+            during those 30 days.
           </p>
 
           <div className="pt-1 flex justify-end">
@@ -137,7 +139,7 @@ export function DeleteAccountCard() {
                   Confirm Account Deletion
                 </h3>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  This action is permanent and irreversible.
+                  30-day grace period before permanent anonymization.
                 </p>
               </div>
             </div>
@@ -146,9 +148,9 @@ export function DeleteAccountCard() {
               {formError && <AuthAlertBanner variant="error" message={formError.message} />}
 
               <div className="rounded-lg border border-red-500/25 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300 leading-relaxed">
-                Your profile will be anonymized as <strong>Deleted User</strong>, your email and
-                credentials will be erased, all workspace memberships will be removed, and all open
-                sessions will be signed out immediately.
+                All active sessions will be signed out immediately. Your account will be permanently
+                anonymized as <strong>Deleted User</strong> after 30 days unless you sign back in
+                and reactivate it.
               </div>
 
               <div>

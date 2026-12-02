@@ -74,6 +74,46 @@ export const authSessionResponseSchema = z.object({
   user: userSummarySchema,
 });
 
+export const authLoginResponseSchema = z.union([
+  authSessionResponseSchema,
+  z.object({
+    mfaRequired: z.literal(true),
+    mfaTicket: z.string(),
+  }),
+]);
+
+export const mfaStatusResponseSchema = z.object({
+  totpEnabled: z.boolean(),
+  recoveryCodesRemaining: z.number().int().min(0),
+});
+
+export const mfaTotpSetupResponseSchema = z.object({
+  secret: z.string(),
+  otpauthUrl: z.string(),
+  qrCodeDataUrl: z.string(),
+});
+
+export const mfaTotpEnableResponseSchema = z.object({
+  enabled: z.literal(true),
+  recoveryCodes: z.array(z.string()),
+});
+
+export const passkeySummarySchema = z.object({
+  id: z.string().uuid(),
+  credentialId: z.string(),
+  name: z.string(),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+});
+
+export const passkeyListResponseSchema = z.object({
+  passkeys: z.array(passkeySummarySchema),
+});
+
+export const passkeyIdParamSchema = z.object({
+  passkeyId: z.string().uuid(),
+});
+
 export const sessionSummarySchema = z.object({
   id: z.string().uuid(),
   userAgent: z.string().nullable(),
@@ -193,6 +233,7 @@ export const roleDtoSchema = z.object({
   name: z.string(),
   color: z.string(),
   isMentionable: z.boolean(),
+  permissionsBitwise: z.string().optional(),
   createdAt: z.string(),
 });
 
@@ -341,15 +382,20 @@ export const attachmentDtoSchema = z.object({
   fileSize: z.number().int(),
   mimeType: z.string(),
   url: z.string(),
+  thumbnailUrl: z.string().nullable().optional(),
+  width: z.number().int().nullable().optional(),
+  height: z.number().int().nullable().optional(),
+  quarantineStatus: z.enum(["pending", "clean", "infected"]).optional(),
   createdAt: z.string(),
 });
 
 export const messageDtoSchema = z.object({
   id: z.string().uuid(),
   channelId: z.string().uuid(),
+  seq: z.number().int().positive(),
   authorId: z.string().uuid(),
   clientMsgId: z.string().uuid().optional(),
-  kind: z.enum(["user", "system"]),
+  kind: z.enum(["user", "system", "poll"]),
   body: z.string().nullable(),
   parentId: z.string().uuid().nullable().optional(),
   replyCount: z.number().int().optional(),
@@ -369,6 +415,95 @@ export const messageDtoSchema = z.object({
 export const pinMessageResponseSchema = z.object({
   ok: z.boolean(),
   message: messageDtoSchema,
+});
+
+export const channelEventDtoSchema = z.object({
+  id: z.string().uuid(),
+  workspaceId: z.string().uuid(),
+  channelId: z.string().uuid(),
+  seq: z.number().int().positive(),
+  type: z.enum([
+    "message.created",
+    "message.edited",
+    "message.deleted",
+    "reaction.added",
+    "reaction.removed",
+    "pin.changed",
+  ]),
+  messageId: z.string().uuid().nullable(),
+  actorUserId: z.string().uuid().nullable(),
+  payload: z.record(z.string(), z.unknown()),
+  createdAt: z.string(),
+});
+
+export const channelEventsResponseSchema = z.object({
+  events: z.array(channelEventDtoSchema),
+  nextAfterSeq: z.number().int().nonnegative().nullable(),
+  hasMore: z.boolean(),
+});
+
+export const messageEditDtoSchema = z.object({
+  id: z.string().uuid(),
+  messageId: z.string().uuid(),
+  previousBody: z.string(),
+  editedBy: z.string().uuid(),
+  editedByName: z.string(),
+  editedAt: z.string(),
+});
+
+export const messageEditsResponseSchema = z.object({
+  edits: z.array(messageEditDtoSchema),
+  nextCursor: z.string().uuid().nullable(),
+  hasMore: z.boolean(),
+});
+
+export const markUnreadResponseSchema = z.object({
+  lastReadMessageId: z.string().uuid().nullable(),
+  mentionCount: z.number().int().nonnegative(),
+});
+
+export const unreadChannelItemSchema = z.object({
+  channelId: z.string().uuid(),
+  channelName: z.string().nullable(),
+  channelType: z.enum(["public", "private", "dm"]),
+  isGroupDm: z.boolean(),
+  otherUserDisplayName: z.string().nullable(),
+  unreadCount: z.number().int().nonnegative(),
+  mentionCount: z.number().int().nonnegative(),
+  lastReadMessageId: z.string().uuid().nullable(),
+  latestMessageId: z.string().uuid(),
+  latestAuthorId: z.string().uuid().nullable(),
+  latestAuthorDisplayName: z.string().nullable(),
+  latestExcerpt: z.string(),
+  latestCreatedAt: z.string(),
+});
+
+export const unreadsResponseSchema = z.object({
+  items: z.array(unreadChannelItemSchema),
+  nextCursor: z.string().uuid().nullable(),
+  hasMore: z.boolean(),
+});
+
+export const mentionReactionItemSchema = z.object({
+  id: z.string().uuid(),
+  kind: z.enum(["mention", "reaction"]),
+  channelId: z.string().uuid(),
+  channelName: z.string().nullable(),
+  channelType: z.enum(["public", "private", "dm"]),
+  isGroupDm: z.boolean(),
+  otherUserDisplayName: z.string().nullable(),
+  messageId: z.string().uuid(),
+  actorId: z.string().uuid(),
+  actorDisplayName: z.string(),
+  emoji: z.string().nullable(),
+  excerpt: z.string(),
+  occurredAt: z.string(),
+});
+
+export const mentionsReactionsResponseSchema = z.object({
+  items: z.array(mentionReactionItemSchema),
+  nextCursor: z.string().nullable(),
+  hasMore: z.boolean(),
 });
 
 export const unpinMessageResponseSchema = z.object({

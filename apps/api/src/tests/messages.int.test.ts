@@ -255,10 +255,21 @@ describe("Messages Backend Integration Tests (DC-3a)", () => {
     // Insert 120 chronological messages with monotonically increasing UUIDv7 ids
     await withTenantContext(appPool, { workspaceId, userId: owner.userId }, async (_tx, client) => {
       for (let i = 1; i <= 120; i += 1) {
+        const seqRes = await client.query<{ last_seq: string | number }>(
+          `UPDATE channels SET last_seq = last_seq + 1 WHERE id = $1 RETURNING last_seq`,
+          [generalId],
+        );
         await client.query(
-          `INSERT INTO messages (id, workspace_id, channel_id, author_id, client_msg_id, kind, body)
-           VALUES (uuidv7(), $1, $2, $3, $4, 'user', $5)`,
-          [workspaceId, generalId, owner.userId, crypto.randomUUID(), `msg-${i}`],
+          `INSERT INTO messages (id, workspace_id, channel_id, seq, author_id, client_msg_id, kind, body)
+           VALUES (uuidv7(), $1, $2, $3, $4, $5, 'user', $6)`,
+          [
+            workspaceId,
+            generalId,
+            Number(seqRes.rows[0]!.last_seq),
+            owner.userId,
+            crypto.randomUUID(),
+            `msg-${i}`,
+          ],
         );
       }
     });

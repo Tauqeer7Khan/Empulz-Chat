@@ -4,6 +4,8 @@ export interface ToastMessage {
   id: number;
   message: string;
   variant: "info" | "error";
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
 export type MainNavFilter = "channel" | "unreads" | "mentions";
@@ -46,7 +48,11 @@ export interface UiState {
   setMainNavFilter: (filter: MainNavFilter) => void;
   setChannelMuted: (channelId: string, muted: boolean) => void;
   triggerJumpHighlight: (messageId: string | null) => void;
-  showToast: (message: string, variant?: "info" | "error") => void;
+  showToast: (
+    message: string,
+    variant?: "info" | "error",
+    action?: { label: string; onAction: () => void },
+  ) => void;
   dismissToast: () => void;
   setPendingInviteToken: (token: string | null) => void;
   clearPendingInviteToken: () => void;
@@ -157,9 +163,15 @@ export const useUiStore = create<UiState>((set) => ({
     }
   },
 
-  showToast: (message, variant = "info") =>
+  showToast: (message, variant = "info", action) =>
     set({
-      toast: { id: toastSeq++, message, variant },
+      toast: {
+        id: toastSeq++,
+        message,
+        variant,
+        actionLabel: action?.label,
+        onAction: action?.onAction,
+      },
     }),
 
   dismissToast: () => set({ toast: null }),

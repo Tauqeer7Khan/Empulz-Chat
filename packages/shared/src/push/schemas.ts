@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const PUSH_DELIVERY_QUEUE_NAME = "push_notifications";
+export const PUSH_ONLINE_DELAY_MS = 45_000 as const;
 
 // Valid P-256 ECDSA VAPID keypair used strictly in development and automated test environments.
 export const DEV_VAPID_PUBLIC_KEY =

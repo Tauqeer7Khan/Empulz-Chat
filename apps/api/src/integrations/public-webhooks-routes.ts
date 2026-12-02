@@ -5,6 +5,7 @@ import { ingestWebhookPayloadSchema, z } from "@empulz/shared";
 import type { AppDependencies } from "../app.js";
 import { createRateLimiter, type ValkeyRateLimitClient } from "../auth/rate-limiter.js";
 import { openApiDoc, webhookIngestParamSchema } from "../openapi.js";
+import { allocateChannelSeq, appendChannelEvent } from "../realtime/channel-events.js";
 import { publishWorkspaceEvent } from "../realtime/events.js";
 import { withTenantContext } from "../security/rls-context.js";
 import { hashWebhookToken } from "./webhook-tokens.js";
@@ -111,21 +112,32 @@ export const publicWebhooksRoutes: FastifyPluginAsync<{ deps: AppDependencies }>
             return { error: "CHANNEL_ARCHIVED" as const };
           }
 
-          const insRes = await client.query<{ id: string; created_at: Date }>(
+          const seq = await allocateChannelSeq(client, webhook.channel_id);
+          const insRes = await client.query<{ id: string; seq: string | number; created_at: Date }>(
             `INSERT INTO messages (
-               id, workspace_id, channel_id, author_id, client_msg_id, kind, body, metadata
-             ) VALUES ($1, $2, $3, $4, $5, 'user', $6, $7::jsonb)
-             RETURNING id, created_at`,
+               id, workspace_id, channel_id, seq, author_id, client_msg_id, kind, body, metadata
+             ) VALUES ($1, $2, $3, $4, $5, $6, 'user', $7, $8::jsonb)
+             RETURNING id, seq, created_at`,
             [
               messageId,
               webhook.workspace_id,
               webhook.channel_id,
+              seq,
               webhook.created_by,
               clientMsgId,
               body.text,
               JSON.stringify(botMetadata),
             ],
           );
+          await appendChannelEvent(client, {
+            workspaceId: webhook.workspace_id,
+            channelId: webhook.channel_id,
+            seq,
+            type: "message.created",
+            messageId,
+            actorUserId: webhook.created_by,
+            payload: { messageId, kind: "user", webhookId: webhook.id },
+          });
 
           await client.query(
             `UPDATE channels
@@ -139,6 +151,7 @@ export const publicWebhooksRoutes: FastifyPluginAsync<{ deps: AppDependencies }>
           ]);
 
           return {
+            seq,
             createdAt: new Date(insRes.rows[0]!.created_at).toISOString(),
           };
         },
@@ -172,6 +185,7 @@ export const publicWebhooksRoutes: FastifyPluginAsync<{ deps: AppDependencies }>
           data: {
             id: messageId,
             channelId: webhook.channel_id,
+            seq: result.seq,
             authorId: webhook.created_by,
             author: { displayName: botMetadata.webhook_name },
             kind: "user",

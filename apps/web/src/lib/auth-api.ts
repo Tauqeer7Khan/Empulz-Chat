@@ -108,8 +108,21 @@ export async function fetchDataExportStatus(): Promise<DataExportJobDto | null> 
 
 export async function deleteAccount(input: {
   currentPassword: string;
+}): Promise<VerificationActionResponse & { scheduledPurgeAt?: string }> {
+  return apiClient<VerificationActionResponse & { scheduledPurgeAt?: string }>(
+    "/auth/delete-account",
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export async function cancelAccountDeletion(input: {
+  email: string;
+  password: string;
 }): Promise<VerificationActionResponse> {
-  return apiClient<VerificationActionResponse>("/auth/delete-account", {
+  return apiClient<VerificationActionResponse>("/auth/cancel-deletion", {
     method: "POST",
     body: JSON.stringify(input),
   });

@@ -1,0 +1,36 @@
+# syntax=docker/dockerfile:1
+
+FROM node:24-alpine AS base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN corepack enable
+
+FROM base AS builder
+WORKDIR /app
+
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml tsconfig.base.json ./
+COPY packages/shared/package.json packages/shared/package.json
+COPY apps/api/package.json apps/api/package.json
+COPY apps/worker/package.json apps/worker/package.json
+
+RUN pnpm install --frozen-lockfile --filter . --filter @empulz/worker...
+
+COPY packages/shared packages/shared
+COPY apps/api apps/api
+COPY apps/worker apps/worker
+
+RUN pnpm --filter @empulz/worker typecheck && pnpm --filter @empulz/worker build
+RUN pnpm --filter @empulz/worker --prod --legacy deploy /prod/worker
+
+FROM node:24-alpine AS runner
+WORKDIR /prod/worker
+
+ENV NODE_ENV=production
+
+RUN npm install -g tsx@4 && npm cache clean --force
+
+COPY --from=builder --chown=node:node /prod/worker /prod/worker
+
+USER node
+
+CMD ["tsx", "src/index.ts"]

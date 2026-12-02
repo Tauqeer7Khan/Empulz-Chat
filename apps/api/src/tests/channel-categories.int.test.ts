@@ -57,7 +57,7 @@ describe("Phase 10.1 Channel Categories, Announcement Channels & Slow Mode Integ
     await adminClient.query(
       "TRUNCATE messages, channel_members, channels, channel_categories, sessions, audit_logs, workspace_invites, workspace_members, users, workspaces CASCADE",
     );
-    const keys = await valkey.keys("slowmode:*");
+    const keys = [...(await valkey.keys("slowmode:*")), ...(await valkey.keys("rl:slowmode:*"))];
     if (keys.length > 0) {
       await valkey.del(...keys);
     }

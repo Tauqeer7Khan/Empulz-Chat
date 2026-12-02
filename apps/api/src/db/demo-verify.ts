@@ -2,9 +2,9 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { Redis } from "ioredis";
 import { buildApp } from "../app.js";
 import { getConfig } from "../config.js";
+import { createValkeyClient } from "../realtime/valkey.js";
 import { assertLocalhost, loadEnvIfPresent } from "./seed.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -24,8 +24,8 @@ export async function runDemoVerify(): Promise<void> {
       `SELECT COUNT(*)::text AS count FROM drizzle.__drizzle_migrations`,
     );
     const migCount = Number(migRes.rows[0]?.count ?? "0");
-    if (migCount !== 29) {
-      throw new Error(`Expected 29 applied migrations, found ${migCount}`);
+    if (migCount !== 38) {
+      throw new Error(`Expected 38 applied migrations, found ${migCount}`);
     }
 
     const wsRes = await client.query<{ id: string }>(
@@ -67,7 +67,7 @@ export async function runDemoVerify(): Promise<void> {
   // Verify API readiness + Web build + pnpm check
   const config = getConfig();
   const pool = new pg.Pool({ connectionString: config.DATABASE_URL, max: 2 });
-  const valkey = new Redis(config.VALKEY_URL, { maxRetriesPerRequest: 3 });
+  const valkey = createValkeyClient(config.VALKEY_URL);
 
   const app = await buildApp({
     db: pool as unknown as Parameters<typeof buildApp>[0]["db"],
@@ -90,7 +90,7 @@ export async function runDemoVerify(): Promise<void> {
 
   // eslint-disable-next-line no-console
   console.log(
-    "Demo verification succeeded: DB=29 migrations, Acme Labs seeded, API ready, Web built, pnpm check EXIT=0.",
+    "Demo verification succeeded: DB=38 migrations, Acme Labs seeded, API ready, Web built, pnpm check EXIT=0.",
   );
 }
 

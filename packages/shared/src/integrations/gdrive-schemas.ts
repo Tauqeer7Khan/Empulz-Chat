@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const LINK_UNFURL_PROVIDERS = ["github", "gdrive"] as const;
+export const LINK_UNFURL_PROVIDERS = ["github", "gdrive", "generic"] as const;
 export const linkUnfurlProviderEnum = z.enum(LINK_UNFURL_PROVIDERS);
 export type LinkUnfurlProvider = z.infer<typeof linkUnfurlProviderEnum>;
 

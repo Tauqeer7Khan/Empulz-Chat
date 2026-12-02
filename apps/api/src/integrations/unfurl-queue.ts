@@ -1,9 +1,11 @@
 import { Queue, type JobsOptions } from "bullmq";
-import { Redis } from "ioredis";
+import { createBullMqValkeyClient } from "../realtime/valkey.js";
 import {
   GDRIVE_UNFURL_QUEUE_NAME,
+  GENERIC_UNFURL_QUEUE_NAME,
   GITHUB_UNFURL_QUEUE_NAME,
   type GDriveUnfurlJobPayload,
+  type GenericUnfurlJobPayload,
   type GitHubUnfurlJobPayload,
 } from "@empulz/shared";
 
@@ -20,6 +22,7 @@ export const DEFAULT_UNFURL_JOB_OPTIONS: JobsOptions = {
 export interface UnfurlDispatcher {
   enqueue(payload: GitHubUnfurlJobPayload): Promise<void>;
   enqueueGDrive?: (payload: GDriveUnfurlJobPayload) => Promise<void>;
+  enqueueGeneric?: (payload: GenericUnfurlJobPayload) => Promise<void>;
   close?: () => Promise<void>;
 }
 
@@ -27,11 +30,7 @@ export interface UnfurlDispatcher {
  * Creates BullMQ Queues and dispatchers for GitHub & Google Drive link unfurls backed by Valkey.
  */
 export function createBullMqUnfurlDispatcher(valkeyUrl: string): UnfurlDispatcher {
-  const connection = new Redis(valkeyUrl, {
-    maxRetriesPerRequest: null,
-    enableReadyCheck: true,
-    lazyConnect: false,
-  });
+  const connection = createBullMqValkeyClient(valkeyUrl);
 
   const githubQueue = new Queue<GitHubUnfurlJobPayload>(GITHUB_UNFURL_QUEUE_NAME, {
     connection,
@@ -39,6 +38,11 @@ export function createBullMqUnfurlDispatcher(valkeyUrl: string): UnfurlDispatche
   });
 
   const gdriveQueue = new Queue<GDriveUnfurlJobPayload>(GDRIVE_UNFURL_QUEUE_NAME, {
+    connection,
+    defaultJobOptions: DEFAULT_UNFURL_JOB_OPTIONS,
+  });
+
+  const genericQueue = new Queue<GenericUnfurlJobPayload>(GENERIC_UNFURL_QUEUE_NAME, {
     connection,
     defaultJobOptions: DEFAULT_UNFURL_JOB_OPTIONS,
   });
@@ -54,8 +58,13 @@ export function createBullMqUnfurlDispatcher(valkeyUrl: string): UnfurlDispatche
         jobId: `gdrive-unfurl-${payload.messageId}`,
       });
     },
+    async enqueueGeneric(payload: GenericUnfurlJobPayload): Promise<void> {
+      await genericQueue.add(GENERIC_UNFURL_QUEUE_NAME, payload, {
+        jobId: `generic-unfurl-${payload.messageId}`,
+      });
+    },
     async close(): Promise<void> {
-      await Promise.all([githubQueue.close(), gdriveQueue.close()]);
+      await Promise.all([githubQueue.close(), gdriveQueue.close(), genericQueue.close()]);
       await connection.quit();
     },
   };

@@ -4,6 +4,7 @@ export interface TenantAuditParams {
   workspaceId: string;
   action:
     | "workspace.created"
+    | "workspace.export_requested"
     | "invite.created"
     | "invite.revoked"
     | "invite.redeemed"
@@ -20,6 +21,8 @@ export interface TenantAuditParams {
     | "channel.member_added"
     | "channel.member_removed"
     | "channel.updated"
+    | "channel.frozen"
+    | "channel.unfrozen"
     | "canvas.updated"
     | "category.created"
     | "category.updated"
@@ -31,6 +34,9 @@ export interface TenantAuditParams {
     | "message.deleted"
     | "message.pinned"
     | "message.unpinned"
+    | "message.reported"
+    | "moderation.report_resolved"
+    | "user.warned"
     | "integration.github.connected"
     | "integration.github.disconnected"
     | "integration.google_calendar.connected"

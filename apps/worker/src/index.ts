@@ -1,25 +1,45 @@
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { Redis } from "ioredis";
-import { getConfig } from "@empulz/api/integrations";
+import { createErrorReporter, createTracer, getConfig } from "@empulz/api/integrations";
+import { createBullMqConnection, createWorkerValkeyClient } from "./bullmq.js";
 import {
+  createAccountPurgeWorker,
+  createCalendarDigestWorker,
+  createCalendarReminderWorker,
   createDataExportWorker,
   createEmailDeliveryWorker,
+  createGenericUnfurlWorker,
   createGitHubUnfurlWorker,
   createGoogleCalendarSyncWorker,
   createGoogleDriveUnfurlWorker,
+  createMediaProcessingWorker,
   createMessageReminderWorker,
   createPushNotificationWorker,
+  createScheduledMessageWorker,
+  createWorkspaceExportWorker,
+  registerAccountPurgeCron,
+  registerCalendarDigestCron,
+  registerCalendarReminderCron,
 } from "./worker.js";
 
 export {
+  createAccountPurgeWorker,
+  createCalendarDigestWorker,
+  createCalendarReminderWorker,
   createDataExportWorker,
   createEmailDeliveryWorker,
+  createGenericUnfurlWorker,
   createGitHubUnfurlWorker,
   createGoogleCalendarSyncWorker,
   createGoogleDriveUnfurlWorker,
+  createMediaProcessingWorker,
   createMessageReminderWorker,
   createPushNotificationWorker,
+  createScheduledMessageWorker,
+  createWorkspaceExportWorker,
+  registerAccountPurgeCron,
+  registerCalendarDigestCron,
+  registerCalendarReminderCron,
 } from "./worker.js";
 
 function writeLog(level: "info" | "warn" | "error", msg: string, obj?: unknown): void {
@@ -33,23 +53,30 @@ function writeLog(level: "info" | "warn" | "error", msg: string, obj?: unknown):
 
 export async function startWorker() {
   const config = getConfig();
+  const tracer = createTracer({
+    endpoint: config.OTEL_EXPORTER_OTLP_ENDPOINT,
+    serviceName: config.OTEL_SERVICE_NAME ?? "empulz-worker",
+  });
+  const errorReporter = createErrorReporter({
+    dsn: config.SENTRY_DSN,
+    serviceName: config.OTEL_SERVICE_NAME ?? "empulz-worker",
+    logger: {
+      error: (obj, msg) => writeLog("error", msg, obj),
+    },
+  });
 
   const db = new pg.Pool({
     connectionString: config.DATABASE_URL,
     max: 10,
   });
 
-  const valkey = new Redis(config.VALKEY_URL, {
-    maxRetriesPerRequest: 3,
-    enableReadyCheck: true,
-    lazyConnect: false,
-  });
+  const valkey = createWorkerValkeyClient(config.VALKEY_URL);
+  valkey.on("error", (err) => writeLog("error", "Worker Valkey connection error", err));
 
-  const queueConnection = new Redis(config.VALKEY_URL, {
-    maxRetriesPerRequest: null,
-    enableReadyCheck: true,
-    lazyConnect: false,
-  });
+  const queueConnection = createBullMqConnection(config.VALKEY_URL);
+  queueConnection.on("error", (err) =>
+    writeLog("error", "Worker BullMQ Redis connection error", err),
+  );
 
   const githubWorker = createGitHubUnfurlWorker({
     db,
@@ -137,9 +164,133 @@ export async function startWorker() {
     },
   });
 
+  const mediaWorker = createMediaProcessingWorker({
+    db,
+    config,
+    valkey,
+    connection: queueConnection,
+    logger: {
+      info: (obj, msg) => writeLog("info", msg ?? "", obj),
+      warn: (obj, msg) => writeLog("warn", msg, obj),
+      error: (obj, msg) => writeLog("error", msg, obj),
+    },
+  });
+
+  const genericUnfurlWorker = createGenericUnfurlWorker({
+    db,
+    valkey,
+    connection: queueConnection,
+    logger: {
+      info: (obj, msg) => writeLog("info", msg ?? "", obj),
+      warn: (obj, msg) => writeLog("warn", msg, obj),
+      error: (obj, msg) => writeLog("error", msg, obj),
+    },
+  });
+
+  const workspaceExportWorker = createWorkspaceExportWorker({
+    db,
+    valkey,
+    config,
+    connection: queueConnection,
+    logger: {
+      info: (obj, msg) => writeLog("info", msg ?? "", obj),
+      warn: (obj, msg) => writeLog("warn", msg, obj),
+      error: (obj, msg) => writeLog("error", msg, obj),
+    },
+  });
+
+  const accountPurgeWorker = createAccountPurgeWorker({
+    db,
+    connection: queueConnection,
+    logger: {
+      info: (obj, msg) => writeLog("info", msg ?? "", obj),
+      warn: (obj, msg) => writeLog("warn", msg, obj),
+      error: (obj, msg) => writeLog("error", msg, obj),
+    },
+  });
+  const accountPurgeQueue = await registerAccountPurgeCron(queueConnection);
+
+  const scheduledMessageWorker = createScheduledMessageWorker({
+    db,
+    valkey,
+    connection: queueConnection,
+    logger: {
+      info: (obj, msg) => writeLog("info", msg ?? "", obj),
+      warn: (obj, msg) => writeLog("warn", msg, obj),
+      error: (obj, msg) => writeLog("error", msg, obj),
+    },
+  });
+
+  const calendarReminderWorker = createCalendarReminderWorker({
+    db,
+    valkey,
+    connection: queueConnection,
+    logger: {
+      info: (obj, msg) => writeLog("info", msg ?? "", obj),
+      warn: (obj, msg) => writeLog("warn", msg, obj),
+      error: (obj, msg) => writeLog("error", msg, obj),
+    },
+  });
+  const calendarReminderQueue = await registerCalendarReminderCron(queueConnection);
+
+  const calendarDigestWorker = createCalendarDigestWorker({
+    db,
+    valkey,
+    connection: queueConnection,
+    logger: {
+      info: (obj, msg) => writeLog("info", msg ?? "", obj),
+      warn: (obj, msg) => writeLog("warn", msg, obj),
+      error: (obj, msg) => writeLog("error", msg, obj),
+    },
+  });
+  const calendarDigestQueue = await registerCalendarDigestCron(queueConnection);
+
+  for (const w of [
+    githubWorker,
+    calendarWorker,
+    emailWorker,
+    pushWorker,
+    gdriveWorker,
+    dataExportWorker,
+    reminderWorker,
+    mediaWorker,
+    genericUnfurlWorker,
+    workspaceExportWorker,
+    accountPurgeWorker,
+    scheduledMessageWorker,
+    calendarReminderWorker,
+    calendarDigestWorker,
+  ]) {
+    const jobSpans = new Map<string, ReturnType<typeof tracer.startSpan>>();
+    w.on("active", (job) => {
+      if (job.id) {
+        jobSpans.set(
+          job.id,
+          tracer.startSpan("bullmq.job", { "bullmq.queue": w.name, "bullmq.job_id": job.id }),
+        );
+      }
+    });
+    w.on("completed", (job) => {
+      if (job.id) {
+        jobSpans.get(job.id)?.end();
+        jobSpans.delete(job.id);
+      }
+    });
+    w.on("failed", (job, err) => {
+      if (job?.id) {
+        jobSpans.get(job.id)?.end(err);
+        jobSpans.delete(job.id);
+      }
+      void errorReporter.captureException(err, {
+        source: "worker",
+        jobName: w.name,
+      });
+    });
+  }
+
   writeLog(
     "info",
-    "Empulz Chat workers started (github-unfurl, gdrive-unfurl, google-calendar-sync, email_delivery, push_notifications, data_export, message-reminder-delivery).",
+    "Empulz Chat workers started (github-unfurl, gdrive-unfurl, google-calendar-sync, email_delivery, push_notifications, data_export, message-reminder-delivery, media_processing).",
   );
 
   let shuttingDown = false;
@@ -158,11 +309,21 @@ export async function startWorker() {
       await Promise.all([
         githubWorker.close(),
         gdriveWorker.close(),
+        genericUnfurlWorker.close(),
+        mediaWorker.close(),
         calendarWorker.close(),
         emailWorker.close(),
         pushWorker.close(),
         dataExportWorker.close(),
         reminderWorker.close(),
+        workspaceExportWorker.close(),
+        accountPurgeWorker.close(),
+        accountPurgeQueue.close(),
+        scheduledMessageWorker.close(),
+        calendarReminderWorker.close(),
+        calendarReminderQueue.close(),
+        calendarDigestWorker.close(),
+        calendarDigestQueue.close(),
       ]);
       await queueConnection.quit();
       await valkey.quit();
@@ -185,6 +346,13 @@ export async function startWorker() {
     pushWorker,
     dataExportWorker,
     reminderWorker,
+    workspaceExportWorker,
+    accountPurgeWorker,
+    scheduledMessageWorker,
+    calendarReminderWorker,
+    calendarDigestWorker,
+    mediaWorker,
+    genericUnfurlWorker,
     db,
     valkey,
     queueConnection,

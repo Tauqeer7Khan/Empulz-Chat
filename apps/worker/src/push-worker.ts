@@ -1,12 +1,15 @@
 import webpush from "web-push";
 import { Worker, type Job } from "bullmq";
 import type { Redis } from "ioredis";
+import type { Pool } from "pg";
+import { withTenantContext } from "@empulz/api/integrations";
 import {
   PUSH_DELIVERY_QUEUE_NAME,
   pushNotificationJobSchema,
   vapidConfigSchema,
   type PushNotificationJobPayload,
 } from "@empulz/shared";
+import { BULLMQ_LOW_OVERHEAD_WORKER_OPTIONS } from "./bullmq.js";
 
 export interface PushDatabaseDependency {
   query(
@@ -135,10 +138,57 @@ export async function processPushNotificationJob(
     typeof payload.data?.channelId === "string" ? payload.data.channelId : undefined;
   const workspaceId =
     typeof payload.data?.workspaceId === "string" ? payload.data.workspaceId : undefined;
+  const messageId =
+    typeof payload.data?.messageId === "string" ? payload.data.messageId : undefined;
   const hasMention = payload.data?.isMention === false ? false : true;
 
+  const queryTenant = async (
+    queryText: string,
+    values?: unknown[],
+  ): Promise<{ rows?: unknown[]; rowCount?: number | null }> => {
+    const maybePool = deps.db as unknown as Partial<Pool>;
+    if (workspaceId && typeof maybePool.connect === "function") {
+      return withTenantContext(
+        maybePool as Pool,
+        { workspaceId, userId: payload.userId },
+        async (_tx, client) => client.query(queryText, values),
+      );
+    }
+    return deps.db.query(queryText, values);
+  };
+
+  if (channelId && messageId) {
+    const stateRes = await queryTenant(
+      `SELECT
+         m.deleted_at,
+         cm.user_id AS member_user_id,
+         cm.last_read_message_id
+       FROM messages m
+       LEFT JOIN channel_members cm
+         ON cm.channel_id = m.channel_id AND cm.user_id = $2
+       WHERE m.id = $1 AND m.channel_id = $3
+       LIMIT 1`,
+      [messageId, payload.userId, channelId],
+    );
+    const stateRow = (stateRes.rows?.[0] ?? null) as {
+      deleted_at?: Date | string | null;
+      member_user_id?: string | null;
+      last_read_message_id?: string | null;
+    } | null;
+
+    if (!stateRow || stateRow.deleted_at !== null) {
+      return { sent: 0, removed: 0, total: 0 };
+    }
+    if (!stateRow.member_user_id) {
+      return { sent: 0, removed: 0, total: 0 };
+    }
+    if (stateRow.last_read_message_id && stateRow.last_read_message_id >= messageId) {
+      return { sent: 0, removed: 0, total: 0 };
+    }
+  }
+
   if (channelId) {
-    const prefRes = await deps.db.query(
+    const prefRes = await queryTenant(
       `SELECT level, muted_until
        FROM channel_notification_preferences
        WHERE user_id = $1 AND channel_id = $2`,
@@ -159,7 +209,7 @@ export async function processPushNotificationJob(
   }
 
   if (workspaceId) {
-    const dndRes = await deps.db.query(
+    const dndRes = await queryTenant(
       `SELECT start_time, end_time, timezone, is_enabled
        FROM user_dnd_schedules
        WHERE user_id = $1 AND workspace_id = $2`,
@@ -275,6 +325,7 @@ export function createPushNotificationWorker(
       });
     },
     {
+      ...BULLMQ_LOW_OVERHEAD_WORKER_OPTIONS,
       connection: options.connection,
       concurrency: options.concurrency ?? 5,
       autorun: options.autorun ?? true,

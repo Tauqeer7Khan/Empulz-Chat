@@ -12,11 +12,16 @@ import {
 } from "@empulz/shared";
 import type { AppDependencies, GitHubOAuthClient, GitHubOAuthExchangeResult } from "../app.js";
 import { createRequireAuth } from "../auth/middleware.js";
+import { createBlockLoginDemoUserPreHandler } from "../login-demo/guard.js"; // LOGIN-DEMO (removable)
 import { createRequireWorkspaceMember } from "../authz/index.js";
 import { decryptOAuthToken, encryptOAuthToken } from "../crypto/token-crypto.js";
 import { advanceChannelLastMessage } from "../messages/routes.js";
 import { publishWorkspaceEvent } from "../realtime/events.js";
-import type { PublicMessageDto } from "../realtime/channel-events.js";
+import {
+  allocateChannelSeq,
+  appendChannelEvent,
+  type PublicMessageDto,
+} from "../realtime/channel-events.js";
 import { withTenantContext } from "../security/rls-context.js";
 import {
   genericOkSchema,
@@ -193,6 +198,7 @@ export const githubIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
   const valkey = deps.valkey as unknown as Redis;
 
   const requireAuth = createRequireAuth(db, config.JWT_ACCESS_SECRET);
+  const blockLoginDemoUser = createBlockLoginDemoUserPreHandler(db); // LOGIN-DEMO (removable)
   const requireWorkspaceMember = createRequireWorkspaceMember(pool);
   const githubOAuth = deps.githubOAuth ?? createDefaultGitHubOAuthClient(deps.fetchImpl);
 
@@ -262,7 +268,7 @@ export const githubIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
         params: workspaceIdParamSchema,
         response: { 200: z.object({ authorizeUrl: z.string() }) },
       }),
-      preHandler: [requireAuth, requireWorkspaceMember],
+      preHandler: [requireAuth, blockLoginDemoUser, requireWorkspaceMember], // LOGIN-DEMO (removable)
     },
     async (request, reply) => {
       if (!isGitHubConfigured()) {
@@ -735,13 +741,27 @@ export const githubIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
             return { denial: "CHANNEL_ARCHIVED" as const };
           }
 
-          const insertRes = await client.query<{ id: string; created_at: Date }>(
-            `INSERT INTO messages (workspace_id, channel_id, author_id, client_msg_id, kind, body)
-             VALUES ($1, $2, $3, $4, 'user', $5)
-             RETURNING id, created_at`,
-            [workspaceId, body.channelId, principal.userId, clientMsgId, messageBody],
+          const seq = await allocateChannelSeq(client, body.channelId);
+          const insertRes = await client.query<{
+            id: string;
+            seq: string | number;
+            created_at: Date;
+          }>(
+            `INSERT INTO messages (workspace_id, channel_id, seq, author_id, client_msg_id, kind, body)
+             VALUES ($1, $2, $3, $4, $5, 'user', $6)
+             RETURNING id, seq, created_at`,
+            [workspaceId, body.channelId, seq, principal.userId, clientMsgId, messageBody],
           );
           const inserted = insertRes.rows[0]!;
+          await appendChannelEvent(client, {
+            workspaceId,
+            channelId: body.channelId,
+            seq,
+            type: "message.created",
+            messageId: inserted.id,
+            actorUserId: principal.userId,
+            payload: { messageId: inserted.id, kind: "user" },
+          });
 
           await advanceChannelLastMessage(client, body.channelId, inserted.id, inserted.created_at);
 
@@ -817,6 +837,7 @@ export const githubIntegrationRoutes: FastifyPluginAsync<{ deps: AppDependencies
           const publicMessage: PublicMessageDto = {
             id: inserted.id,
             channelId: body.channelId,
+            seq: Number(inserted.seq),
             authorId: principal.userId,
             author: { displayName: authorRes.rows[0]?.display_name ?? "Unknown User" },
             kind: "user",

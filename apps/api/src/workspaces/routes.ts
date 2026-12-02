@@ -16,6 +16,7 @@ import type { Redis } from "ioredis";
 import { getWorkspaceOnlineUsers } from "../realtime/presence.js";
 import type { AppDependencies } from "../app.js";
 import { createRequireAuth } from "../auth/middleware.js";
+import { createBlockLoginDemoUserPreHandler, isEmailInviteRequest } from "../login-demo/guard.js"; // LOGIN-DEMO (removable)
 import { createRateLimiter, type ValkeyRateLimitClient } from "../auth/rate-limiter.js";
 import {
   createRequireWorkspaceMember,
@@ -64,6 +65,8 @@ export const workspaceRoutes: FastifyPluginAsync<{
   const pool = db as unknown as Pool;
 
   const requireAuth = createRequireAuth(db, config.JWT_ACCESS_SECRET);
+  const blockLoginDemoUser = createBlockLoginDemoUserPreHandler(db); // LOGIN-DEMO (removable)
+  const blockLoginDemoEmailInvite = createBlockLoginDemoUserPreHandler(db, isEmailInviteRequest); // LOGIN-DEMO (removable)
   const requireWorkspaceMember = createRequireWorkspaceMember(pool);
 
   // Rate limiter for invite redemption: 20/hour per user and per IP (fail closed)
@@ -91,7 +94,7 @@ export const workspaceRoutes: FastifyPluginAsync<{
         body: createWorkspaceSchema,
         response: { 201: z.object({ workspace: workspaceDtoSchema }) },
       }),
-      preHandler: [requireAuth],
+      preHandler: [requireAuth, blockLoginDemoUser], // LOGIN-DEMO (removable)
     },
     async (request, reply) => {
       const principal = request.principal!;
@@ -334,9 +337,24 @@ export const workspaceRoutes: FastifyPluginAsync<{
                m.joined_at,
                m.custom_status_text,
                m.custom_status_emoji,
-               m.custom_status_expires_at
+               m.custom_status_expires_at,
+               cr.custom_roles
              FROM workspace_members m
              JOIN users u ON u.id = m.user_id
+             LEFT JOIN LATERAL (
+               SELECT COALESCE(
+                 json_agg(
+                   json_build_object('id', r.id, 'name', r.name, 'color', r.color)
+                   ORDER BY r.created_at ASC, r.name ASC
+                 ),
+                 '[]'::json
+               ) AS custom_roles
+               FROM member_roles mr
+               JOIN roles r
+                 ON r.id = mr.role_id AND r.workspace_id = mr.workspace_id
+               WHERE mr.workspace_id = m.workspace_id
+                 AND mr.user_id = m.user_id
+             ) cr ON true
              WHERE m.workspace_id = $1
              ORDER BY m.joined_at ASC`,
             [workspaceId],
@@ -356,12 +374,14 @@ export const workspaceRoutes: FastifyPluginAsync<{
             custom_status_text: string | null;
             custom_status_emoji: string | null;
             custom_status_expires_at: Date | null;
+            custom_roles?: Array<{ id: string; name: string; color: string }>;
           }) => ({
             id: r.user_id,
             displayName: r.display_name,
             avatarUrl: r.avatar_url,
             role: r.role,
             joinedAt: r.joined_at,
+            customRoles: Array.isArray(r.custom_roles) ? r.custom_roles : [],
             customStatusText: r.custom_status_text,
             customStatusEmoji: r.custom_status_emoji,
             customStatusExpiresAt: r.custom_status_expires_at
@@ -463,7 +483,12 @@ export const workspaceRoutes: FastifyPluginAsync<{
         body: z.union([createWorkspaceInviteSchema, createInviteSchema]),
         response: { 201: genericOkSchema },
       }),
-      preHandler: [requireAuth, requireWorkspaceMember, requireRole("admin")],
+      preHandler: [
+        requireAuth,
+        blockLoginDemoEmailInvite,
+        requireWorkspaceMember,
+        requireRole("admin"),
+      ], // LOGIN-DEMO (removable)
     },
     async (request, reply) => {
       const { workspaceId } = request.membership!;
@@ -1681,6 +1706,15 @@ export const workspaceRoutes: FastifyPluginAsync<{
         "ctrl:membership",
         JSON.stringify({ type: "member.removed", workspaceId, userId: targetUserId }),
       );
+      await valkey.publish?.(
+        "ctrl:membership",
+        JSON.stringify({
+          type: "member.evicted",
+          workspaceId,
+          userId: targetUserId,
+          reason: "kicked",
+        }),
+      );
 
       return reply.status(200).send({ status: "ok" });
     },
@@ -1835,6 +1869,181 @@ export const workspaceRoutes: FastifyPluginAsync<{
               : new Date(row.created_at).toISOString(),
         })),
         nextCursor,
+      });
+    },
+  );
+
+  // POST /workspaces/:workspaceId/export
+  fastify.post(
+    "/workspaces/:workspaceId/export",
+    {
+      ...openApiDoc({
+        tags: ["Workspaces"],
+        summary: "Request a workspace data export archive (owner/admin)",
+        params: workspaceIdParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, blockLoginDemoUser, requireWorkspaceMember, requireRole("admin")],
+    },
+    async (request, reply) => {
+      const workspaceId = request.membership!.workspaceId;
+      const userId = request.principal!.userId;
+
+      const created = await withTenantContext(
+        pool,
+        { workspaceId, userId },
+        async (_tx, client) => {
+          const recentRes = await client.query<{ id: string }>(
+            `SELECT id
+           FROM workspace_exports
+           WHERE workspace_id = $1
+             AND status != 'failed'
+             AND created_at > now() - interval '24 hours'
+           LIMIT 1`,
+            [workspaceId],
+          );
+          if (recentRes.rows.length > 0) {
+            return null;
+          }
+
+          const insertRes = await client.query<{
+            id: string;
+            workspace_id: string;
+            requester_id: string;
+            status: string;
+            storage_key: string | null;
+            file_size_bytes: string | number | null;
+            error_message: string | null;
+            expires_at: Date | string;
+            created_at: Date | string;
+          }>(
+            `INSERT INTO workspace_exports (workspace_id, requester_id, status, expires_at)
+           VALUES ($1, $2, 'pending', now() + interval '7 days')
+           RETURNING id, workspace_id, requester_id, status, storage_key, file_size_bytes, error_message, expires_at, created_at`,
+            [workspaceId, userId],
+          );
+
+          const row = insertRes.rows[0]!;
+          await recordTenantAuditLog(client, {
+            workspaceId,
+            actorId: userId,
+            action: "workspace.export_requested",
+            metadata: { exportId: row.id },
+            ipAddress: request.ip,
+          });
+          return row;
+        },
+      );
+
+      if (!created) {
+        return reply.status(429).send({
+          error: {
+            code: "RATE_LIMITED",
+            message: "A workspace export was already requested within the last 24 hours",
+            requestId: request.id,
+          },
+        });
+      }
+
+      if (deps.workspaceExportDispatcher) {
+        await deps.workspaceExportDispatcher.enqueue({
+          exportId: created.id,
+          workspaceId,
+          requesterId: userId,
+        });
+      }
+
+      return reply.status(200).send({
+        export: {
+          id: created.id,
+          workspaceId: created.workspace_id,
+          requesterId: created.requester_id,
+          status: created.status,
+          storageKey: created.storage_key,
+          fileSizeBytes:
+            created.file_size_bytes !== null && created.file_size_bytes !== undefined
+              ? Number(created.file_size_bytes)
+              : null,
+          errorMessage: created.error_message,
+          downloadUrl: null,
+          expiresAt:
+            created.expires_at instanceof Date
+              ? created.expires_at.toISOString()
+              : new Date(created.expires_at).toISOString(),
+          createdAt:
+            created.created_at instanceof Date
+              ? created.created_at.toISOString()
+              : new Date(created.created_at).toISOString(),
+        },
+      });
+    },
+  );
+
+  // GET /workspaces/:workspaceId/export/status
+  fastify.get(
+    "/workspaces/:workspaceId/export/status",
+    {
+      ...openApiDoc({
+        tags: ["Workspaces"],
+        summary: "Get latest workspace data export status (owner/admin)",
+        params: workspaceIdParamSchema,
+        response: { 200: genericOkSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember, requireRole("admin")],
+    },
+    async (request, reply) => {
+      const workspaceId = request.membership!.workspaceId;
+      const userId = request.principal!.userId;
+
+      const latest = await withTenantContext(pool, { workspaceId, userId }, async (_tx, client) => {
+        const res = await client.query<{
+          id: string;
+          workspace_id: string;
+          requester_id: string;
+          status: string;
+          storage_key: string | null;
+          file_size_bytes: string | number | null;
+          error_message: string | null;
+          expires_at: Date | string;
+          created_at: Date | string;
+        }>(
+          `SELECT id, workspace_id, requester_id, status, storage_key, file_size_bytes, error_message, expires_at, created_at
+           FROM workspace_exports
+           WHERE workspace_id = $1
+           ORDER BY created_at DESC, id DESC
+           LIMIT 1`,
+          [workspaceId],
+        );
+        return res.rows[0] ?? null;
+      });
+
+      return reply.status(200).send({
+        export: latest
+          ? {
+              id: latest.id,
+              workspaceId: latest.workspace_id,
+              requesterId: latest.requester_id,
+              status: latest.status,
+              storageKey: latest.storage_key,
+              fileSizeBytes:
+                latest.file_size_bytes !== null && latest.file_size_bytes !== undefined
+                  ? Number(latest.file_size_bytes)
+                  : null,
+              errorMessage: latest.error_message,
+              downloadUrl:
+                latest.status === "completed" && latest.storage_key
+                  ? `/api/v1/storage/files/${encodeURIComponent(latest.storage_key)}`
+                  : null,
+              expiresAt:
+                latest.expires_at instanceof Date
+                  ? latest.expires_at.toISOString()
+                  : new Date(latest.expires_at).toISOString(),
+              createdAt:
+                latest.created_at instanceof Date
+                  ? latest.created_at.toISOString()
+                  : new Date(latest.created_at).toISOString(),
+            }
+          : null,
       });
     },
   );

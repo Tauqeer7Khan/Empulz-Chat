@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import {
   GetObjectCommand,
   HeadObjectCommand,
@@ -45,7 +46,28 @@ function isNotFoundS3Error(err: unknown): boolean {
 }
 
 /**
- * Creates an S3 / Cloudflare R2 compatible StorageService generating presigned PutObject/GetObject URLs.
+ * Builds an S3ClientConfig supporting AWS S3, Cloudflare R2, MinIO, and Supabase Storage
+ * (`https://<project-ref>.supabase.co/storage/v1/s3`) with path-style URLs for custom endpoints.
+ */
+export function buildS3ClientConfig(config: S3StorageConfig) {
+  const endpoint = config.endpoint?.trim().replace(/\/+$/, "");
+  return {
+    region: config.region ?? "auto",
+    ...(endpoint
+      ? {
+          endpoint,
+          forcePathStyle: config.forcePathStyle ?? true,
+        }
+      : {}),
+    credentials: {
+      accessKeyId: config.accessKeyId,
+      secretAccessKey: config.secretAccessKey,
+    },
+  };
+}
+
+/**
+ * Creates an S3 / Cloudflare R2 / Supabase Storage compatible StorageService generating presigned PutObject/GetObject URLs.
  */
 export function createS3StorageService(
   config: S3StorageConfig,
@@ -54,21 +76,7 @@ export function createS3StorageService(
     presignFn?: S3PresignerFn;
   },
 ): StorageService {
-  const client =
-    deps?.s3Client ??
-    new S3Client({
-      region: config.region ?? "auto",
-      ...(config.endpoint
-        ? {
-            endpoint: config.endpoint,
-            forcePathStyle: config.forcePathStyle ?? true,
-          }
-        : {}),
-      credentials: {
-        accessKeyId: config.accessKeyId,
-        secretAccessKey: config.secretAccessKey,
-      },
-    });
+  const client = deps?.s3Client ?? new S3Client(buildS3ClientConfig(config));
 
   const presign: S3PresignerFn = deps?.presignFn ?? ((c, cmd, opts) => getSignedUrl(c, cmd, opts));
 
@@ -164,8 +172,36 @@ export function createS3StorageService(
       }
     },
 
-    async openDownload() {
-      return null;
+    async openDownload(storageKey: string) {
+      if (!isValidStorageKey(storageKey)) {
+        return null;
+      }
+      try {
+        const res = await client.send(
+          new GetObjectCommand({
+            Bucket: config.bucket,
+            Key: storageKey,
+          }),
+        );
+        if (!res.Body) {
+          return null;
+        }
+        const stream =
+          res.Body instanceof Readable
+            ? res.Body
+            : Readable.fromWeb(res.Body.transformToWebStream() as never);
+        return {
+          stream,
+          mimeType: res.ContentType ?? "application/octet-stream",
+          fileName: storageKey,
+          size: typeof res.ContentLength === "number" ? res.ContentLength : 0,
+        };
+      } catch (err) {
+        if (isNotFoundS3Error(err)) {
+          return null;
+        }
+        throw err;
+      }
     },
   };
 }

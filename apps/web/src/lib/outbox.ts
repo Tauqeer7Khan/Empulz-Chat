@@ -44,6 +44,7 @@ export interface EnqueueOutboxInput {
   attachmentIds?: string[];
   attachments?: AttachmentDto[];
   createdAt?: string;
+  keepalive?: boolean;
 }
 
 export type OutboxSenderFn = (
@@ -54,6 +55,7 @@ export type OutboxSenderFn = (
     body: string;
     mentions?: string[];
     attachmentIds?: string[];
+    keepalive?: boolean;
   },
 ) => Promise<MessageDto>;
 
@@ -153,6 +155,7 @@ function syncResolvedToCache(item: OutboxItem, serverMessage: MessageDto): void 
 async function attemptSend(
   clientMsgId: string,
   sender: OutboxSenderFn = postMessage,
+  keepalive = false,
 ): Promise<boolean> {
   const currentItem = useOutboxStore.getState().items.find((i) => i.clientMsgId === clientMsgId);
   if (!currentItem) {
@@ -184,6 +187,7 @@ async function attemptSend(
       body: currentItem.body,
       mentions: currentItem.mentions,
       attachmentIds: currentItem.attachmentIds,
+      ...(keepalive ? { keepalive: true } : {}),
     });
 
     useOutboxStore.setState((s) => ({

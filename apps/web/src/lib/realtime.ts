@@ -4,6 +4,7 @@ import {
   WS_PROTOCOL_VERSION,
   WS_TYPING_THROTTLE_MS,
 } from "@empulz/shared";
+import { getWsBaseUrl } from "./env";
 
 export type RealtimeStatus = "idle" | "connecting" | "open" | "reconnecting" | "closed_elsewhere";
 
@@ -24,6 +25,7 @@ export interface RealtimeIncomingFrame {
   type: string;
   workspaceId?: string;
   channelId?: string;
+  seq?: number;
   ts?: string;
   data?: unknown;
   code?: string;
@@ -93,14 +95,7 @@ export class RealtimeClient {
     this.now = deps.now ?? (() => Date.now());
     this.random = deps.random ?? (() => Math.random());
     this.isDev = deps.isDev ?? false;
-    this.getWsUrl =
-      deps.getWsUrl ??
-      (() => {
-        const protocol =
-          typeof window !== "undefined" && window.location.protocol === "https:" ? "wss:" : "ws:";
-        const host = typeof window !== "undefined" ? window.location.host : "localhost:5173";
-        return `${protocol}//${host}/api/ws`;
-      });
+    this.getWsUrl = deps.getWsUrl ?? getWsBaseUrl;
   }
 
   getStatus(): RealtimeStatus {
@@ -233,6 +228,24 @@ export class RealtimeClient {
     this.reconnectAttempt = 0;
     this.hasTriedRefreshOn4401 = false;
     this.intentionalDisconnect = false;
+    if (this.status === "connecting" || this.socket) {
+      this.connectSeq += 1;
+      this.clearActiveTimersOnly();
+      if (this.socket) {
+        const prev = this.socket;
+        this.socket = null;
+        try {
+          prev.onopen = null;
+          prev.onmessage = null;
+          prev.onerror = null;
+          prev.onclose = null;
+          prev.close(1000, "Manual reconnect");
+        } catch {
+          // Ignore close error
+        }
+      }
+      this.setStatus("reconnecting");
+    }
     void this.connect();
   }
 

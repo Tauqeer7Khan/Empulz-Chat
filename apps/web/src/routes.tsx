@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Outlet, Link, useLocation, useNavigate, Routes, Route } from "react-router";
+import { Outlet, Link, Navigate, useLocation, useNavigate, Routes, Route } from "react-router";
 import { Activity, LogOut, MailWarning, MessageSquare, X } from "lucide-react";
 import { BRAND_NAME } from "@empulz/shared";
 import { ThemeToggle } from "./components/theme-toggle";
@@ -177,6 +177,18 @@ export function RootLayout() {
           }`}
         >
           <span>{toast.message}</span>
+          {toast.actionLabel && toast.onAction ? (
+            <button
+              type="button"
+              onClick={() => {
+                toast.onAction?.();
+                dismissToast();
+              }}
+              className="rounded px-2 py-0.5 text-xs font-semibold text-indigo-400 hover:bg-indigo-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
+            >
+              {toast.actionLabel}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={dismissToast}
@@ -240,6 +252,7 @@ export function AppRoutes() {
           <Route path="/w/:workspaceId" element={<WorkspaceShell />} />
           <Route path="/w/:workspaceId/c/:channelId" element={<WorkspaceShell />} />
           <Route path="/w/:workspaceId/settings" element={<WorkspaceSettingsView />} />
+          <Route path="/settings" element={<Navigate to="/settings/profile" replace />} />
           <Route path="/settings/profile" element={<ProfileView />} />
         </Route>
 

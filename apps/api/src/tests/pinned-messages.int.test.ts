@@ -309,10 +309,21 @@ describe("Pinned Messages Integration Tests (Phase 3.2)", () => {
 
     // Seed 48 more pinned messages directly to reach 50, then confirm 51st fails with 400 PIN_LIMIT_REACHED
     for (let i = 0; i < 48; i++) {
+      const seqRes = await adminClient.query<{ last_seq: string | number }>(
+        `UPDATE channels SET last_seq = last_seq + 1 WHERE id = $1 RETURNING last_seq`,
+        [channelId],
+      );
       await adminClient.query(
-        `INSERT INTO messages (workspace_id, channel_id, author_id, client_msg_id, kind, body, pinned_at, pinned_by)
-         VALUES ($1, $2, $3, $4, 'user', $5, now(), $3)`,
-        [ws.id, channelId, owner.userId, crypto.randomUUID(), `Extra pin ${i}`],
+        `INSERT INTO messages (workspace_id, channel_id, seq, author_id, client_msg_id, kind, body, pinned_at, pinned_by)
+         VALUES ($1, $2, $3, $4, $5, 'user', $6, now(), $4)`,
+        [
+          ws.id,
+          channelId,
+          Number(seqRes.rows[0]!.last_seq),
+          owner.userId,
+          crypto.randomUUID(),
+          `Extra pin ${i}`,
+        ],
       );
     }
 

@@ -12,6 +12,7 @@ import { createRequireAuth } from "../auth/middleware.js";
 import { createRequireWorkspaceMember } from "../authz/index.js";
 import { withTenantContext } from "../security/rls-context.js";
 import { channelParamSchema, openApiDoc, workspaceIdParamSchema } from "../openapi.js";
+import { allocateChannelSeq, appendChannelEvent } from "../realtime/channel-events.js";
 import { recordTenantAuditLog } from "../workspaces/audit.js";
 import {
   CTRL_MEMBERSHIP_CHANNEL,
@@ -277,13 +278,15 @@ export const groupDmRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           );
 
           const clientMsgId = crypto.randomUUID();
+          const seq = await allocateChannelSeq(client, channelId);
           const msgRes = await client.query(
-            `INSERT INTO messages (workspace_id, channel_id, author_id, client_msg_id, kind, body)
-             VALUES ($1, $2, $3, $4, 'system', $5)
-             RETURNING id, workspace_id, channel_id, author_id, client_msg_id, kind, body, created_at`,
+            `INSERT INTO messages (workspace_id, channel_id, seq, author_id, client_msg_id, kind, body)
+             VALUES ($1, $2, $3, $4, $5, 'system', $6)
+             RETURNING id, workspace_id, channel_id, seq, author_id, client_msg_id, kind, body, created_at`,
             [
               workspaceId,
               channelId,
+              seq,
               principal.userId,
               clientMsgId,
               `<@${body.userId}> was added to the group`,
@@ -293,12 +296,22 @@ export const groupDmRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             id: string;
             workspace_id: string;
             channel_id: string;
+            seq: string | number;
             author_id: string;
             client_msg_id: string;
             kind: "system";
             body: string;
             created_at: Date;
           };
+          await appendChannelEvent(client, {
+            workspaceId,
+            channelId,
+            seq,
+            type: "message.created",
+            messageId: sysMsg.id,
+            actorUserId: principal.userId,
+            payload: { messageId: sysMsg.id, kind: "system", addedUserId: body.userId },
+          });
 
           await client.query(
             `UPDATE channels SET last_message_id = $1, last_message_at = $2 WHERE id = $3`,
@@ -312,6 +325,7 @@ export const groupDmRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               id: sysMsg.id,
               workspaceId: sysMsg.workspace_id,
               channelId: sysMsg.channel_id,
+              seq: Number(sysMsg.seq),
               authorId: sysMsg.author_id,
               clientMsgId: sysMsg.client_msg_id,
               kind: sysMsg.kind,
@@ -434,13 +448,15 @@ export const groupDmRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           if (delRes.rows.length === 0) return { error: "FORBIDDEN" as const };
 
           const clientMsgId = crypto.randomUUID();
+          const seq = await allocateChannelSeq(client, channelId);
           const msgRes = await client.query(
-            `INSERT INTO messages (workspace_id, channel_id, author_id, client_msg_id, kind, body)
-             VALUES ($1, $2, $3, $4, 'system', $5)
-             RETURNING id, workspace_id, channel_id, author_id, client_msg_id, kind, body, created_at`,
+            `INSERT INTO messages (workspace_id, channel_id, seq, author_id, client_msg_id, kind, body)
+             VALUES ($1, $2, $3, $4, $5, 'system', $6)
+             RETURNING id, workspace_id, channel_id, seq, author_id, client_msg_id, kind, body, created_at`,
             [
               workspaceId,
               channelId,
+              seq,
               principal.userId,
               clientMsgId,
               `<@${principal.userId}> left the group`,
@@ -450,12 +466,22 @@ export const groupDmRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             id: string;
             workspace_id: string;
             channel_id: string;
+            seq: string | number;
             author_id: string;
             client_msg_id: string;
             kind: "system";
             body: string;
             created_at: Date;
           };
+          await appendChannelEvent(client, {
+            workspaceId,
+            channelId,
+            seq,
+            type: "message.created",
+            messageId: sysMsg.id,
+            actorUserId: principal.userId,
+            payload: { messageId: sysMsg.id, kind: "system", leftUserId: principal.userId },
+          });
 
           const remRes = await client.query<{ count: string }>(
             `SELECT COUNT(*)::text AS count FROM channel_members WHERE channel_id = $1`,
@@ -483,6 +509,7 @@ export const groupDmRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               id: sysMsg.id,
               workspaceId: sysMsg.workspace_id,
               channelId: sysMsg.channel_id,
+              seq: Number(sysMsg.seq),
               authorId: sysMsg.author_id,
               clientMsgId: sysMsg.client_msg_id,
               kind: sysMsg.kind,

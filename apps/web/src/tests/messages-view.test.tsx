@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { resetUndoSendStoreForTests, setUndoSendDelayMsForTests } from "../lib/undo-send";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -79,6 +80,8 @@ describe("DC-3c Web Messaging UI Tests", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     queryClient.clear();
+    resetUndoSendStoreForTests();
+    setUndoSendDelayMsForTests(0);
     useAuthStore.setState({
       status: "authed",
       user: USER_1,

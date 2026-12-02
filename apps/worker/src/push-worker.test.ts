@@ -228,4 +228,112 @@ describe("push-worker (Phase 4.1)", () => {
     expect(dndRes).toEqual({ sent: 0, removed: 0, total: 0 });
     expect(sendNotification).not.toHaveBeenCalled();
   });
+
+  it("handles 45s delayed-push checks: skips read/deleted/non-member, sends unread, and respects muted/DND", async () => {
+    const CHANNEL_ID = "01936b8e-7c00-7000-8000-000000000010";
+    const WORKSPACE_ID = "01936b8e-7c00-7000-8000-000000000020";
+    const MSG_ID = "01936b8e-7c00-7000-8000-000000000100";
+    const NEWER_MSG_ID = "01936b8e-7c00-7000-8000-000000000200";
+    const OLDER_MSG_ID = "01936b8e-7c00-7000-8000-000000000050";
+    const subRow = {
+      id: "sub-1",
+      endpoint: "https://push.example.com/active",
+      p256dh: "pub-1",
+      auth: "auth-1",
+    };
+
+    const makeDb = (
+      stateRow: {
+        deleted_at: Date | null;
+        member_user_id: string | null;
+        last_read_message_id: string | null;
+      } | null,
+      prefRow: { level: string; muted_until: Date | null } | null = null,
+    ): PushDatabaseDependency => ({
+      query: async (sql) => {
+        if (sql.includes("FROM messages m")) {
+          return { rows: stateRow ? [stateRow] : [], rowCount: stateRow ? 1 : 0 };
+        }
+        if (sql.includes("channel_notification_preferences")) {
+          return { rows: prefRow ? [prefRow] : [], rowCount: prefRow ? 1 : 0 };
+        }
+        if (sql.includes("user_dnd_schedules")) {
+          return { rows: [], rowCount: 0 };
+        }
+        if (sql.includes("FROM push_subscriptions")) {
+          return { rows: [subRow], rowCount: 1 };
+        }
+        return { rows: [], rowCount: 0 };
+      },
+    });
+
+    const jobPayload = {
+      type: "send_push" as const,
+      userId: USER_ID,
+      title: "Alice mentioned you in #general",
+      body: "Ping",
+      data: { workspaceId: WORKSPACE_ID, channelId: CHANNEL_ID, messageId: MSG_ID },
+    };
+
+    // 1. Read before T+45s (last_read_message_id >= messageId) -> skipped
+    const sendRead = vi.fn().mockResolvedValue({ statusCode: 201 });
+    expect(
+      await processPushNotificationJob(jobPayload, {
+        db: makeDb({
+          deleted_at: null,
+          member_user_id: USER_ID,
+          last_read_message_id: NEWER_MSG_ID,
+        }),
+        sender: { sendNotification: sendRead },
+      }),
+    ).toEqual({ sent: 0, removed: 0, total: 0 });
+    expect(sendRead).not.toHaveBeenCalled();
+
+    // 2. Deleted message -> skipped
+    const sendDeleted = vi.fn().mockResolvedValue({ statusCode: 201 });
+    expect(
+      await processPushNotificationJob(jobPayload, {
+        db: makeDb({ deleted_at: new Date(), member_user_id: USER_ID, last_read_message_id: null }),
+        sender: { sendNotification: sendDeleted },
+      }),
+    ).toEqual({ sent: 0, removed: 0, total: 0 });
+    expect(sendDeleted).not.toHaveBeenCalled();
+
+    // 3. No longer a channel member -> skipped
+    const sendNonMember = vi.fn().mockResolvedValue({ statusCode: 201 });
+    expect(
+      await processPushNotificationJob(jobPayload, {
+        db: makeDb({ deleted_at: null, member_user_id: null, last_read_message_id: null }),
+        sender: { sendNotification: sendNonMember },
+      }),
+    ).toEqual({ sent: 0, removed: 0, total: 0 });
+    expect(sendNonMember).not.toHaveBeenCalled();
+
+    // 4. Unread, still a member, but channel muted -> skipped
+    const sendMuted = vi.fn().mockResolvedValue({ statusCode: 201 });
+    expect(
+      await processPushNotificationJob(jobPayload, {
+        db: makeDb(
+          { deleted_at: null, member_user_id: USER_ID, last_read_message_id: OLDER_MSG_ID },
+          { level: "muted", muted_until: null },
+        ),
+        sender: { sendNotification: sendMuted },
+      }),
+    ).toEqual({ sent: 0, removed: 0, total: 0 });
+    expect(sendMuted).not.toHaveBeenCalled();
+
+    // 5. Unread (last_read_message_id < messageId) -> sent
+    const sendUnread = vi.fn().mockResolvedValue({ statusCode: 201 });
+    expect(
+      await processPushNotificationJob(jobPayload, {
+        db: makeDb({
+          deleted_at: null,
+          member_user_id: USER_ID,
+          last_read_message_id: OLDER_MSG_ID,
+        }),
+        sender: { sendNotification: sendUnread },
+      }),
+    ).toEqual({ sent: 1, removed: 0, total: 1 });
+    expect(sendUnread).toHaveBeenCalledTimes(1);
+  });
 });

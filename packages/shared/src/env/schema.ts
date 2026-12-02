@@ -81,6 +81,13 @@ export const serverEnvSchema = z
       .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
       .default("info"),
     WEB_ORIGIN: originUrl,
+    CORS_ORIGIN: optionalNonEmptyString,
+    COOKIE_CROSS_DOMAIN: booleanFlag.optional(),
+    APP_URL: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      originUrl.optional(),
+    ),
+    TURNSTILE_SECRET_KEY: optionalNonEmptyString,
     DATABASE_URL: postgresUrl,
     DATABASE_MIGRATION_URL: postgresUrl,
     VALKEY_URL: valkeyUrl,
@@ -112,6 +119,9 @@ export const serverEnvSchema = z
     VAPID_PUBLIC_KEY: optionalNonEmptyString,
     VAPID_PRIVATE_KEY: optionalNonEmptyString,
     VAPID_SUBJECT: optionalNonEmptyString,
+    OTEL_EXPORTER_OTLP_ENDPOINT: optionalNonEmptyString,
+    OTEL_SERVICE_NAME: optionalNonEmptyString,
+    SENTRY_DSN: optionalNonEmptyString,
     STORAGE_DRIVER: z.preprocess(
       (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
       z.enum(["local", "s3"]).optional(),

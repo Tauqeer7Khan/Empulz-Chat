@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { PollDto } from "@empulz/shared";
 import { apiClient, handleRefreshFailure, requestTokenRefresh } from "../lib/api-client";
 import {
   applyServerEvent,
@@ -186,15 +187,21 @@ export function applyChannelUnreadUpdate(
 export function applyChannelReadState(
   workspaceId: string,
   channelId: string,
-  patch: { lastReadMessageId?: string; hasUnread?: boolean; mentionCount?: number },
+  patch: {
+    lastReadMessageId?: string | null;
+    hasUnread?: boolean;
+    mentionCount?: number;
+    allowRewind?: boolean;
+  },
 ): void {
   queryClient.setQueryData<ChannelDto[]>(workspaceKeys.channels(workspaceId), (prev) => {
     if (!prev) return prev;
     return prev.map((ch) => {
       if (ch.id !== channelId) return ch;
-      const nextLastReadId =
-        patch.lastReadMessageId &&
-        (!ch.lastReadMessageId || patch.lastReadMessageId > ch.lastReadMessageId)
+      const nextLastReadId = patch.allowRewind
+        ? (patch.lastReadMessageId ?? null)
+        : patch.lastReadMessageId &&
+            (!ch.lastReadMessageId || patch.lastReadMessageId > ch.lastReadMessageId)
           ? patch.lastReadMessageId
           : ch.lastReadMessageId;
       const nextHasUnread =
@@ -287,8 +294,58 @@ export function handleRealtimeFrame(frame: RealtimeIncomingFrame): void {
       clearWorkspaceMessageCaches(queryClient, frame.workspaceId);
     }
     void queryClient.invalidateQueries({ queryKey: workspaceKeys.all });
-    useUiStore.getState().showToast("You were removed from this workspace", "error");
+    useUiStore.getState().showToast("You were removed from this workspace.", "error");
     appNavigator?.("/", { replace: true });
+    return;
+  }
+
+  if (frame.type === "member.evicted" && frame.workspaceId && !frame.channelId) {
+    clearWorkspaceCache(frame.workspaceId);
+    clearWorkspaceMessageCaches(queryClient, frame.workspaceId);
+    void queryClient.invalidateQueries({ queryKey: workspaceKeys.all });
+    useUiStore.getState().showToast("You were removed from this workspace.", "error");
+    appNavigator?.("/", { replace: true });
+    return;
+  }
+
+  if (
+    ((frame.type === "channel.access_updated" &&
+      (frame as RealtimeIncomingFrame & { allowed?: boolean }).allowed === false) ||
+      (frame.type === "member.evicted" && Boolean(frame.channelId))) &&
+    frame.workspaceId &&
+    frame.channelId
+  ) {
+    const { workspaceId, channelId } = frame;
+    const remainingChannels = queryClient.setQueryData<ChannelDto[]>(
+      workspaceKeys.channels(workspaceId),
+      (prev) => (Array.isArray(prev) ? prev.filter((ch) => ch.id !== channelId) : prev),
+    );
+    queryClient.removeQueries({ queryKey: messageKeys.channel(workspaceId, channelId) });
+
+    if (
+      activeChannelContext &&
+      activeChannelContext.workspaceId === workspaceId &&
+      activeChannelContext.channelId === channelId
+    ) {
+      const fallbackChannel =
+        remainingChannels?.find(
+          (ch) => ch.type !== "dm" && (ch.isDefault || ch.name === "general"),
+        ) ?? remainingChannels?.[0];
+      const targetPath = fallbackChannel
+        ? `/w/${workspaceId}/c/${fallbackChannel.id}`
+        : `/w/${workspaceId}`;
+      useUiStore.getState().showToast("Your access to this channel was removed.", "error");
+      appNavigator?.(targetPath, { replace: true });
+    }
+    return;
+  }
+
+  if (
+    frame.type === "channel.access_updated" &&
+    (frame as RealtimeIncomingFrame & { allowed?: boolean }).allowed === true &&
+    frame.workspaceId
+  ) {
+    void queryClient.invalidateQueries({ queryKey: workspaceKeys.channels(frame.workspaceId) });
     return;
   }
 
@@ -302,6 +359,7 @@ export function handleRealtimeFrame(frame: RealtimeIncomingFrame): void {
       lastReadMessageId: f.lastReadMessageId,
       hasUnread: f.hasUnread,
       mentionCount: typeof f.mentionCount === "number" ? f.mentionCount : 0,
+      allowRewind: typeof f.hasUnread === "boolean" ? f.hasUnread : false,
     });
     return;
   }
@@ -401,6 +459,40 @@ export function handleRealtimeFrame(frame: RealtimeIncomingFrame): void {
     frame.workspaceId
   ) {
     void queryClient.invalidateQueries({ queryKey: workspaceKeys.roleRequests(frame.workspaceId) });
+    return;
+  }
+
+  if (frame.type === "poll.updated" && frame.workspaceId && frame.channelId) {
+    const payload = frame.data as
+      | {
+          pollId?: string;
+          messageId?: string;
+          poll?: PollDto;
+        }
+      | undefined;
+    if (payload?.poll) {
+      const updatedPoll = payload.poll;
+      queryClient.setQueryData<ChannelMessageCache>(
+        messageKeys.channel(frame.workspaceId, frame.channelId),
+        (prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            messages: prev.messages.map((m) =>
+              m.id === updatedPoll.messageId || m.poll?.id === updatedPoll.id
+                ? {
+                    ...m,
+                    poll: {
+                      ...updatedPoll,
+                      userVotes: m.poll?.userVotes ?? updatedPoll.userVotes,
+                    },
+                  }
+                : m,
+            ),
+          };
+        },
+      );
+    }
     return;
   }
 

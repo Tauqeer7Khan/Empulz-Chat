@@ -1062,10 +1062,22 @@ describe("DC-4a Backend Integration Tests (Unread, Typing & Presence)", () => {
       for (let i = 1; i <= 105; i += 1) {
         const id = `${batchHexPrefix}-0000-7000-8000-${String(i).padStart(12, "0")}`;
         messageIds.push(id);
+        const seqRes = await adminClient.query<{ last_seq: string | number }>(
+          `UPDATE channels SET last_seq = last_seq + 1 WHERE id = $1 RETURNING last_seq`,
+          [channelId],
+        );
         await adminClient.query(
-          `INSERT INTO messages (id, workspace_id, channel_id, author_id, client_msg_id, kind, body)
-           VALUES ($1, $2, $3, $4, $5, 'user', $6)`,
-          [id, workspaceId, channelId, owner.userId, crypto.randomUUID(), `Mention #${i}`],
+          `INSERT INTO messages (id, workspace_id, channel_id, seq, author_id, client_msg_id, kind, body)
+           VALUES ($1, $2, $3, $4, $5, $6, 'user', $7)`,
+          [
+            id,
+            workspaceId,
+            channelId,
+            Number(seqRes.rows[0]!.last_seq),
+            owner.userId,
+            crypto.randomUUID(),
+            `Mention #${i}`,
+          ],
         );
         await adminClient.query(
           `INSERT INTO message_mentions (message_id, workspace_id, channel_id, user_id)

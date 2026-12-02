@@ -5,7 +5,11 @@ import {
   sendMessageSchema,
   editMessageSchema,
   markChannelReadSchema,
+  listChannelEventsQuerySchema,
+  listMentionsReactionsQuerySchema,
+  listMessageEditsQuerySchema,
   listMessagesQuerySchema,
+  listUnreadsQuerySchema,
   listThreadQuerySchema,
   pinnedMessagesResponseSchema,
   threadMessagesResponseSchema,
@@ -13,6 +17,9 @@ import {
   extractSpecialMentions,
   reactionEmojiSchema,
   MAX_DISTINCT_REACTIONS_PER_MESSAGE,
+  Permissions,
+  PUSH_ONLINE_DELAY_MS,
+  hasPermission,
   WS_PRESENCE_SNAPSHOT_LIMIT,
   WS_PROTOCOL_VERSION,
   z,
@@ -23,14 +30,18 @@ import {
 import type { AppDependencies } from "../app.js";
 import { createRequireAuth } from "../auth/middleware.js";
 import { createRateLimiter, type ValkeyRateLimitClient } from "../auth/rate-limiter.js";
+import { isChannelFrozen } from "../channels/moderation-store.js";
+import { buildPollsByMessageIds } from "./polls-routes.js";
 import {
   createRequireWorkspaceMember,
   canAccessChannel,
   canModifyMessage,
   hasRole,
+  resolveMemberChannelPermissions,
   type ChannelAccessResult,
 } from "../authz/index.js";
 import { extractGitHubTargets } from "../integrations/github-unfurl.js";
+import { extractGenericUrls } from "../integrations/generic-unfurl.js";
 import { extractGoogleDriveTargets } from "../integrations/gdrive-unfurl.js";
 import { withTenantContext } from "../security/rls-context.js";
 import { recordTenantAuditLog } from "../workspaces/audit.js";
@@ -40,17 +51,28 @@ import {
   publishWorkspaceEvent,
 } from "../realtime/events.js";
 import { getWorkspaceOnlineUsers } from "../realtime/presence.js";
-import type { MessageDto, PublicMessageDto } from "../realtime/channel-events.js";
+import {
+  allocateChannelSeq,
+  appendChannelEvent,
+  type MessageDto,
+  type PublicMessageDto,
+} from "../realtime/channel-events.js";
 import { buildAttachmentUrl } from "../storage/storage-service.js";
 import {
+  channelEventsResponseSchema,
   channelParamSchema,
   genericOkSchema,
+  markUnreadResponseSchema,
+  mentionsReactionsResponseSchema,
   messageDtoSchema,
+  messageEditsResponseSchema,
   messageParamSchema,
   openApiDoc,
   pinMessageResponseSchema,
   reactionParamSchema,
   unpinMessageResponseSchema,
+  unreadsResponseSchema,
+  workspaceIdParamSchema,
 } from "../openapi.js";
 
 interface RawHydratedAttachment {
@@ -59,15 +81,20 @@ interface RawHydratedAttachment {
   fileSize: number;
   mimeType: string;
   storageKey: string;
+  thumbnailStorageKey?: string | null;
+  width?: number | null;
+  height?: number | null;
+  quarantineStatus?: "pending" | "clean" | "infected";
   createdAt: Date | string;
 }
 
 interface HydratedMessageRow {
   id: string;
   channel_id: string;
+  seq: string | number;
   author_id: string;
   client_msg_id: string;
-  kind: "user" | "system";
+  kind: "user" | "system" | "poll";
   body: string;
   parent_id: string | null;
   reply_count: number;
@@ -94,6 +121,10 @@ function mapAttachmentRows(rows: RawHydratedAttachment[] | null | undefined): At
     fileSize: a.fileSize,
     mimeType: a.mimeType,
     url: buildAttachmentUrl(a.storageKey),
+    thumbnailUrl: a.thumbnailStorageKey ? buildAttachmentUrl(a.thumbnailStorageKey) : null,
+    width: a.width ?? null,
+    height: a.height ?? null,
+    quarantineStatus: a.quarantineStatus ?? "pending",
     createdAt: a.createdAt,
   }));
 }
@@ -177,6 +208,10 @@ const MESSAGE_LATERAL_JOINS = `
         'fileSize', att.file_size,
         'mimeType', att.mime_type,
         'storageKey', att.storage_key,
+        'thumbnailStorageKey', att.thumbnail_storage_key,
+        'width', att.width,
+        'height', att.height,
+        'quarantineStatus', att.quarantine_status,
         'createdAt', att.created_at
       )
       ORDER BY att.created_at ASC, att.id ASC
@@ -198,6 +233,7 @@ function toPublicDto(row: HydratedMessageRow): PublicMessageDto {
   return {
     id: row.id,
     channelId: row.channel_id,
+    seq: Number(row.seq),
     authorId: row.author_id,
     author: { displayName: row.author_display_name },
     kind: row.kind,
@@ -239,6 +275,7 @@ async function fetchHydratedMessageById(
       SELECT
         m.id,
         m.channel_id,
+        m.seq,
         m.author_id,
         m.client_msg_id,
         m.kind,
@@ -257,6 +294,7 @@ async function fetchHydratedMessageById(
     SELECT
       p.id,
       p.channel_id,
+      p.seq,
       p.author_id,
       p.client_msg_id,
       p.kind,
@@ -334,6 +372,19 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
     keyExtractor: (req) => req.principal?.userId ?? null,
   });
 
+  const readStateRateLimiter = createRateLimiter(valkey as unknown as ValkeyRateLimitClient, {
+    prefix: "msg_read_state",
+    limit: 60,
+    windowSeconds: 60,
+    keyExtractor: (req) => req.principal?.userId ?? req.ip,
+  });
+
+  function toPlainExcerpt(body: string | null | undefined, maxLen = 140): string {
+    const clean = (body ?? "").replace(/\s+/g, " ").trim();
+    if (clean.length <= maxLen) return clean;
+    return `${clean.slice(0, maxLen - 3)}...`;
+  }
+
   // POST /workspaces/:workspaceId/channels/:channelId/messages
   fastify.post(
     "/workspaces/:workspaceId/channels/:channelId/messages",
@@ -392,8 +443,12 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             return { error: "ANNOUNCEMENT_RESTRICTED" as const };
           }
 
+          if (!hasRole(workspaceRole, "admin") && (await isChannelFrozen(valkey, channelId))) {
+            return { error: "CHANNEL_FROZEN" as const };
+          }
+
           if (slowModeSeconds > 0 && !hasRole(workspaceRole, "admin")) {
-            const slowModeKey = `slowmode:${channelId}:${principal.userId}`;
+            const slowModeKey = `rl:slowmode:${channelId}:${principal.userId}`;
             const valkeyWithTtl = valkey as unknown as {
               ttl?: (key: string) => Promise<number>;
             };
@@ -423,6 +478,15 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
 
           // Pre-check idempotency & validate attachments BEFORE inserting so bad/hijacked attachmentIds fail atomically
           if (uniqueAttachmentIds.length > 0) {
+            const perms = await resolveMemberChannelPermissions(
+              client,
+              { userId: principal.userId, workspaceRole },
+              channelId,
+            );
+            if (perms && !hasPermission(perms.computedBits, Permissions.ATTACH_FILES)) {
+              return { error: "ATTACH_FILES_FORBIDDEN" as const };
+            }
+
             const existingCheck = await client.query<{ id: string }>(
               `SELECT id
                FROM messages
@@ -448,23 +512,18 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             }
           }
 
+          // Lock the channel row first so parallel idempotent retries serialize cleanly without burning seq
+          await client.query(`SELECT last_seq FROM channels WHERE id = $1 FOR UPDATE`, [channelId]);
+
           // Persist-first with idempotency key (channel_id, author_id, client_msg_id)
-          const insertRes = await client.query<{ id: string; created_at: Date }>(
-            `INSERT INTO messages (workspace_id, channel_id, author_id, client_msg_id, kind, body, parent_id)
-             VALUES ($1, $2, $3, $4, 'user', $5, $6)
-             ON CONFLICT (channel_id, author_id, client_msg_id) DO NOTHING
-             RETURNING id, created_at`,
-            [
-              workspaceId,
-              channelId,
-              principal.userId,
-              body.clientMsgId,
-              body.body,
-              body.parentId ?? null,
-            ],
+          const existingIdemRes = await client.query<{ id: string }>(
+            `SELECT id
+             FROM messages
+             WHERE channel_id = $1 AND author_id = $2 AND client_msg_id = $3`,
+            [channelId, principal.userId, body.clientMsgId],
           );
 
-          const isNew = insertRes.rows.length > 0;
+          const isNew = existingIdemRes.rows.length === 0;
           let messageId: string;
           let parentMeta: { replyCount: number; lastReplyAt: Date } | null = null;
           let pushMeta: {
@@ -474,8 +533,37 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           } | null = null;
 
           if (isNew) {
+            const seq = await allocateChannelSeq(client, channelId);
+            const insertRes = await client.query<{ id: string; created_at: Date }>(
+              `INSERT INTO messages (workspace_id, channel_id, seq, author_id, client_msg_id, kind, body, parent_id)
+               VALUES ($1, $2, $3, $4, $5, 'user', $6, $7)
+               RETURNING id, created_at`,
+              [
+                workspaceId,
+                channelId,
+                seq,
+                principal.userId,
+                body.clientMsgId,
+                body.body,
+                body.parentId ?? null,
+              ],
+            );
             messageId = insertRes.rows[0]!.id;
             const createdAt = insertRes.rows[0]!.created_at;
+
+            await appendChannelEvent(client, {
+              workspaceId,
+              channelId,
+              seq,
+              type: "message.created",
+              messageId,
+              actorUserId: principal.userId,
+              payload: {
+                messageId,
+                kind: "user",
+                ...(body.parentId ? { parentId: body.parentId } : {}),
+              },
+            });
 
             if (uniqueAttachmentIds.length > 0) {
               await client.query(
@@ -713,13 +801,31 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             },
           });
         }
+        if (result.error === "CHANNEL_FROZEN") {
+          return reply.status(403).send({
+            error: {
+              code: "CHANNEL_FROZEN",
+              message: "This channel is currently frozen by a moderator.",
+              requestId: request.id,
+            },
+          });
+        }
         if (result.error === "SLOW_MODE") {
           reply.header("Retry-After", String(result.retryAfterSeconds));
           return reply.status(429).send({
             error: {
-              code: "TOO_MANY_REQUESTS",
-              message: `Slow mode is active. You can send another message in ${result.retryAfterSeconds}s.`,
+              code: "SLOW_MODE_COOLDOWN",
+              message: `Slow mode is active. Please wait ${result.retryAfterSeconds} seconds.`,
               retryAfter: result.retryAfterSeconds,
+              requestId: request.id,
+            },
+          });
+        }
+        if (result.error === "ATTACH_FILES_FORBIDDEN") {
+          return reply.status(403).send({
+            error: {
+              code: "FORBIDDEN",
+              message: "You do not have permission to attach files in this channel",
               requestId: request.id,
             },
           });
@@ -754,7 +860,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
 
       if (result.isNew) {
         if (result.slowModeSeconds > 0 && !hasRole(workspaceRole, "admin")) {
-          const slowModeKey = `slowmode:${channelId}:${principal.userId}`;
+          const slowModeKey = `rl:slowmode:${channelId}:${principal.userId}`;
           const valkeyWithSet = valkey as unknown as {
             set?: (key: string, val: string, exFlag: "EX", ttl: number) => Promise<unknown>;
           };
@@ -830,6 +936,29 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               }
             }
           }
+
+          if (deps.unfurlDispatcher.enqueueGeneric) {
+            const genericUrls = extractGenericUrls(
+              body.body,
+              new Set(["github.com", "www.github.com", "drive.google.com", "docs.google.com"]),
+            );
+            if (genericUrls.length > 0) {
+              try {
+                await deps.unfurlDispatcher.enqueueGeneric({
+                  workspaceId,
+                  channelId,
+                  messageId: result.hydrated.id,
+                  authorId: principal.userId,
+                  urls: genericUrls,
+                });
+              } catch (err) {
+                request.log.warn(
+                  { err, messageId: result.hydrated.id },
+                  "Failed to enqueue generic URL unfurl job",
+                );
+              }
+            }
+          }
         }
 
         if (
@@ -849,8 +978,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               }
             }
 
-            const offlineRecipients = candidateIds.filter((uid) => !onlineIds.has(uid));
-            if (offlineRecipients.length > 0) {
+            if (candidateIds.length > 0) {
               const trimmedBody = body.body.trim();
               const excerpt =
                 trimmedBody.length > 140 ? `${trimmedBody.slice(0, 137)}...` : trimmedBody;
@@ -861,27 +989,33 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               const deepLinkUrl = `/w/${workspaceId}/c/${channelId}`;
 
               await Promise.all(
-                offlineRecipients.map((userId) =>
-                  deps.pushDispatcher!.enqueue({
-                    type: "send_push",
-                    userId,
-                    title,
-                    body: excerpt,
-                    data: {
-                      url: deepLinkUrl,
-                      workspaceId,
-                      channelId,
-                      messageId: result.hydrated.id,
-                      ...(body.parentId ? { parentId: body.parentId } : {}),
+                candidateIds.map((userId) =>
+                  deps.pushDispatcher!.enqueue(
+                    {
+                      type: "send_push",
+                      userId,
+                      title,
+                      body: excerpt,
+                      data: {
+                        url: deepLinkUrl,
+                        workspaceId,
+                        channelId,
+                        messageId: result.hydrated.id,
+                        ...(body.parentId ? { parentId: body.parentId } : {}),
+                      },
                     },
-                  }),
+                    {
+                      delayMs: onlineIds.has(userId) ? PUSH_ONLINE_DELAY_MS : 0,
+                      jobId: `push_${result.hydrated.id}_${userId}`,
+                    },
+                  ),
                 ),
               );
             }
           } catch (err) {
             request.log.warn(
               { err, messageId: result.hydrated.id },
-              "Failed to enqueue offline push notification jobs",
+              "Failed to enqueue push notification jobs",
             );
           }
         }
@@ -948,7 +1082,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           if (query.after) {
             pageCte = `
               WITH p AS (
-                SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
+                SELECT m.id, m.channel_id, m.seq, m.author_id, m.client_msg_id, m.kind, m.body,
                        m.parent_id, m.reply_count, m.last_reply_at,
                        m.pinned_at, m.pinned_by,
                        m.edited_at, m.deleted_at, m.created_at
@@ -963,7 +1097,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           } else if (query.before) {
             pageCte = `
               WITH p AS (
-                SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
+                SELECT m.id, m.channel_id, m.seq, m.author_id, m.client_msg_id, m.kind, m.body,
                        m.parent_id, m.reply_count, m.last_reply_at,
                        m.pinned_at, m.pinned_by,
                        m.edited_at, m.deleted_at, m.created_at
@@ -978,7 +1112,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           } else {
             pageCte = `
               WITH p AS (
-                SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
+                SELECT m.id, m.channel_id, m.seq, m.author_id, m.client_msg_id, m.kind, m.body,
                        m.parent_id, m.reply_count, m.last_reply_at,
                        m.pinned_at, m.pinned_by,
                        m.edited_at, m.deleted_at, m.created_at
@@ -998,6 +1132,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             SELECT
               p.id,
               p.channel_id,
+              p.seq,
               p.author_id,
               p.client_msg_id,
               p.kind,
@@ -1026,9 +1161,22 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           const hasMore = rowsRes.rows.length > effectiveLimit;
           const sliced = rowsRes.rows.slice(0, effectiveLimit);
           const ascendingRows = query.after ? sliced : sliced.reverse();
+          const pollMessageIds = ascendingRows
+            .filter((r) => r.kind === "poll" && !r.deleted_at)
+            .map((r) => r.id);
+          const pollsByMsgId = await buildPollsByMessageIds(
+            client,
+            pollMessageIds,
+            principal.userId,
+          );
 
           return {
-            messages: ascendingRows.map((row) => toViewerDto(row, principal.userId)),
+            messages: ascendingRows.map((row) => ({
+              ...toViewerDto(row, principal.userId),
+              ...(row.kind === "poll" && !row.deleted_at
+                ? { poll: pollsByMsgId.get(row.id) ?? null }
+                : {}),
+            })),
             hasMore,
           };
         },
@@ -1105,7 +1253,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           const pageCte = query.cursor
             ? `
               WITH p AS (
-                SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
+                SELECT m.id, m.channel_id, m.seq, m.author_id, m.client_msg_id, m.kind, m.body,
                        m.parent_id, m.reply_count, m.last_reply_at,
                        m.pinned_at, m.pinned_by,
                        m.edited_at, m.deleted_at, m.created_at
@@ -1117,7 +1265,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             `
             : `
               WITH p AS (
-                SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
+                SELECT m.id, m.channel_id, m.seq, m.author_id, m.client_msg_id, m.kind, m.body,
                        m.parent_id, m.reply_count, m.last_reply_at,
                        m.pinned_at, m.pinned_by,
                        m.edited_at, m.deleted_at, m.created_at
@@ -1137,6 +1285,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             SELECT
               p.id,
               p.channel_id,
+              p.seq,
               p.author_id,
               p.client_msg_id,
               p.kind,
@@ -1284,6 +1433,15 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             [body.body, messageId, channelId],
           );
 
+          await appendChannelEvent(client, {
+            workspaceId,
+            channelId,
+            type: "message.edited",
+            messageId,
+            actorUserId: principal.userId,
+            payload: { messageId },
+          });
+
           const hydrated = await fetchHydratedMessageById(
             client,
             channelId,
@@ -1406,6 +1564,15 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               [messageId, channelId],
             );
 
+            await appendChannelEvent(client, {
+              workspaceId,
+              channelId,
+              type: "message.deleted",
+              messageId,
+              actorUserId: principal.userId,
+              payload: { messageId },
+            });
+
             // Audit ONLY admin/owner deletion of someone else's message
             if (existing.author_id !== principal.userId) {
               await recordTenantAuditLog(client, {
@@ -1504,6 +1671,9 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           if (!access.allowed) {
             return { denial: access.reason ?? "NOT_FOUND" };
           }
+          if (!hasRole(workspaceRole, "admin") && (await isChannelFrozen(valkey, channelId))) {
+            return { error: "CHANNEL_FROZEN" as const };
+          }
 
           // Lock parent message row to enforce max 20 distinct emoji race-safely and verify channel match
           const msgRes = await client.query<{ id: string; deleted_at: Date | null }>(
@@ -1539,6 +1709,17 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             [messageId, workspaceId, principal.userId, emoji],
           );
 
+          if (insertRes.rows.length > 0) {
+            await appendChannelEvent(client, {
+              workspaceId,
+              channelId,
+              type: "reaction.added",
+              messageId,
+              actorUserId: principal.userId,
+              payload: { messageId, userId: principal.userId, emoji },
+            });
+          }
+
           return { added: insertRes.rows.length > 0 };
         },
       );
@@ -1561,6 +1742,15 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             error: {
               code: "CONFLICT",
               message: "Cannot react to a deleted message",
+              requestId: request.id,
+            },
+          });
+        }
+        if (result.error === "CHANNEL_FROZEN") {
+          return reply.status(403).send({
+            error: {
+              code: "CHANNEL_FROZEN",
+              message: "This channel is currently frozen by a moderator.",
               requestId: request.id,
             },
           });
@@ -1646,6 +1836,17 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
              RETURNING emoji`,
             [messageId, principal.userId, emoji],
           );
+
+          if (delRes.rows.length > 0) {
+            await appendChannelEvent(client, {
+              workspaceId,
+              channelId,
+              type: "reaction.removed",
+              messageId,
+              actorUserId: principal.userId,
+              payload: { messageId, userId: principal.userId, emoji },
+            });
+          }
 
           return { removed: delRes.rows.length > 0 };
         },
@@ -1881,6 +2082,15 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               [messageId, channelId, principal.userId],
             );
 
+            await appendChannelEvent(client, {
+              workspaceId,
+              channelId,
+              type: "pin.changed",
+              messageId,
+              actorUserId: principal.userId,
+              payload: { messageId, pinned: true },
+            });
+
             await recordTenantAuditLog(client, {
               workspaceId,
               actorId: principal.userId,
@@ -2033,6 +2243,15 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               [messageId, channelId],
             );
 
+            await appendChannelEvent(client, {
+              workspaceId,
+              channelId,
+              type: "pin.changed",
+              messageId,
+              actorUserId: principal.userId,
+              payload: { messageId, pinned: false },
+            });
+
             await recordTenantAuditLog(client, {
               workspaceId,
               actorId: principal.userId,
@@ -2122,7 +2341,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
 
           const sql = `
             WITH p AS (
-              SELECT m.id, m.channel_id, m.author_id, m.client_msg_id, m.kind, m.body,
+              SELECT m.id, m.channel_id, m.seq, m.author_id, m.client_msg_id, m.kind, m.body,
                      m.parent_id, m.reply_count, m.last_reply_at,
                      m.pinned_at, m.pinned_by,
                      m.edited_at, m.deleted_at, m.created_at
@@ -2136,6 +2355,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             SELECT
               p.id,
               p.channel_id,
+              p.seq,
               p.author_id,
               p.client_msg_id,
               p.kind,
@@ -2178,6 +2398,688 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       }
 
       return reply.status(200).send(result);
+    },
+  );
+
+  // GET /workspaces/:workspaceId/channels/:channelId/events?after_seq=&limit=
+  fastify.get(
+    "/workspaces/:workspaceId/channels/:channelId/events",
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "List channel events ordered by seq (keyset delta sync)",
+        bearerAuth: true,
+        params: channelParamSchema,
+        querystring: listChannelEventsQuerySchema,
+        response: { 200: channelEventsResponseSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
+    async (request, reply) => {
+      const { workspaceId, role: workspaceRole } = request.membership!;
+      const principal = request.principal!;
+      const channelId = parseUuidParam((request.params as { channelId?: string }).channelId);
+      if (!channelId) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Channel not found", requestId: request.id },
+        });
+      }
+
+      const query = listChannelEventsQuerySchema.parse(request.query ?? {});
+      const limitPlusOne = query.limit + 1;
+
+      const result = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const access = await canAccessChannel(
+            client,
+            { userId: principal.userId, workspaceRole },
+            channelId,
+            "read",
+          );
+          if (!access.allowed) {
+            return { denial: access.reason ?? "NOT_FOUND" };
+          }
+
+          const rowsRes = await client.query<{
+            id: string;
+            workspace_id: string;
+            channel_id: string;
+            seq: string | number;
+            type: string;
+            message_id: string | null;
+            actor_user_id: string | null;
+            payload: Record<string, unknown>;
+            created_at: Date;
+          }>(
+            `SELECT id, workspace_id, channel_id, seq, type, message_id, actor_user_id, payload, created_at
+             FROM channel_events
+             WHERE channel_id = $1 AND seq > $2
+             ORDER BY seq ASC
+             LIMIT $3`,
+            [channelId, query.after_seq, limitPlusOne],
+          );
+
+          const hasMore = rowsRes.rows.length > query.limit;
+          const sliced = rowsRes.rows.slice(0, query.limit);
+          const events = sliced.map((row) => ({
+            id: row.id,
+            workspaceId: row.workspace_id,
+            channelId: row.channel_id,
+            seq: Number(row.seq),
+            type: row.type,
+            messageId: row.message_id,
+            actorUserId: row.actor_user_id,
+            payload: row.payload ?? {},
+            createdAt:
+              row.created_at instanceof Date
+                ? row.created_at.toISOString()
+                : String(row.created_at),
+          }));
+          const nextAfterSeq = events.length > 0 ? events[events.length - 1]!.seq : query.after_seq;
+
+          return { events, nextAfterSeq, hasMore };
+        },
+      );
+
+      if ("denial" in result) {
+        const mapped = mapChannelAccessDenial(result.denial);
+        return reply.status(mapped.status).send({
+          error: { code: mapped.code, message: mapped.message, requestId: request.id },
+        });
+      }
+
+      return reply.status(200).send(result);
+    },
+  );
+
+  // GET /workspaces/:workspaceId/messages/:messageId/edits
+  fastify.get(
+    "/workspaces/:workspaceId/messages/:messageId/edits",
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "List edit history for a message (author or workspace admin/owner only)",
+        bearerAuth: true,
+        params: z.object({
+          workspaceId: z.string().uuid(),
+          messageId: z.string().uuid(),
+        }),
+        querystring: listMessageEditsQuerySchema,
+        response: { 200: messageEditsResponseSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
+    async (request, reply) => {
+      const { workspaceId, role: workspaceRole } = request.membership!;
+      const principal = request.principal!;
+      const messageId = parseUuidParam((request.params as { messageId?: string }).messageId);
+      if (!messageId) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Message not found", requestId: request.id },
+        });
+      }
+
+      const query = listMessageEditsQuerySchema.parse(request.query ?? {});
+      const limitPlusOne = query.limit + 1;
+      const isAdmin = hasRole(workspaceRole, "admin");
+
+      const result = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const msgRes = await client.query<{
+            id: string;
+            channel_id: string;
+            author_id: string;
+            deleted_at: Date | null;
+          }>(
+            `SELECT id, channel_id, author_id, deleted_at
+             FROM messages
+             WHERE id = $1 AND workspace_id = $2`,
+            [messageId, workspaceId],
+          );
+          const msg = msgRes.rows[0];
+          if (!msg) {
+            return { error: "MESSAGE_NOT_FOUND" as const };
+          }
+
+          const access = await canAccessChannel(
+            client,
+            { userId: principal.userId, workspaceRole },
+            msg.channel_id,
+            "read",
+          );
+          if (!access.allowed) {
+            return { denial: access.reason ?? "NOT_FOUND" };
+          }
+
+          if (msg.author_id !== principal.userId && !isAdmin) {
+            return { error: "FORBIDDEN" as const };
+          }
+
+          if (msg.deleted_at !== null && !isAdmin) {
+            return { error: "FORBIDDEN" as const };
+          }
+
+          const editsRes = await client.query<{
+            id: string;
+            message_id: string;
+            previous_body: string;
+            edited_by: string;
+            edited_by_name: string;
+            edited_at: Date;
+          }>(
+            query.cursor
+              ? `SELECT me.id, me.message_id, me.previous_body, me.edited_by,
+                        u.display_name AS edited_by_name, me.edited_at
+                 FROM message_edits me
+                 JOIN users u ON u.id = me.edited_by
+                 WHERE me.message_id = $1 AND me.id < $2::uuid
+                 ORDER BY me.id DESC
+                 LIMIT $3`
+              : `SELECT me.id, me.message_id, me.previous_body, me.edited_by,
+                        u.display_name AS edited_by_name, me.edited_at
+                 FROM message_edits me
+                 JOIN users u ON u.id = me.edited_by
+                 WHERE me.message_id = $1
+                 ORDER BY me.id DESC
+                 LIMIT $2`,
+            query.cursor ? [messageId, query.cursor, limitPlusOne] : [messageId, limitPlusOne],
+          );
+
+          const hasMore = editsRes.rows.length > query.limit;
+          const sliced = editsRes.rows.slice(0, query.limit);
+          const edits = sliced.map((row) => ({
+            id: row.id,
+            messageId: row.message_id,
+            previousBody: row.previous_body,
+            editedBy: row.edited_by,
+            editedByName: row.edited_by_name,
+            editedAt:
+              row.edited_at instanceof Date ? row.edited_at.toISOString() : String(row.edited_at),
+          }));
+          const nextCursor = hasMore && edits.length > 0 ? edits[edits.length - 1]!.id : null;
+
+          return { edits, nextCursor, hasMore };
+        },
+      );
+
+      if ("denial" in result) {
+        const mapped = mapChannelAccessDenial(result.denial);
+        return reply.status(mapped.status).send({
+          error: { code: mapped.code, message: mapped.message, requestId: request.id },
+        });
+      }
+
+      if ("error" in result) {
+        if (result.error === "MESSAGE_NOT_FOUND") {
+          return reply.status(404).send({
+            error: { code: "NOT_FOUND", message: "Message not found", requestId: request.id },
+          });
+        }
+        return reply.status(403).send({
+          error: { code: "FORBIDDEN", message: "Forbidden", requestId: request.id },
+        });
+      }
+
+      return reply.status(200).send(result);
+    },
+  );
+
+  // POST /workspaces/:workspaceId/channels/:channelId/unread
+  fastify.post(
+    "/workspaces/:workspaceId/channels/:channelId/unread",
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "Mark channel as unread starting at a specific message (backward only)",
+        bearerAuth: true,
+        params: channelParamSchema,
+        body: markChannelReadSchema,
+        response: { 200: markUnreadResponseSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember, readStateRateLimiter],
+    },
+    async (request, reply) => {
+      const { workspaceId, role: workspaceRole } = request.membership!;
+      const principal = request.principal!;
+      const channelId = parseUuidParam((request.params as { channelId?: string }).channelId);
+      if (!channelId) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Channel not found", requestId: request.id },
+        });
+      }
+
+      const body = markChannelReadSchema.parse(request.body);
+
+      const result = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const access = await canAccessChannel(
+            client,
+            { userId: principal.userId, workspaceRole },
+            channelId,
+            "read",
+          );
+          if (!access.allowed) {
+            return { denial: access.reason ?? "NOT_FOUND" };
+          }
+
+          const memRes = await client.query<{ last_read_message_id: string | null }>(
+            `SELECT last_read_message_id
+             FROM channel_members
+             WHERE channel_id = $1 AND user_id = $2
+             FOR UPDATE`,
+            [channelId, principal.userId],
+          );
+          if (memRes.rows.length === 0) {
+            return { denial: "NOT_CHANNEL_MEMBER" as const };
+          }
+
+          const targetRes = await client.query<{ id: string; seq: string | number }>(
+            `SELECT id, seq FROM messages WHERE id = $1 AND channel_id = $2`,
+            [body.messageId, channelId],
+          );
+          const target = targetRes.rows[0];
+          if (!target) {
+            return { error: "MESSAGE_NOT_FOUND" as const };
+          }
+
+          const prevRes = await client.query<{ id: string }>(
+            `SELECT id
+             FROM messages
+             WHERE channel_id = $1 AND parent_id IS NULL AND seq < $2
+             ORDER BY seq DESC
+             LIMIT 1`,
+            [channelId, Number(target.seq)],
+          );
+          const prevMessageId = prevRes.rows[0]?.id ?? null;
+
+          const existingLastRead = memRes.rows[0]!.last_read_message_id;
+          // Only move backwards: if already unread at/before target, keep existing pointer
+          const nextLastReadId =
+            existingLastRead === null || existingLastRead < target.id
+              ? existingLastRead
+              : prevMessageId;
+
+          const mentionRes = await client.query<{ cnt: number }>(
+            nextLastReadId
+              ? `SELECT COUNT(*)::int AS cnt
+                 FROM (
+                   SELECT message_id
+                   FROM message_mentions
+                   WHERE channel_id = $1
+                     AND user_id = $2
+                     AND message_id > $3::uuid
+                   ORDER BY message_id ASC
+                   LIMIT 100
+                 ) sub`
+              : `SELECT COUNT(*)::int AS cnt
+                 FROM (
+                   SELECT message_id
+                   FROM message_mentions
+                   WHERE channel_id = $1
+                     AND user_id = $2
+                   ORDER BY message_id ASC
+                   LIMIT 100
+                 ) sub`,
+            nextLastReadId
+              ? [channelId, principal.userId, nextLastReadId]
+              : [channelId, principal.userId],
+          );
+          const mentionCount = mentionRes.rows[0]?.cnt ?? 0;
+
+          await client.query(
+            `UPDATE channel_members
+             SET last_read_message_id = $1,
+                 unread_mention_count = $2
+             WHERE channel_id = $3 AND user_id = $4`,
+            [nextLastReadId, mentionCount, channelId, principal.userId],
+          );
+
+          return { lastReadMessageId: nextLastReadId, mentionCount };
+        },
+      );
+
+      if ("denial" in result) {
+        const mapped = mapChannelAccessDenial(result.denial);
+        return reply.status(mapped.status).send({
+          error: { code: mapped.code, message: mapped.message, requestId: request.id },
+        });
+      }
+
+      if ("error" in result) {
+        return reply.status(404).send({
+          error: { code: "NOT_FOUND", message: "Message not found", requestId: request.id },
+        });
+      }
+
+      await publishControlEvent(
+        valkey,
+        CTRL_USER_CHANNEL,
+        {
+          v: WS_PROTOCOL_VERSION,
+          type: "read.updated",
+          userId: principal.userId,
+          workspaceId,
+          channelId,
+          lastReadMessageId: result.lastReadMessageId,
+          hasUnread: true,
+          mentionCount: result.mentionCount,
+        },
+        request.log,
+      );
+
+      return reply.status(200).send(result);
+    },
+  );
+
+  // GET /workspaces/:workspaceId/unreads
+  fastify.get(
+    "/workspaces/:workspaceId/unreads",
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "List channels/DMs with unread messages, counts, and latest message excerpt",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        querystring: listUnreadsQuerySchema,
+        response: { 200: unreadsResponseSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
+    async (request, reply) => {
+      const { workspaceId } = request.membership!;
+      const principal = request.principal!;
+      const query = listUnreadsQuerySchema.parse(request.query ?? {});
+      const limitPlusOne = query.limit + 1;
+
+      const items = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const rowsRes = await client.query<{
+            channel_id: string;
+            channel_name: string | null;
+            channel_type: "public" | "private" | "dm";
+            is_group_dm: boolean;
+            other_user_display_name: string | null;
+            unread_count: number;
+            unread_mention_count: number;
+            last_read_message_id: string | null;
+            latest_message_id: string;
+            latest_author_id: string | null;
+            latest_author_display_name: string | null;
+            latest_body: string | null;
+            latest_created_at: Date;
+          }>(
+            `SELECT
+               c.id AS channel_id,
+               c.name AS channel_name,
+               c.type AS channel_type,
+               c.is_group_dm,
+               dm_other.other_user_display_name,
+               COALESCE(uc.cnt, 0)::int AS unread_count,
+               COALESCE(cm.unread_mention_count, 0)::int AS unread_mention_count,
+               cm.last_read_message_id,
+               lm.id AS latest_message_id,
+               lm.author_id AS latest_author_id,
+               lm.author_display_name AS latest_author_display_name,
+               lm.body AS latest_body,
+               lm.created_at AS latest_created_at
+             FROM channels c
+             JOIN channel_members cm
+               ON cm.channel_id = c.id AND cm.user_id = $1
+             LEFT JOIN LATERAL (
+               SELECT u.display_name AS other_user_display_name
+               FROM channel_members other_cm
+               JOIN users u ON u.id = other_cm.user_id
+               WHERE other_cm.channel_id = c.id
+                 AND (
+                   other_cm.user_id <> $1
+                   OR NOT EXISTS (
+                     SELECT 1 FROM channel_members sub_cm
+                     WHERE sub_cm.channel_id = c.id AND sub_cm.user_id <> $1
+                   )
+                 )
+               LIMIT 1
+             ) dm_other ON c.type = 'dm' AND c.is_group_dm = false
+             LEFT JOIN LATERAL (
+               SELECT COUNT(*)::int AS cnt
+               FROM messages m
+               WHERE m.channel_id = c.id
+                 AND m.parent_id IS NULL
+                 AND m.kind = 'user'
+                 AND m.deleted_at IS NULL
+                 AND (cm.last_read_message_id IS NULL OR m.id > cm.last_read_message_id)
+             ) uc ON true
+             JOIN LATERAL (
+               SELECT m.id, m.author_id, u.display_name AS author_display_name, m.body, m.created_at
+               FROM messages m
+               JOIN users u ON u.id = m.author_id
+               WHERE m.channel_id = c.id
+                 AND m.parent_id IS NULL
+                 AND m.kind = 'user'
+                 AND m.deleted_at IS NULL
+                 AND (cm.last_read_message_id IS NULL OR m.id > cm.last_read_message_id)
+               ORDER BY m.seq DESC
+               LIMIT 1
+             ) lm ON true
+             WHERE c.workspace_id = $2
+               AND c.last_message_id IS NOT NULL
+               AND (cm.last_read_message_id IS NULL OR c.last_message_id > cm.last_read_message_id)
+               AND ($3::uuid IS NULL OR lm.id < $3::uuid)
+             ORDER BY lm.id DESC
+             LIMIT $4`,
+            [principal.userId, workspaceId, query.cursor ?? null, limitPlusOne],
+          );
+          return rowsRes.rows;
+        },
+      );
+
+      const hasMore = items.length > query.limit;
+      const sliced = items.slice(0, query.limit);
+      const mapped = sliced.map((r) => ({
+        channelId: r.channel_id,
+        channelName: r.channel_name,
+        channelType: r.channel_type,
+        isGroupDm: Boolean(r.is_group_dm),
+        otherUserDisplayName: r.other_user_display_name ?? null,
+        unreadCount: Number(r.unread_count ?? 0),
+        mentionCount: Number(r.unread_mention_count ?? 0),
+        lastReadMessageId: r.last_read_message_id ?? null,
+        latestMessageId: r.latest_message_id,
+        latestAuthorId: r.latest_author_id ?? null,
+        latestAuthorDisplayName: r.latest_author_display_name ?? null,
+        latestExcerpt: toPlainExcerpt(r.latest_body),
+        latestCreatedAt:
+          r.latest_created_at instanceof Date
+            ? r.latest_created_at.toISOString()
+            : String(r.latest_created_at),
+      }));
+      const nextCursor =
+        hasMore && mapped.length > 0 ? mapped[mapped.length - 1]!.latestMessageId : null;
+
+      return reply.status(200).send({ items: mapped, nextCursor, hasMore });
+    },
+  );
+
+  // GET /workspaces/:workspaceId/mentions-reactions
+  fastify.get(
+    "/workspaces/:workspaceId/mentions-reactions",
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary:
+          "List @mentions (direct, role, @channel/@here) and reactions to the user's messages",
+        bearerAuth: true,
+        params: workspaceIdParamSchema,
+        querystring: listMentionsReactionsQuerySchema,
+        response: { 200: mentionsReactionsResponseSchema },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
+    async (request, reply) => {
+      const { workspaceId } = request.membership!;
+      const principal = request.principal!;
+      const query = listMentionsReactionsQuerySchema.parse(request.query ?? {});
+      const limitPlusOne = query.limit + 1;
+
+      let cursorTime: string | null = null;
+      let cursorId: string | null = null;
+      if (query.cursor) {
+        const [tsPart, idPart] = query.cursor.split("|");
+        if (
+          tsPart &&
+          idPart &&
+          z.string().uuid().safeParse(idPart).success &&
+          !Number.isNaN(Date.parse(tsPart))
+        ) {
+          cursorTime = tsPart;
+          cursorId = idPart;
+        }
+      }
+
+      const rows = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const res = await client.query<{
+            id: string;
+            kind: "mention" | "reaction";
+            channel_id: string;
+            channel_name: string | null;
+            channel_type: "public" | "private" | "dm";
+            is_group_dm: boolean;
+            other_user_display_name: string | null;
+            message_id: string;
+            actor_id: string;
+            actor_display_name: string;
+            emoji: string | null;
+            body: string | null;
+            occurred_at: Date;
+          }>(
+            `WITH combined AS (
+               SELECT
+                 m.id AS id,
+                 'mention'::text AS kind,
+                 m.channel_id,
+                 c.name AS channel_name,
+                 c.type AS channel_type,
+                 c.is_group_dm,
+                 dm_other.other_user_display_name,
+                 m.id AS message_id,
+                 m.author_id AS actor_id,
+                 u.display_name AS actor_display_name,
+                 NULL::text AS emoji,
+                 m.body,
+                 m.created_at AS occurred_at
+               FROM messages m
+               JOIN channels c ON c.id = m.channel_id
+               JOIN channel_members cm ON cm.channel_id = c.id AND cm.user_id = $2
+               JOIN users u ON u.id = m.author_id
+               LEFT JOIN LATERAL (
+                 SELECT du.display_name AS other_user_display_name
+                 FROM channel_members other_cm
+                 JOIN users du ON du.id = other_cm.user_id
+                 WHERE other_cm.channel_id = c.id
+                   AND other_cm.user_id <> $2
+                 LIMIT 1
+               ) dm_other ON c.type = 'dm' AND c.is_group_dm = false
+               WHERE m.workspace_id = $1
+                 AND m.deleted_at IS NULL
+                 AND m.kind = 'user'
+                 AND m.author_id <> $2
+                 AND (
+                   EXISTS (
+                     SELECT 1 FROM message_mentions mm
+                     WHERE mm.message_id = m.id AND mm.user_id = $2
+                   )
+                   OR m.body ~* '(^|[[:space:]])@(channel|here)([^a-zA-Z0-9_-]|$)'
+                   OR EXISTS (
+                     SELECT 1
+                     FROM member_roles mr
+                     JOIN roles r ON r.id = mr.role_id AND r.workspace_id = mr.workspace_id
+                     WHERE mr.workspace_id = $1
+                       AND mr.user_id = $2
+                       AND r.is_mentionable = true
+                       AND POSITION('@' || LOWER(r.name) IN LOWER(m.body)) > 0
+                   )
+                 )
+
+               UNION ALL
+
+               SELECT
+                 md5(mr.message_id::text || ':' || mr.user_id::text || ':' || mr.emoji)::uuid AS id,
+                 'reaction'::text AS kind,
+                 m.channel_id,
+                 c.name AS channel_name,
+                 c.type AS channel_type,
+                 c.is_group_dm,
+                 dm_other.other_user_display_name,
+                 m.id AS message_id,
+                 mr.user_id AS actor_id,
+                 u.display_name AS actor_display_name,
+                 mr.emoji,
+                 m.body,
+                 mr.created_at AS occurred_at
+               FROM message_reactions mr
+               JOIN messages m ON m.id = mr.message_id
+               JOIN channels c ON c.id = m.channel_id
+               JOIN channel_members cm ON cm.channel_id = c.id AND cm.user_id = $2
+               JOIN users u ON u.id = mr.user_id
+               LEFT JOIN LATERAL (
+                 SELECT du.display_name AS other_user_display_name
+                 FROM channel_members other_cm
+                 JOIN users du ON du.id = other_cm.user_id
+                 WHERE other_cm.channel_id = c.id
+                   AND other_cm.user_id <> $2
+                 LIMIT 1
+               ) dm_other ON c.type = 'dm' AND c.is_group_dm = false
+               WHERE mr.workspace_id = $1
+                 AND m.author_id = $2
+                 AND mr.user_id <> $2
+                 AND m.deleted_at IS NULL
+             )
+             SELECT *
+             FROM combined
+             WHERE (
+               $3::timestamptz IS NULL
+               OR (occurred_at, id) < ($3::timestamptz, $4::uuid)
+             )
+             ORDER BY occurred_at DESC, id DESC
+             LIMIT $5`,
+            [workspaceId, principal.userId, cursorTime, cursorId, limitPlusOne],
+          );
+          return res.rows;
+        },
+      );
+
+      const hasMore = rows.length > query.limit;
+      const sliced = rows.slice(0, query.limit);
+      const items = sliced.map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        channelId: r.channel_id,
+        channelName: r.channel_name,
+        channelType: r.channel_type,
+        isGroupDm: Boolean(r.is_group_dm),
+        otherUserDisplayName: r.other_user_display_name ?? null,
+        messageId: r.message_id,
+        actorId: r.actor_id,
+        actorDisplayName: r.actor_display_name,
+        emoji: r.emoji ?? null,
+        excerpt: toPlainExcerpt(r.body),
+        occurredAt:
+          r.occurred_at instanceof Date ? r.occurred_at.toISOString() : String(r.occurred_at),
+      }));
+      const last = items[items.length - 1];
+      const nextCursor = hasMore && last ? `${last.occurredAt}|${last.id}` : null;
+
+      return reply.status(200).send({ items, nextCursor, hasMore });
     },
   );
 };

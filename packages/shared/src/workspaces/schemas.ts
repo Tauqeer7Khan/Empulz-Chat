@@ -79,3 +79,30 @@ export type WorkspaceInviteJobPayload = z.infer<typeof workspaceInviteJobSchema>
 export type RedeemInviteInput = z.infer<typeof redeemInviteSchema>;
 export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleSchema>;
 export type UpdateMemberStatusInput = z.infer<typeof updateMemberStatusSchema>;
+
+export const WORKSPACE_EXPORT_QUEUE_NAME = "workspace_export" as const;
+export const PURGE_DELETED_ACCOUNTS_QUEUE_NAME = "purge_deleted_accounts" as const;
+
+export const workspaceExportJobSchema = z
+  .object({
+    exportId: z.string().uuid(),
+    workspaceId: z.string().uuid(),
+    requesterId: z.string().uuid(),
+  })
+  .strict();
+
+export type WorkspaceExportJobPayload = z.infer<typeof workspaceExportJobSchema>;
+
+export const workspaceExportDtoSchema = z.object({
+  id: z.string().uuid(),
+  workspaceId: z.string().uuid(),
+  requesterId: z.string().uuid(),
+  status: z.enum(["pending", "processing", "completed", "failed"]),
+  fileSizeBytes: z.number().int().nullable(),
+  errorMessage: z.string().nullable(),
+  downloadUrl: z.string().nullable(),
+  expiresAt: z.string(),
+  createdAt: z.string(),
+});
+
+export type WorkspaceExportDto = z.infer<typeof workspaceExportDtoSchema>;

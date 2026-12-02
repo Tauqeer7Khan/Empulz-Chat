@@ -215,7 +215,7 @@ describe("DC-2c Workspaces, Invites, Channels, DMs UI", () => {
       );
 
       // Should clear URL fragment and redirect guest to login
-      expect(await screen.findByRole("button", { name: /sign in/i })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: /^sign in$/i })).toBeInTheDocument();
       expect(replaceSpy).toHaveBeenCalled();
 
       // Token must NOT be stored in localStorage or sessionStorage
@@ -231,7 +231,7 @@ describe("DC-2c Workspaces, Invites, Channels, DMs UI", () => {
       fireEvent.change(screen.getByLabelText(/^password/i), {
         target: { value: "StrongPassword123!" },
       });
-      fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+      fireEvent.click(screen.getByRole("button", { name: /^sign in$/i }));
 
       // Prompted to join workspace; NOT redeemed automatically on load
       expect(await screen.findByRole("heading", { name: /join workspace\?/i })).toBeInTheDocument();

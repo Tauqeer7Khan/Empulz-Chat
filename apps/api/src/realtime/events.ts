@@ -1,4 +1,4 @@
-import type { WsReadUpdatedFrame } from "@empulz/shared";
+import type { WsMemberEvictionReason, WsReadUpdatedFrame } from "@empulz/shared";
 import type { ValkeyDependency } from "../app.js";
 
 export type WorkspaceEventType =
@@ -26,7 +26,8 @@ export type WorkspaceEventType =
   | "category.updated"
   | "category.deleted"
   | "role_request.created"
-  | "role_request.reviewed";
+  | "role_request.reviewed"
+  | "poll.updated";
 
 export interface WorkspaceEvent<T = unknown> {
   v: 1;
@@ -52,7 +53,21 @@ export const CTRL_USER_CHANNEL = "ctrl:user";
 export type ControlMembershipEvent =
   | { type: "channel.member_added"; workspaceId: string; channelId: string; userId: string }
   | { type: "channel.member_removed"; workspaceId: string; channelId: string; userId: string }
-  | { type: "member.removed"; workspaceId: string; userId: string };
+  | { type: "member.removed"; workspaceId: string; userId: string }
+  | {
+      type: "member.evicted";
+      workspaceId: string;
+      userId: string;
+      channelId?: string;
+      reason: WsMemberEvictionReason;
+    }
+  | {
+      type: "channel.access_updated";
+      workspaceId: string;
+      userId: string;
+      channelId: string;
+      allowed: boolean;
+    };
 
 export interface ControlSessionEvent {
   type: "session.revoked";
@@ -69,7 +84,32 @@ export interface WsReminderDueControlEvent {
   reminderId: string;
 }
 
-export type ControlUserEvent = WsReadUpdatedFrame | WsReminderDueControlEvent;
+export interface WsCalendarReminderControlEvent {
+  type: "calendar.reminder";
+  userId: string;
+  eventId: string;
+  summary: string;
+  startTime: string;
+  durationMinutes: number;
+  meetingLink: string | null;
+  message: string;
+  silent: boolean;
+}
+
+export interface WsCalendarDigestControlEvent {
+  type: "calendar.daily_digest";
+  userId: string;
+  date: string;
+  timezone: string;
+  summaryText: string;
+  totalEvents: number;
+}
+
+export type ControlUserEvent =
+  | WsReadUpdatedFrame
+  | WsReminderDueControlEvent
+  | WsCalendarReminderControlEvent
+  | WsCalendarDigestControlEvent;
 
 export async function publishControlEvent(
   valkey: Pick<ValkeyDependency, "publish">,

@@ -6,6 +6,11 @@ import { LoginView } from "../views/login-view";
 import { SignupView } from "../views/signup-view";
 import { useAuthStore } from "../stores/auth";
 
+// LOGIN-DEMO (removable)
+vi.mock("../login-demo/LoginDemoPanel", () => ({
+  LoginDemoPanel: () => null,
+}));
+
 describe("Login and Signup Views", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -29,7 +34,7 @@ describe("Login and Signup Views", () => {
       // Verify accessible labels and inputs
       const emailInput = screen.getByLabelText(/email address/i);
       const passwordInput = screen.getByLabelText(/^password/i);
-      const submitButton = screen.getByRole("button", { name: /sign in/i });
+      const submitButton = screen.getByRole("button", { name: /^sign in$/i });
 
       expect(emailInput).toHaveAttribute("autocomplete", "email");
       expect(passwordInput).toHaveAttribute("autocomplete", "current-password");
@@ -89,7 +94,7 @@ describe("Login and Signup Views", () => {
       fireEvent.change(screen.getByLabelText(/^password/i), {
         target: { value: "ValidPassword123!" },
       });
-      fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+      fireEvent.click(screen.getByRole("button", { name: /^sign in$/i }));
 
       expect(await screen.findByText(/email or password is incorrect/i)).toBeInTheDocument();
       expect(screen.getByText(/request id: req-401/i)).toBeInTheDocument();
@@ -119,7 +124,7 @@ describe("Login and Signup Views", () => {
       fireEvent.change(screen.getByLabelText(/^password/i), {
         target: { value: "ValidPassword123!" },
       });
-      fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+      fireEvent.click(screen.getByRole("button", { name: /^sign in$/i }));
 
       expect(
         await screen.findByText(/too many attempts\. try again in 45 seconds/i),
@@ -156,7 +161,7 @@ describe("Login and Signup Views", () => {
         target: { value: "ValidPassword123!" },
       });
 
-      const submitButton = screen.getByRole("button", { name: /sign in/i });
+      const submitButton = screen.getByRole("button", { name: /^sign in$/i });
       fireEvent.click(submitButton);
 
       // Button should now be disabled and aria-busy

@@ -1,0 +1,47 @@
+import { Queue, Worker } from "bullmq";
+import type { Redis } from "ioredis";
+import type { Pool } from "pg";
+import { processCalendarDailyDigests } from "@empulz/api/integrations";
+import { BULLMQ_LOW_OVERHEAD_WORKER_OPTIONS } from "./bullmq.js";
+import type { WorkerLogger } from "./worker.js";
+
+export const CALENDAR_DAILY_DIGEST_QUEUE_NAME = "calendar_daily_digest";
+
+export interface CreateCalendarDigestWorkerOptions {
+  db: Pool;
+  valkey: Pick<Redis, "publish">;
+  connection: Redis;
+  logger?: WorkerLogger;
+  autorun?: boolean;
+}
+
+export async function registerCalendarDigestCron(connection: Redis): Promise<Queue> {
+  const queue = new Queue(CALENDAR_DAILY_DIGEST_QUEUE_NAME, { connection });
+  await queue.upsertJobScheduler(
+    "calendar-daily-digest-cron",
+    { pattern: "*/15 * * * *" },
+    { name: CALENDAR_DAILY_DIGEST_QUEUE_NAME, data: {} },
+  );
+  return queue;
+}
+
+export function createCalendarDigestWorker(options: CreateCalendarDigestWorkerOptions): Worker {
+  const worker = new Worker(
+    CALENDAR_DAILY_DIGEST_QUEUE_NAME,
+    async () => {
+      return processCalendarDailyDigests(options.db, options.valkey);
+    },
+    {
+      ...BULLMQ_LOW_OVERHEAD_WORKER_OPTIONS,
+      connection: options.connection,
+      concurrency: 1,
+      autorun: options.autorun ?? true,
+    },
+  );
+
+  worker.on("failed", (job, err) => {
+    options.logger?.error({ jobId: job?.id, err }, "Calendar daily digest job failed");
+  });
+
+  return worker;
+}

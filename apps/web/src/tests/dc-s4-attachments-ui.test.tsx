@@ -1,5 +1,6 @@
 import React from "react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { resetUndoSendStoreForTests, setUndoSendDelayMsForTests } from "../lib/undo-send";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -77,6 +78,8 @@ describe("DC-S4b File & Image Attachments Web UI Tests", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     queryClient.clear();
+    resetUndoSendStoreForTests();
+    setUndoSendDelayMsForTests(0);
     useAuthStore.setState({
       status: "authed",
       user: USER_1,

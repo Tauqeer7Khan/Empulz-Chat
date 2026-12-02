@@ -302,6 +302,7 @@ export class WsRegistry {
         }
 
         if (!allowed) {
+          channelMap.delete(channelId);
           continue;
         }
 
@@ -319,6 +320,13 @@ export class WsRegistry {
   handleControlUser(event: ControlUserEvent): void {
     const sockets = [...(this.userSockets.get(event.userId) ?? [])];
     if (sockets.length === 0) {
+      return;
+    }
+
+    if (event.type === "calendar.reminder" || event.type === "calendar.daily_digest") {
+      for (const entry of sockets) {
+        this.sendFrame(entry, event as unknown as WsServerFrame);
+      }
       return;
     }
 
@@ -376,6 +384,52 @@ export class WsRegistry {
             ts: new Date(this.now()).toISOString(),
             data: { channelId: event.channelId, userId: event.userId },
           });
+        }
+      }
+      return;
+    }
+
+    if (event.type === "channel.access_updated") {
+      const expiresAt = this.now() + this.channelMembershipTtlMs;
+      for (const entry of sockets) {
+        const chMap = entry.channelsByWorkspace.get(event.workspaceId);
+        if (!chMap) continue;
+        if (event.allowed) {
+          chMap.set(event.channelId, expiresAt);
+        } else {
+          chMap.delete(event.channelId);
+        }
+        this.sendFrame(entry, {
+          v: WS_PROTOCOL_VERSION,
+          type: "channel.access_updated",
+          workspaceId: event.workspaceId,
+          channelId: event.channelId,
+          allowed: event.allowed,
+        });
+      }
+      return;
+    }
+
+    if (event.type === "member.evicted") {
+      for (const entry of sockets) {
+        if (!entry.channelsByWorkspace.has(event.workspaceId)) {
+          continue;
+        }
+        this.sendFrame(entry, {
+          v: WS_PROTOCOL_VERSION,
+          type: "member.evicted",
+          workspaceId: event.workspaceId,
+          ...(event.channelId ? { channelId: event.channelId } : {}),
+          reason: event.reason,
+        });
+        if (event.channelId) {
+          entry.channelsByWorkspace.get(event.workspaceId)?.delete(event.channelId);
+        } else {
+          this.unsubscribeWorkspace(entry, event.workspaceId);
+          if (entry.channelsByWorkspace.size === 0) {
+            this.removeSocket(entry);
+            entry.socket.close(WS_CLOSE_CODES.WORKSPACE_REMOVED, "Removed from workspace");
+          }
         }
       }
       return;

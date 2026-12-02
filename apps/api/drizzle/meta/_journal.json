@@ -204,6 +204,69 @@
       "when": 1796470200000,
       "tag": "0028_channel_canvases",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796556600000,
+      "tag": "0029_channel_seq_and_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796643000000,
+      "tag": "0030_mfa_totp_and_recovery_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796729400000,
+      "tag": "0031_passkey_credentials",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796815800000,
+      "tag": "0032_attachment_media_quarantine",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796902200000,
+      "tag": "0033_discord_grade_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796988600000,
+      "tag": "0034_data_exports_and_account_deletion",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797075000000,
+      "tag": "0035_polls_and_voting",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797161400000,
+      "tag": "0036_scheduled_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797247800000,
+      "tag": "0037_google_calendar_integrations",
+      "breakpoints": true
     }
   ]
 }

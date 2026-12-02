@@ -16,7 +16,16 @@ export interface AccountAuditParams {
     | "auth.session_revoked"
     | "auth.sessions_other_revoked"
     | "auth.data_export_requested"
-    | "auth.account_deleted";
+    | "auth.account_deleted"
+    | "auth.account_deletion_scheduled"
+    | "auth.account_deletion_cancelled"
+    | "auth.mfa_enabled"
+    | "auth.mfa_disabled"
+    | "auth.mfa_verified"
+    | "auth.mfa_failed"
+    | "auth.passkey_registered"
+    | "auth.passkey_removed"
+    | "auth.passkey_login";
   actorId?: string | null;
   actorType?: "user" | "system";
   metadata?: Record<string, unknown>;

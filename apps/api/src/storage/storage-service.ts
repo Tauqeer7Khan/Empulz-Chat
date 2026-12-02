@@ -96,7 +96,7 @@ export interface StorageService {
   }): Promise<{ bytesWritten: number }>;
   fileExists(storageKey: string): Promise<boolean>;
   openDownload(storageKey: string): Promise<{
-    stream: fs.ReadStream;
+    stream: Readable;
     mimeType: string;
     fileName: string;
     size: number;

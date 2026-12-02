@@ -1,11 +1,14 @@
 import React, { useState, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { startAuthentication } from "@simplewebauthn/browser";
+import { Eye, Fingerprint, EyeOff, Loader2 } from "lucide-react";
 import { loginSchema } from "@empulz/shared";
 import { useAuthStore, type AuthUser } from "../stores/auth";
-import { apiClient } from "../lib/api-client";
+import { apiClient, ApiError } from "../lib/api-client";
+import { cancelAccountDeletion } from "../lib/auth-api";
 import { formatAuthErrorMessage, type FormattedAuthError } from "../lib/error-formatter";
 import { sanitizeNext } from "../components/route-guards";
+import { LoginDemoPanel } from "../login-demo/LoginDemoPanel"; // LOGIN-DEMO (removable)
 import {
   AUTH_LABEL_CLASS,
   AuthAlertBanner,
@@ -15,10 +18,16 @@ import {
   authInputClass,
 } from "../components/auth/auth-shell";
 
-interface LoginResponse {
-  accessToken: string;
-  user: AuthUser;
-}
+type LoginResponse =
+  | {
+      mfaRequired?: false;
+      accessToken: string;
+      user: AuthUser;
+    }
+  | {
+      mfaRequired: true;
+      mfaTicket: string;
+    };
 
 export function LoginView() {
   const navigate = useNavigate();
@@ -32,6 +41,10 @@ export function LoginView() {
 
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [formError, setFormError] = useState<FormattedAuthError | null>(null);
+  const [mfaTicket, setMfaTicket] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+  const [useRecoveryCode, setUseRecoveryCode] = useState(false);
+  const [pendingDeletionPrompt, setPendingDeletionPrompt] = useState(false);
 
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -71,12 +84,100 @@ export function LoginView() {
     }
 
     setIsSubmitting(true);
+    setPendingDeletionPrompt(false);
     try {
       const data = await apiClient<LoginResponse>("/auth/login", {
         method: "POST",
         body: JSON.stringify(result.data),
       });
 
+      if ("mfaRequired" in data && data.mfaRequired) {
+        setMfaTicket(data.mfaTicket);
+        setMfaCode("");
+        setUseRecoveryCode(false);
+        return;
+      }
+
+      setAuth(data.accessToken, data.user);
+      const destination = sanitizeNext(nextParam);
+      navigate(destination, { replace: true });
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "ACCOUNT_PENDING_DELETION") {
+        setPendingDeletionPrompt(true);
+      }
+      setFormError(formatAuthErrorMessage(err));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleReactivateAccount = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    setFormError(null);
+    try {
+      await cancelAccountDeletion({ email, password });
+      setPendingDeletionPrompt(false);
+      const data = await apiClient<LoginResponse>("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      });
+      if ("mfaRequired" in data && data.mfaRequired) {
+        setMfaTicket(data.mfaTicket);
+        setMfaCode("");
+        setUseRecoveryCode(false);
+        return;
+      }
+      setAuth(data.accessToken, data.user);
+      navigate(sanitizeNext(nextParam), { replace: true });
+    } catch (err) {
+      setFormError(formatAuthErrorMessage(err));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handlePasskeySignIn = async () => {
+    if (isSubmitting) return;
+    setFormError(null);
+    setIsSubmitting(true);
+    try {
+      const options = await apiClient<Parameters<typeof startAuthentication>[0]["optionsJSON"]>(
+        "/auth/passkeys/auth-options",
+        { method: "POST" },
+      );
+      const authResponse = await startAuthentication({ optionsJSON: options });
+      const data = await apiClient<{ accessToken: string; user: AuthUser }>(
+        "/auth/passkeys/auth-verify",
+        {
+          method: "POST",
+          body: JSON.stringify({ response: authResponse }),
+        },
+      );
+      setAuth(data.accessToken, data.user);
+      const destination = sanitizeNext(nextParam);
+      navigate(destination, { replace: true });
+    } catch (err) {
+      setFormError(formatAuthErrorMessage(err));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleMfaSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (isSubmitting || !mfaTicket) return;
+    setFormError(null);
+    setIsSubmitting(true);
+    try {
+      const data = await apiClient<{ accessToken: string; user: AuthUser }>("/auth/mfa/verify", {
+        method: "POST",
+        body: JSON.stringify({
+          mfaTicket,
+          code: mfaCode.trim(),
+          isRecoveryCode: useRecoveryCode,
+        }),
+      });
       setAuth(data.accessToken, data.user);
       const destination = sanitizeNext(nextParam);
       navigate(destination, { replace: true });
@@ -91,109 +192,201 @@ export function LoginView() {
     <AuthShell>
       <AuthCard>
         <AuthBrandHeader
-          badge="login"
-          subtitle="Sign in to establish a real-time workspace session"
+          badge={mfaTicket ? "2fa challenge" : "login"}
+          subtitle={
+            mfaTicket
+              ? "Enter your 6-digit authenticator code or a one-time recovery code"
+              : "Sign in to establish a real-time workspace session"
+          }
         />
-
         {/* Global Error Alert */}
         {formError && (
           <AuthAlertBanner message={formError.message} requestId={formError.requestId} />
         )}
-
-        {/* Login Form */}
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
-          {/* Email Field */}
-          <div className="space-y-1.5">
-            <label htmlFor="email" className={AUTH_LABEL_CLASS}>
-              Email Address
-            </label>
-            <input
-              ref={emailRef}
-              id="email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              aria-invalid={!!fieldErrors.email}
-              aria-describedby={fieldErrors.email ? "email-error" : undefined}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className={authInputClass(!!fieldErrors.email)}
-              placeholder="you@example.com"
-            />
-            {fieldErrors.email && (
-              <p id="email-error" role="alert" className="text-xs text-rose-500 font-medium mt-1">
-                {fieldErrors.email}
-              </p>
-            )}
-          </div>
-
-          {/* Password Field */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label htmlFor="password" className={AUTH_LABEL_CLASS}>
-                Password
+        {mfaTicket ? (
+          <form onSubmit={handleMfaSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="mfa-code" className={AUTH_LABEL_CLASS}>
+                {useRecoveryCode ? "Recovery Code" : "6-Digit Authenticator Code"}
               </label>
-              <Link
-                to="/forgot-password"
-                className="text-xs font-medium text-indigo-500 dark:text-indigo-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded px-1"
-              >
-                Forgot password?
-              </Link>
-            </div>
-            <div className="relative">
               <input
-                ref={passwordRef}
-                id="password"
-                name="password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="current-password"
+                id="mfa-code"
+                name="mfaCode"
+                type="text"
+                inputMode={useRecoveryCode ? "text" : "numeric"}
                 required
-                aria-invalid={!!fieldErrors.password}
-                aria-describedby={fieldErrors.password ? "password-error" : undefined}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={authInputClass(!!fieldErrors.password, "pr-10")}
-                placeholder="••••••••••"
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+                className={authInputClass(false)}
+                placeholder={useRecoveryCode ? "ABCD1234EF" : "123456"}
               />
+            </div>
+
+            <div className="flex items-center justify-between text-xs">
               <button
                 type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute inset-y-0 right-0 px-3 flex items-center text-[var(--text-muted)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-r-lg cursor-pointer"
+                onClick={() => {
+                  setUseRecoveryCode((prev) => !prev);
+                  setMfaCode("");
+                  setFormError(null);
+                }}
+                className="text-indigo-500 dark:text-indigo-400 hover:underline cursor-pointer"
               >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                {useRecoveryCode ? "Use authenticator code" : "Use recovery code"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMfaTicket(null);
+                  setMfaCode("");
+                  setFormError(null);
+                }}
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                Back to login
               </button>
             </div>
-            {fieldErrors.password && (
-              <p
-                id="password-error"
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              aria-busy={isSubmitting}
+              className="w-full py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Verifying...</span>
+                </>
+              ) : (
+                <span>Verify</span>
+              )}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            {pendingDeletionPrompt && (
+              <div
                 role="alert"
-                className="text-xs text-rose-500 font-medium mt-1"
+                className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 space-y-2"
               >
-                {fieldErrors.password}
-              </p>
+                <p>
+                  Your account is scheduled for deletion. Do you want to cancel deletion and restore
+                  your account?
+                </p>
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={handleReactivateAccount}
+                  className="px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Cancel Deletion & Restore Account
+                </button>
+              </div>
             )}
-          </div>
+            {/* Email Field */}
+            <div className="space-y-1.5">
+              <label htmlFor="email" className={AUTH_LABEL_CLASS}>
+                Email Address
+              </label>
+              <input
+                ref={emailRef}
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                aria-invalid={!!fieldErrors.email}
+                aria-describedby={fieldErrors.email ? "email-error" : undefined}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className={authInputClass(!!fieldErrors.email)}
+                placeholder="you@example.com"
+              />
+              {fieldErrors.email && (
+                <p id="email-error" role="alert" className="text-xs text-rose-500 font-medium mt-1">
+                  {fieldErrors.email}
+                </p>
+              )}
+            </div>
 
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            aria-busy={isSubmitting}
-            className="w-full mt-2 py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Signing in...</span>
-              </>
-            ) : (
-              <span>Sign In</span>
-            )}
-          </button>
-        </form>
+            {/* Password Field */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label htmlFor="password" className={AUTH_LABEL_CLASS}>
+                  Password
+                </label>
+                <Link
+                  to="/forgot-password"
+                  className="text-xs font-medium text-indigo-500 dark:text-indigo-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded px-1"
+                >
+                  Forgot password?
+                </Link>
+              </div>
+              <div className="relative">
+                <input
+                  ref={passwordRef}
+                  id="password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  aria-invalid={!!fieldErrors.password}
+                  aria-describedby={fieldErrors.password ? "password-error" : undefined}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className={authInputClass(!!fieldErrors.password, "pr-10")}
+                  placeholder="••••••••••"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute inset-y-0 right-0 px-3 flex items-center text-[var(--text-muted)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-r-lg cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+              {fieldErrors.password && (
+                <p
+                  id="password-error"
+                  role="alert"
+                  className="text-xs text-rose-500 font-medium mt-1"
+                >
+                  {fieldErrors.password}
+                </p>
+              )}
+            </div>
 
+            {/* Submit Button */}
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              aria-busy={isSubmitting}
+              className="w-full mt-2 py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Signing in...</span>
+                </>
+              ) : (
+                <span>Sign In</span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => void handlePasskeySignIn()}
+              className="w-full py-2 px-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Fingerprint className="h-4 w-4 text-indigo-400" />
+              <span>Sign in with Passkey</span>
+            </button>
+          </form>
+        )}
+        <LoginDemoPanel /> {/* LOGIN-DEMO (removable) */}
         {/* Footer Link */}
         <div className="text-center pt-2 border-t border-[var(--border-hairline)] text-xs text-[var(--text-muted)]">
           Don&apos;t have an account?{" "}

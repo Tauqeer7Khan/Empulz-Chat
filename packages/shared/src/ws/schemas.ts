@@ -115,7 +115,8 @@ export interface WsReadUpdatedFrame {
   userId: string;
   workspaceId: string;
   channelId: string;
-  lastReadMessageId: string;
+  lastReadMessageId: string | null;
+  hasUnread?: boolean;
   mentionCount: number;
 }
 
@@ -165,11 +166,30 @@ export interface WsEventFrame<T = unknown> {
     | "category.deleted"
     | "role_request.created"
     | "role_request.reviewed"
-    | "notification.reminder_due";
+    | "notification.reminder_due"
+    | "poll.updated";
   workspaceId: string;
   channelId?: string;
   ts: string;
   data: T;
+}
+
+export type WsMemberEvictionReason = "kicked" | "banned" | "permissions_revoked" | "role_removed";
+
+export interface WsMemberEvictedFrame {
+  v: typeof WS_PROTOCOL_VERSION;
+  type: "member.evicted";
+  workspaceId: string;
+  channelId?: string;
+  reason: WsMemberEvictionReason;
+}
+
+export interface WsChannelAccessUpdatedFrame {
+  v: typeof WS_PROTOCOL_VERSION;
+  type: "channel.access_updated";
+  workspaceId: string;
+  channelId: string;
+  allowed: boolean;
 }
 
 export type WsServerFrame =
@@ -183,4 +203,6 @@ export type WsServerFrame =
   | WsPresenceChangedFrame
   | WsMemberStatusUpdatedFrame
   | WsMessageUnfurlFrame
+  | WsMemberEvictedFrame
+  | WsChannelAccessUpdatedFrame
   | WsEventFrame;

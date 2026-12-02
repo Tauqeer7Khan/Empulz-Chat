@@ -30,6 +30,8 @@
     "db:migrate": "pnpm --filter @empulz/api db:migrate",
     "db:seed": "pnpm --filter @empulz/api db:seed",
     "db:seed:demo": "pnpm --filter @empulz/api db:seed:demo",
+    "login-demo:seed": "pnpm --filter @empulz/api login-demo:seed",
+    "login-demo:reset": "pnpm --filter @empulz/api login-demo:reset",
     "db:test:setup": "pnpm --filter @empulz/api db:test:setup",
     "demo:verify": "pnpm --filter @empulz/api exec tsx src/db/demo-verify.ts",
     "test:integration": "pnpm --filter @empulz/api test:integration",

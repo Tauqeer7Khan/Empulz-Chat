@@ -364,6 +364,36 @@ export const searchMessagesQuerySchema = z
   })
   .strict();
 
+export const UNDO_SEND_MS = 5000 as const;
+
+export const listChannelEventsQuerySchema = z
+  .object({
+    after_seq: z.coerce.number().int().min(0).default(0),
+    limit: z.coerce.number().int().min(1).max(200).default(50),
+  })
+  .strict();
+
+export const listMessageEditsQuerySchema = z
+  .object({
+    cursor: z.string().uuid("Invalid cursor").optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .strict();
+
+export const listUnreadsQuerySchema = z
+  .object({
+    cursor: z.string().uuid("Invalid cursor").optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(30),
+  })
+  .strict();
+
+export const listMentionsReactionsQuerySchema = z
+  .object({
+    cursor: z.string().min(1).max(128).optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(30),
+  })
+  .strict();
+
 export type SendMessageInput = z.infer<typeof sendMessageSchema>;
 export type CreateMessageInput = z.infer<typeof createMessageSchema>;
 export type PresignAttachmentInput = z.infer<typeof presignAttachmentSchema>;
@@ -373,25 +403,133 @@ export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;
 export type ListThreadQuery = z.infer<typeof listThreadQuerySchema>;
 export type SearchMessagesQuery = z.infer<typeof searchMessagesQuerySchema>;
 
+export const MEDIA_PROCESSING_QUEUE_NAME = "media_processing" as const;
+
+export const mediaProcessingJobSchema = z
+  .object({
+    attachmentId: z.string().uuid(),
+    workspaceId: z.string().uuid(),
+    storageKey: z.string().min(1),
+    mimeType: z.string().min(1),
+  })
+  .strict();
+
+export type MediaProcessingJobPayload = z.infer<typeof mediaProcessingJobSchema>;
+
 export interface AttachmentDto {
   id: string;
   fileName: string;
   fileSize: number;
   mimeType: string;
   url: string;
+  thumbnailUrl?: string | null;
+  width?: number | null;
+  height?: number | null;
+  quarantineStatus?: "pending" | "clean" | "infected";
   createdAt: Date | string;
 }
+
+export const SCHEDULED_MESSAGE_QUEUE_NAME = "scheduled_messages";
+
+export const createScheduledMessageSchema = z
+  .object({
+    body: z.string().trim().min(1, "Message body is required").max(4000, "Message too long"),
+    scheduledFor: z.string().datetime({ offset: true }),
+  })
+  .strict();
+export type CreateScheduledMessageInput = z.infer<typeof createScheduledMessageSchema>;
+
+export const scheduledMessageJobSchema = z.object({
+  scheduledMessageId: z.string().uuid(),
+  workspaceId: z.string().uuid(),
+  channelId: z.string().uuid(),
+  userId: z.string().uuid(),
+});
+export type ScheduledMessageJobPayload = z.infer<typeof scheduledMessageJobSchema>;
+
+export const scheduledMessageDtoSchema = z.object({
+  id: z.string().uuid(),
+  workspaceId: z.string().uuid(),
+  channelId: z.string().uuid(),
+  userId: z.string().uuid(),
+  body: z.string(),
+  scheduledFor: z.string(),
+  status: z.enum(["pending", "sent", "cancelled", "failed"]),
+  createdAt: z.string(),
+});
+export type ScheduledMessageDto = z.infer<typeof scheduledMessageDtoSchema>;
+
+export const createPollSchema = z
+  .object({
+    question: z.string().trim().min(1, "Question is required").max(300, "Question too long"),
+    options: z
+      .array(z.string().trim().min(1, "Option cannot be empty").max(150, "Option too long"))
+      .min(2, "At least 2 options are required")
+      .max(10, "At most 10 options are allowed"),
+    isMultipleChoice: z.boolean().optional(),
+    isAnonymous: z.boolean().optional(),
+    closesInSeconds: z
+      .number()
+      .int()
+      .min(60)
+      .max(60 * 60 * 24 * 30)
+      .optional(),
+  })
+  .strict();
+export type CreatePollInput = z.infer<typeof createPollSchema>;
+
+export const votePollSchema = z
+  .object({
+    optionIds: z.array(z.string().uuid("Invalid option ID")).min(1).max(10),
+  })
+  .strict();
+export type VotePollInput = z.infer<typeof votePollSchema>;
+
+export const pollOptionDtoSchema = z.object({
+  id: z.string().uuid(),
+  text: z.string(),
+  position: z.number().int(),
+  voteCount: z.number().int(),
+  voters: z
+    .array(
+      z.object({
+        userId: z.string().uuid(),
+        displayName: z.string(),
+      }),
+    )
+    .optional(),
+});
+export type PollOptionDto = z.infer<typeof pollOptionDtoSchema>;
+
+export const pollDtoSchema = z.object({
+  id: z.string().uuid(),
+  workspaceId: z.string().uuid(),
+  channelId: z.string().uuid(),
+  messageId: z.string().uuid(),
+  creatorId: z.string().uuid(),
+  question: z.string(),
+  isMultipleChoice: z.boolean(),
+  isAnonymous: z.boolean(),
+  closedAt: z.string().nullable(),
+  createdAt: z.string(),
+  totalVotes: z.number().int(),
+  userVotes: z.array(z.string().uuid()),
+  options: z.array(pollOptionDtoSchema),
+});
+export type PollDto = z.infer<typeof pollDtoSchema>;
 
 export const sharedMessageDtoSchema = z.object({
   id: z.string().uuid(),
   channelId: z.string().uuid(),
+  seq: z.number().int().positive().optional(),
   authorId: z.string().uuid(),
   clientMsgId: z.string().uuid().optional(),
   author: z.object({
     displayName: z.string(),
   }),
-  kind: z.enum(["user", "system"]),
+  kind: z.enum(["user", "system", "poll"]),
   body: z.string().nullable(),
+  poll: pollDtoSchema.nullable().optional(),
   parentId: z.string().uuid().nullable().optional(),
   replyCount: z.number().int().optional(),
   lastReplyAt: z.string().nullable().optional(),
