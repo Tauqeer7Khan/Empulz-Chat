@@ -1,4 +1,4 @@
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { Worker, type Job } from "bullmq";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
