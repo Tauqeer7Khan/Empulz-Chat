@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["src", "drizzle.config.ts"],
+  "exclude": ["src/tests", "src/**/*.test.ts", "src/**/*.int.test.ts"]
+}

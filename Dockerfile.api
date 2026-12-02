@@ -17,7 +17,7 @@ RUN pnpm install --frozen-lockfile --filter . --filter @empulz/api...
 COPY packages/shared packages/shared
 COPY apps/api apps/api
 
-RUN pnpm --filter @empulz/api typecheck && pnpm --filter @empulz/api build
+RUN pnpm --filter @empulz/api exec tsc -p tsconfig.build.json --noEmit
 RUN pnpm --filter @empulz/api --prod --legacy deploy /prod/api
 
 FROM node:24-alpine AS runner
