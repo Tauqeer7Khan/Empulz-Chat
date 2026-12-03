@@ -42,8 +42,21 @@ export {
   registerCalendarReminderCron,
 } from "./worker.js";
 
+function serializeLogData(obj: unknown): unknown {
+  if (obj instanceof Error) {
+    return {
+      name: obj.name,
+      message: obj.message,
+      stack: obj.stack,
+    };
+  }
+  return obj;
+}
+
 function writeLog(level: "info" | "warn" | "error", msg: string, obj?: unknown): void {
-  const line = JSON.stringify({ level, msg, data: obj, ts: new Date().toISOString() }) + "\n";
+  const line =
+    JSON.stringify({ level, msg, data: serializeLogData(obj), ts: new Date().toISOString() }) +
+    "\n";
   if (level === "error") {
     process.stderr.write(line);
   } else {
