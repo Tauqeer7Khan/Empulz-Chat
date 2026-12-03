@@ -6,6 +6,7 @@ import { Button } from "../components/ui/button";
 import { WorkspaceRail } from "../components/workspace/workspace-rail";
 import { ChannelSidebar } from "../components/workspace/channel-sidebar";
 import { ChannelArea } from "../components/workspace/channel-area";
+import { MEETING_CHANNEL } from "../features/meetings/meetingConfig";
 import { ChannelMembersDrawer } from "../components/workspace/channel-members-drawer";
 import { ThreadDrawer } from "../components/chat/thread-drawer";
 import { PinnedMessagesDrawer } from "../components/chat/pinned-messages-drawer";
@@ -179,12 +180,19 @@ export function WorkspaceShell() {
   ).filter(Boolean);
 
   const channels = channelsQuery.data ?? [];
+  const isMeetingChannelRoute = channelId === MEETING_CHANNEL.slug;
   const channelFromList = channelId ? channels.find((c) => c.id === channelId) : undefined;
 
   const singleChannelQuery = useQuery({
     queryKey: workspaceKeys.channelDetail(workspaceId ?? "", channelId ?? ""),
     queryFn: () => getChannel(workspaceId!, channelId!),
-    enabled: Boolean(workspaceId && channelId && channelsQuery.isSuccess && !channelFromList),
+    enabled: Boolean(
+      workspaceId &&
+      channelId &&
+      !isMeetingChannelRoute &&
+      channelsQuery.isSuccess &&
+      !channelFromList,
+    ),
     retry: false,
   });
 
@@ -202,7 +210,24 @@ export function WorkspaceShell() {
     }
   }, [workspaceId, presenceQuery.data]);
 
-  const activeChannel = channelFromList ?? singleChannelQuery.data;
+  const virtualMeetingChannel =
+    isMeetingChannelRoute && activeWorkspace
+      ? {
+          id: MEETING_CHANNEL.id,
+          workspaceId: activeWorkspace.id,
+          type: "public" as const,
+          name: MEETING_CHANNEL.name,
+          topic: "Meeting details and the invite conversation",
+          createdBy: "jordan",
+          archivedAt: null,
+          createdAt: new Date(0).toISOString(),
+          isMember: true,
+          hasUnread: false,
+          mentionCount: 0,
+        }
+      : undefined;
+
+  const activeChannel = virtualMeetingChannel ?? channelFromList ?? singleChannelQuery.data;
 
   // Handle 403 / 404 on workspace or channel -> toast + purge cache + redirect
   useEffect(() => {

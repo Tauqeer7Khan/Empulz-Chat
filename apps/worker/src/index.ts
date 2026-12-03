@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { createErrorReporter, createTracer, getConfig } from "@empulz/api/integrations";
+import { /* createErrorReporter, createTracer, */ getConfig } from "@empulz/api/integrations";
+/*
 import { createBullMqConnection, createWorkerValkeyClient } from "./bullmq.js";
 import {
   createAccountPurgeWorker,
@@ -21,6 +22,7 @@ import {
   registerCalendarDigestCron,
   registerCalendarReminderCron,
 } from "./worker.js";
+*/
 
 export {
   createAccountPurgeWorker,
@@ -65,7 +67,8 @@ function writeLog(level: "info" | "warn" | "error", msg: string, obj?: unknown):
 }
 
 export async function startWorker() {
-  const config = getConfig();
+  const _config = getConfig();
+  /*
   const tracer = createTracer({
     endpoint: config.OTEL_EXPORTER_OTLP_ENDPOINT,
     serviceName: config.OTEL_SERVICE_NAME ?? "empulz-worker",
@@ -77,12 +80,41 @@ export async function startWorker() {
       error: (obj, msg) => writeLog("error", msg, obj),
     },
   });
+  */
 
   const db = new pg.Pool({
-    connectionString: config.DATABASE_URL,
+    connectionString: _config.DATABASE_URL,
     max: 10,
   });
 
+  // Redis/Valkey & BullMQ workers disabled (external Redis token limit reached)
+  writeLog("info", "Empulz Worker started in idle mode (Redis/BullMQ disabled).");
+
+  const keepAlive = setInterval(() => {}, 60_000);
+
+  let isShuttingDown = false;
+  async function shutdown(signal: string) {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    writeLog("info", `Received ${signal}, shutting down worker...`);
+    clearInterval(keepAlive);
+    try {
+      await db.end();
+      process.exit(0);
+    } catch (err) {
+      writeLog("error", "Worker shutdown error", err);
+      process.exit(1);
+    }
+  }
+
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  process.on("SIGINT", () => void shutdown("SIGINT"));
+
+  return {
+    db,
+    shutdown,
+  };
+  /*
   const valkey = createWorkerValkeyClient(config.VALKEY_URL);
   valkey.on("error", (err) => writeLog("error", "Worker Valkey connection error", err));
 
@@ -371,6 +403,7 @@ export async function startWorker() {
     queueConnection,
     shutdown,
   };
+  */
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

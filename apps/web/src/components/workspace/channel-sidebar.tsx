@@ -22,8 +22,11 @@ import {
   ShieldPlus,
   SidebarOpen,
   Users,
+  VolumeX,
 } from "lucide-react";
 import { createChannelSchema, hasRole, type ChannelCategoryDto } from "@empulz/shared";
+import { MEETING_CHANNEL } from "../../features/meetings/meetingConfig";
+import { useUpcomingMeeting } from "../../features/meetings/useUpcomingMeeting";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import { ApiError } from "../../lib/api-client";
@@ -95,7 +98,15 @@ export function ChannelSidebar({
 
   const [workspaceDropdownOpen, setWorkspaceDropdownOpen] = useState(false);
   const [channelsExpanded, setChannelsExpanded] = useState(true);
+  const [meetingsExpanded, setMeetingsExpanded] = useState(true);
   const [dmsExpanded, setDmsExpanded] = useState(true);
+  const {
+    meeting,
+    isInvited: isMeetingInvited,
+    unreadMention: meetingUnreadMention,
+    unmute: unmuteMeeting,
+    markMentionsAsRead: markMeetingMentionsAsRead,
+  } = useUpcomingMeeting();
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
   const [createCategoryId, setCreateCategoryId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -704,6 +715,89 @@ export function ChannelSidebar({
                       </div>
                     )}
                   </div>
+
+                  {/* MEETINGS SECTION */}
+                  {isMeetingInvited && (
+                    <div className="group/meetings">
+                      <div className="flex items-center justify-between px-2 mb-1">
+                        <button
+                          type="button"
+                          aria-expanded={meetingsExpanded}
+                          onClick={() => setMeetingsExpanded((v) => !v)}
+                          className="flex items-center gap-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                        >
+                          {meetingsExpanded ? (
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          )}
+                          <span>Meetings</span>
+                        </button>
+                      </div>
+
+                      {meetingsExpanded && (
+                        <div className="space-y-0.5 text-[13px]">
+                          <div className="relative flex items-center">
+                            <Link
+                              to={`/w/${workspace.id}/c/${MEETING_CHANNEL.slug}`}
+                              onClick={() => {
+                                setMainNavFilter("channel");
+                                markMeetingMentionsAsRead();
+                              }}
+                              aria-label={
+                                meetingUnreadMention
+                                  ? `${MEETING_CHANNEL.name}, 1 unread mention`
+                                  : MEETING_CHANNEL.name
+                              }
+                              aria-current={
+                                mainNavFilter === "channel" &&
+                                activeChannelId === MEETING_CHANNEL.slug
+                                  ? "page"
+                                  : undefined
+                              }
+                              className={`flex-1 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                                meeting?.isMuted ? "pr-8 " : ""
+                              }${
+                                mainNavFilter === "channel" &&
+                                activeChannelId === MEETING_CHANNEL.slug
+                                  ? "bg-[var(--bg-active)] text-indigo-400 font-semibold"
+                                  : meetingUnreadMention
+                                    ? "text-[var(--text-primary)] font-semibold hover:bg-[var(--bg-hover)]"
+                                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <Hash
+                                  className="h-3.5 w-3.5 shrink-0 opacity-75"
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate">{MEETING_CHANNEL.name}</span>
+                              </span>
+                              {meetingUnreadMention && (
+                                <span
+                                  aria-hidden="true"
+                                  className="px-1.5 py-0.2 rounded-full bg-[var(--danger)] text-[var(--danger-foreground)] font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
+                                >
+                                  1
+                                </span>
+                              )}
+                            </Link>
+                            {meeting?.isMuted && (
+                              <button
+                                type="button"
+                                aria-label="Unmute meeting"
+                                title="Unmute meeting"
+                                onClick={unmuteMeeting}
+                                className="absolute right-1 p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                              >
+                                <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </>
               );
             })()}

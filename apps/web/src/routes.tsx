@@ -3,6 +3,7 @@ import { Outlet, Link, Navigate, useLocation, useNavigate, Routes, Route } from 
 import { Activity, LogOut, MailWarning, MessageSquare, X } from "lucide-react";
 import { BRAND_NAME } from "@empulz/shared";
 import { ThemeToggle } from "./components/theme-toggle";
+import { PreviewTools } from "./features/meetings/PreviewTools";
 import { SkipLink } from "./components/skip-link";
 import { ProtectedRoute, GuestRoute } from "./components/route-guards";
 import { useAuthStore } from "./stores/auth";
@@ -126,6 +127,7 @@ export function RootLayout() {
         </div>
 
         <div className="flex items-center gap-3">
+          <PreviewTools />
           <ThemeToggle />
 
           {/* User Menu / Auth Controls */}

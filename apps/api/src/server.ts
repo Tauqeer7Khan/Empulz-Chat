@@ -2,7 +2,8 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { getConfig } from "./config.js";
 import { buildApp } from "./app.js";
-import { createValkeyClient } from "./realtime/valkey.js";
+// import { createValkeyClient } from "./realtime/valkey.js";
+import { createMemoryValkeyClient } from "./realtime/memory-valkey.js";
 
 export async function startServer() {
   const config = getConfig();
@@ -12,7 +13,9 @@ export async function startServer() {
     max: 20,
   });
 
-  const valkey = createValkeyClient(config.VALKEY_URL);
+  // Redis/Valkey disabled (using in-memory shim)
+  // const valkey = createValkeyClient(config.VALKEY_URL);
+  const valkey = createMemoryValkeyClient();
   valkey.on("error", (err) => {
     // eslint-disable-next-line no-console
     console.error("API Valkey connection error:", err);

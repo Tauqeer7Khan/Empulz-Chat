@@ -20,12 +20,22 @@ import {
   Shield,
   UserPlus,
   Users,
+  Volume2,
   X,
 } from "lucide-react";
 import { hasRole, type WorkspaceRole } from "@empulz/shared";
 import { ChannelNotificationPopover } from "./channel-notification-popover";
 import { ChannelPermissionsModal } from "./channel-permissions-modal";
-import { PinnedMeetingDrawer } from "./pinned-meeting-drawer";
+// import { PinnedMeetingDrawer } from "./pinned-meeting-drawer";
+import { MeetingBanner } from "../../features/meetings/MeetingBanner";
+import { MeetingChannelHeader } from "../../features/meetings/MeetingChannelHeader";
+import { MEETING_CHANNEL } from "../../features/meetings/meetingConfig";
+import {
+  getMeetingUser,
+  MEETING_INVITE_MESSAGE,
+  MEETING_MOCK_USERS,
+} from "../../features/meetings/meetingService";
+import { useUpcomingMeeting } from "../../features/meetings/useUpcomingMeeting";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import {
@@ -140,13 +150,18 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   const lastHandledReconnectRef = useRef(reconnectSeq);
   const markedEntryChannelRef = useRef<string | null>(null);
 
+  const isVirtualMeetingChannel = channel.id === MEETING_CHANNEL.id;
+  const meetingController = useUpcomingMeeting({ enableTicker: true });
+  const isRestrictedMeetingRoute = isVirtualMeetingChannel && !meetingController.isInvited;
+  const [localMeetingMessages, setLocalMeetingMessages] = useState<CachedMessage[]>([]);
+
   const isDm = channel.type === "dm";
   const isGeneral = !isDm && channel.name === "general";
   const isArchived = !isDm && Boolean(channel.archivedAt);
   const isAdminOrOwner = hasRole(myRole, "admin");
-  const canManage = !isDm && (isAdminOrOwner || channel.createdBy === currentUserId);
-  const canEditTopic = !isDm && (channel.isMember || canManage);
-  const canArchive = !isDm && !isGeneral && isAdminOrOwner;
+  const canManage = !isDm && !isVirtualMeetingChannel && (isAdminOrOwner || channel.createdBy === currentUserId);
+  const canEditTopic = !isDm && !isVirtualMeetingChannel && (channel.isMember || canManage);
+  const canArchive = !isDm && !isGeneral && !isVirtualMeetingChannel && isAdminOrOwner;
 
   const isGroupDm = isDm && Boolean(channel.isGroupDm);
   const groupMembers = isGroupDm ? (channel.members ?? []) : [];
@@ -164,20 +179,21 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
       const prev = queryClient.getQueryData<ChannelMessageCache>(cacheKey);
       return mergePage(prev, res.messages, { hasMore: res.hasMore, replaceAll: true });
     },
+    enabled: !isVirtualMeetingChannel,
     retry: false,
   });
 
   const membersQuery = useQuery({
     queryKey: workspaceKeys.members(workspaceId),
     queryFn: () => listWorkspaceMembers(workspaceId),
-    enabled: Boolean(workspaceId) && channel.isMember,
+    enabled: Boolean(workspaceId) && channel.isMember && !isVirtualMeetingChannel,
     retry: false,
   });
 
   const pinsQuery = useQuery<MessageDto[]>({
     queryKey: pinKeys.channel(workspaceId, channel.id),
     queryFn: () => listPinnedMessages(workspaceId, channel.id),
-    enabled: Boolean(workspaceId && channel.id),
+    enabled: Boolean(workspaceId && channel.id && !isVirtualMeetingChannel),
     retry: false,
   });
   const pinnedCount = pinsQuery.data?.length ?? 0;
@@ -186,7 +202,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   const scheduledMessagesQuery = useQuery({
     queryKey: ["workspace", workspaceId, "channel", channel.id, "scheduled-messages"],
     queryFn: () => listScheduledMessages(workspaceId, channel.id),
-    enabled: Boolean(workspaceId && channel.id && channel.isMember && !isDm),
+    enabled: Boolean(workspaceId && channel.id && channel.isMember && !isDm && !isVirtualMeetingChannel),
     retry: false,
   });
   const scheduledMessages = scheduledMessagesQuery.data ?? [];
@@ -200,7 +216,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         return { items: [], nextCursor: null };
       }
     },
-    enabled: Boolean(workspaceId) && channel.isMember,
+    enabled: Boolean(workspaceId) && channel.isMember && !isVirtualMeetingChannel,
     retry: false,
   });
 
@@ -237,17 +253,27 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
     }
   };
 
+  const { isInvited: isMeetingInvited, markMentionsAsRead: markMeetingMentionsAsRead } =
+    meetingController;
+
   useEffect(() => {
+    if (isVirtualMeetingChannel && isMeetingInvited) {
+      markMeetingMentionsAsRead();
+    }
+  }, [isVirtualMeetingChannel, isMeetingInvited, markMeetingMentionsAsRead]);
+
+  useEffect(() => {
+    if (isVirtualMeetingChannel) return;
     setActiveChannelContext(workspaceId, channel.id);
     setActiveChannelPinnedAtBottom(true);
     return () => {
       clearActiveChannelContext(channel.id);
     };
-  }, [workspaceId, channel.id]);
+  }, [workspaceId, channel.id, isVirtualMeetingChannel]);
 
   // Mark channel read automatically when entering with unread messages and viewing bottom
   useEffect(() => {
-    if (!channel.isMember || !messagesQuery.isSuccess) return;
+    if (isVirtualMeetingChannel || !channel.isMember || !messagesQuery.isSuccess) return;
     const msgs = (messagesQuery.data?.messages ?? []).filter((m) => !m.optimisticStatus);
     if (msgs.length === 0) return;
     const newestId = msgs[msgs.length - 1]!.id;
@@ -271,6 +297,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
     isPinnedAtBottom,
     messagesQuery.isSuccess,
     messagesQuery.data,
+    isVirtualMeetingChannel,
     workspaceId,
   ]);
 
@@ -281,6 +308,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   }, [typingUserIds, membersQuery.data]);
 
   const runCatchUp = useCallback(async () => {
+    if (isVirtualMeetingChannel) return;
     try {
       const current = queryClient.getQueryData<ChannelMessageCache>(cacheKey);
       const next = await catchUpChannelMessages(
@@ -295,7 +323,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
     } catch {
       // Transient catch-up failure leaves existing cache intact
     }
-  }, [cacheKey, channel.id, currentUserId, queryClient, workspaceId]);
+  }, [cacheKey, channel.id, currentUserId, isVirtualMeetingChannel, queryClient, workspaceId]);
 
   // Catch up when switching back to a channel that already has cached lastSeenSeq
   useEffect(() => {
@@ -626,13 +654,83 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   const messageState = messagesQuery.data ?? EMPTY_MESSAGE_CACHE;
   const memberCount = membersQuery.data?.length ?? 0;
 
+  const meetingMembers = useMemo(
+    () =>
+      MEETING_MOCK_USERS.map((user) => ({
+        id: user.id,
+        displayName: user.name,
+        avatarUrl: null,
+        role: "member" as WorkspaceRole,
+        joinedAt: new Date(0).toISOString(),
+      })),
+    [],
+  );
+
+  const meetingMessages = useMemo<CachedMessage[]>(() => {
+    if (!isVirtualMeetingChannel || !meetingController.isInvited) return [];
+    const seededCreatedAt =
+      meetingController.meeting?.startsAt.toISOString() ?? new Date(0).toISOString();
+    const seeded: CachedMessage = {
+      id: MEETING_INVITE_MESSAGE.id,
+      channelId: MEETING_CHANNEL.id,
+      seq: 1,
+      authorId: MEETING_INVITE_MESSAGE.authorId,
+      author: { displayName: MEETING_INVITE_MESSAGE.authorName },
+      kind: "user",
+      body: MEETING_INVITE_MESSAGE.body,
+      mentions: meetingController.meeting?.invitedUserIds ?? [],
+      editedAt: null,
+      deletedAt: null,
+      createdAt: seededCreatedAt,
+      reactions: [],
+    };
+    return [seeded, ...localMeetingMessages];
+  }, [
+    isVirtualMeetingChannel,
+    localMeetingMessages,
+    meetingController.isInvited,
+    meetingController.meeting?.invitedUserIds,
+    meetingController.meeting?.startsAt,
+  ]);
+
+  const handleSendMeetingMessage = (body: string, mentions: string[]) => {
+    const sender = getMeetingUser(meetingController.userId);
+    const createdAt = new Date().toISOString();
+    const nextMsg: CachedMessage = {
+      id: `meeting-local-${Date.now()}`,
+      channelId: MEETING_CHANNEL.id,
+      seq: meetingMessages.length + 1,
+      authorId: sender.id,
+      author: { displayName: sender.name },
+      kind: "user",
+      body,
+      mentions,
+      editedAt: null,
+      deletedAt: null,
+      createdAt,
+      reactions: [],
+    };
+    setLocalMeetingMessages((prev) => [...prev, nextMsg]);
+  };
+
+  const noopMeetingAsync = async () => {};
+
   return (
     <main
       id="main-content"
       className="flex-1 min-w-0 md:min-w-[480px] h-full flex flex-col bg-[var(--bg-canvas)] relative"
     >
-      {/* Channel Header (52px sticky bar) */}
-      <header className="min-h-[52px] border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/95 backdrop-blur-xs flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 shrink-0 sticky top-0 z-20">
+      {isRestrictedMeetingRoute ? (
+        <div className="flex-1 flex flex-col items-center justify-center p-6">
+          <div className="restricted-state">
+            <Lock className="h-[18px] w-[18px]" aria-hidden="true" />
+            <p>You're not invited to this meeting</p>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Channel Header (52px sticky bar) */}
+          <header className="min-h-[52px] border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/95 backdrop-blur-xs flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 shrink-0 sticky top-0 z-20">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <button
             type="button"
@@ -763,6 +861,21 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         </div>
 
         {/* Right Quick Action Cluster */}
+        {isVirtualMeetingChannel ? (
+          <div className="flex items-center gap-1.5 shrink-0">
+            {meetingController.isMuted && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={meetingController.unmute}
+                className="gap-1.5 text-xs"
+              >
+                <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Unmute meeting</span>
+              </Button>
+            )}
+          </div>
+        ) : (
         <div className="flex items-center gap-1.5 shrink-0">
           {!isDm && !isGeneral && (
             <Button
@@ -948,6 +1061,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
             </div>
           )}
         </div>
+        )}
       </header>
 
       {/* Realtime status banners */}
@@ -968,9 +1082,33 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         </div>
       )}
 
-      <PinnedMeetingDrawer />
+      {/* PinnedMeetingDrawer unmounted cleanly in favor of MeetingBanner (kept intact for easy revert) */}
+      {/* <PinnedMeetingDrawer /> */}
 
-      {scheduledMessages.length > 0 && (
+      {meetingController.isInvited && (
+        <MeetingBanner
+          meeting={meetingController.meeting}
+          now={meetingController.now}
+          isSnoozed={meetingController.isSnoozed}
+          expanded={meetingController.expanded}
+          onExpandedChange={meetingController.setExpanded}
+          onSnooze={meetingController.snooze}
+          onMute={meetingController.mute}
+          onToggleReminder={meetingController.toggleReminder}
+          onJoin={meetingController.join}
+          onOpenChannel={() => navigate(meetingController.openChannel(workspaceId))}
+        />
+      )}
+
+      {isVirtualMeetingChannel && meetingController.meeting && (
+        <MeetingChannelHeader
+          meeting={meetingController.meeting}
+          onUnmute={meetingController.unmute}
+          onJoin={meetingController.join}
+        />
+      )}
+
+      {!isVirtualMeetingChannel && scheduledMessages.length > 0 && (
         <div className="px-6 py-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-hairline)] flex items-center justify-between text-xs">
           <span className="text-[var(--text-secondary)]">
             🕒 {scheduledMessages.length} scheduled{" "}
@@ -987,6 +1125,43 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
       )}
 
       {/* Main Message List */}
+      {isVirtualMeetingChannel ? (
+        <>
+          <MessageList
+            key="list-google-meet"
+            messages={meetingMessages}
+            hasMore={false}
+            isLoading={false}
+            isError={false}
+            isLoadingOlder={false}
+            currentUserId={meetingController.userId}
+            myRole="member"
+            isArchived={false}
+            members={meetingMembers}
+            initialLastReadId={null}
+            hasInitialUnread={false}
+            onRetryLoad={() => {}}
+            onLoadOlder={noopMeetingAsync}
+            onRetrySend={() => {}}
+            onDiscardPending={() => {}}
+            onSaveEdit={noopMeetingAsync}
+            onDeleteMessage={noopMeetingAsync}
+            onToggleReaction={() => {}}
+          />
+          <MessageComposer
+            key="composer-google-meet"
+            channelName={MEETING_CHANNEL.name}
+            isArchived={false}
+            isMember={true}
+            isJoining={false}
+            members={meetingMembers}
+            typingNames={[]}
+            onJoinChannel={noopMeetingAsync}
+            onSendMessage={(body, mentions) => handleSendMeetingMessage(body, mentions)}
+          />
+        </>
+      ) : (
+        <>
       <MessageList
         key={`list-${channel.id}`}
         workspaceId={workspaceId}
@@ -1137,6 +1312,10 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
             : undefined
         }
       />
+        </>
+      )}
+        </>
+      )}
 
       <Dialog open={scheduledManagerOpen} onOpenChange={setScheduledManagerOpen}>
         <DialogContent>
