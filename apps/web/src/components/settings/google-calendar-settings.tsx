@@ -256,7 +256,7 @@ export function GoogleCalendarSettings() {
               </label>
             </div>
 
-            {/* Daily Digest Section */}
+            {/* Hidden for now — Daily Morning Agenda / Daily Digest Section (backend kept intact)
             <div className="space-y-3 pt-2 border-t border-[var(--border-hairline)]">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                 Daily Digest
@@ -296,6 +296,7 @@ export function GoogleCalendarSettings() {
                 </select>
               </div>
             </div>
+            */}
           </>
         )}
       </div>

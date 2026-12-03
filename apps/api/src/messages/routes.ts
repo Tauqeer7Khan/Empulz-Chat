@@ -448,7 +448,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           }
 
           if (slowModeSeconds > 0 && !hasRole(workspaceRole, "admin")) {
-            const slowModeKey = `rl:slowmode:${channelId}:${principal.userId}`;
+const slowModeKey = `rl:slowmode:${channelId}:${principal.userId}`;
             const valkeyWithTtl = valkey as unknown as {
               ttl?: (key: string) => Promise<number>;
             };
@@ -860,6 +860,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
 
       if (result.isNew) {
         if (result.slowModeSeconds > 0 && !hasRole(workspaceRole, "admin")) {
+          // const slowModeKey = `slowmode:${channelId}:${principal.userId}`;
           const slowModeKey = `rl:slowmode:${channelId}:${principal.userId}`;
           const valkeyWithSet = valkey as unknown as {
             set?: (key: string, val: string, exFlag: "EX", ttl: number) => Promise<unknown>;

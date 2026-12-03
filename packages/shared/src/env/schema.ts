@@ -76,7 +76,11 @@ const optionalNonEmptyString = z
 export const serverEnvSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    HOST: optionalNonEmptyString,
+    PORT: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.coerce.number().int().min(1).max(65535).optional(),
+    ),
     LOG_LEVEL: z
       .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
       .default("info"),
@@ -196,6 +200,15 @@ export const serverEnvSchema = z
       message: "APP_ENCRYPTION_KEY must differ from JWT_ACCESS_SECRET and JWT_REFRESH_SECRET",
       path: ["APP_ENCRYPTION_KEY"],
     },
-  );
+  )
+  .transform((data) => ({
+    ...data,
+    PORT: data.PORT ?? (data.NODE_ENV === "production" ? 3000 : 4000),
+    ...(data.TRUST_PROXY !== undefined
+      ? { TRUST_PROXY: data.TRUST_PROXY }
+      : data.NODE_ENV === "production"
+        ? { TRUST_PROXY: true as boolean }
+        : {}),
+  }));
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

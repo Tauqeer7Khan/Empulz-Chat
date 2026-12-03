@@ -39,8 +39,9 @@ Private, tenant-isolated team messaging combining Slack's workflow/integrations,
 | **Phase 10 (`10.1–10.3`)** | P1 | Categories, announcement/slow mode, custom roles, `@role` mentions, `role_requests` queue *(auto-join/user-groups partial)* | ✅ | `71b2e7d`..`d943199`, `0022`–`0023` |
 | **Phase 11 (`11.1–11.3`)** | P1 | Saved items, BullMQ reminders, incoming webhooks engine + UI *(replaces Roadmap P11 scope)* | ✅ | `ebfc5dd`..`f55f970`, `0024`–`0025` |
 | **Phase 12 (`12.1–12.3`) [Backfilled from git log]** | P0/P1 | Group DMs / MPIM (`12.1`), channel notification prefs & DND engine (`12.2`), Web UI (`12.3`) | ✅ | `a82944a`, `3ae540c`, `3314e75`, `0026`–`0027` |
-| **Phase 12 (Roadmap)** | P1 | Moderation Kit (reports, mute, timeout, ban/kick, AutoMod word/spam filters, mod queue) | ⬜ | Not started |
-| **Phase 12 (Roadmap dup)** | P1 | Polls (anonymous, deadline), Scheduled Send *(Saved items & reminders shipped in Phase 11)* | ⬜ | Partial (`11.1`/`11.3`) |
+| **Phase 12 (Roadmap)** | P1 | Moderation Kit (granular slow mode, channel freeze, message reporting, mod queue; mute/timeout/AutoMod remaining) | 🔄 | Partial (uncommitted) |
+| **Phase 12 (Roadmap dup)** | P1 | Polls & Scheduled Send (native polls, scheduled messages, reminders) | ✅ | `0035`–`0036` (uncommitted) |
+| **Google Calendar (`0037`) & Deployment** | P1 | User-level Google Calendar OAuth2, event sync, early reminders, daily digest, settings/banner UI; Deployment: `apps/web` (CDN/Pages) + persistent `apps/api` (`ws`) & `apps/worker` (BullMQ) + Postgres 18 + Valkey 8 (`noeviction`) + S3/R2 | ✅ | `0037` (uncommitted) |
 | **Phase 13** | P1 | Keyword highlight alerts, work-hour notification schedules, OOO auto-reply; Channel Canvas (`13.1`/`13.1b` backend shipped; `13.2`/`13.3` gated on P0 sign-off) | ⬜ *(13.1/13.1b ✅)* | `985f167`, `0028` |
 | **Phases 14–16** | P1 | **14:** Ephemeral/one-time, access log, forwarding, channel brief; **15:** Onboarding, domain auto-join, allowlist, guest expiry; **16:** Nightly analytics | ⬜ | Not started |
 | **Phases 17–18** | P2 | **17:** Visual workflow builder; **18:** Slash commands, Block Kit, `/mcp` *(confirm scope; Incoming Webhooks shipped in `11.2`)* | ⬜ | Partial (`2af9f1b`) |
@@ -52,24 +53,24 @@ Private, tenant-isolated team messaging combining Slack's workflow/integrations,
 
 | Item | Module | Origin Phase | Status |
 |---|---|---|---|
-| TOTP 2FA + hashed recovery codes | M1 Identity/Security | Phase 1 | not started |
-| WebAuthn passkeys | M1 Identity/Security | Phase 1 | not started |
-| Cloudflare Turnstile | M1 Identity/Security | Phase 1 | not started |
-| HIBP (k-anonymity) breached-password check | M1 Identity/Security | Phase 1 | not started |
-| Disposable-email domain blocking | M1 Identity/Security | Phase 1 | not started |
-| Discord-grade permission bitfield + channel/category overwrites + eviction on permission change | M2 Channels/DMs | Phase 2 | not started |
+| TOTP 2FA + hashed recovery codes | M1 Identity/Security | Phase 1 | done |
+| WebAuthn passkeys | M1 Identity/Security | Phase 1 | done |
+| Cloudflare Turnstile | M1 Identity/Security | Phase 1 | done |
+| HIBP (k-anonymity) breached-password check | M1 Identity/Security | Phase 1 | done |
+| Disposable-email domain blocking | M1 Identity/Security | Phase 1 | done |
+| Discord-grade permission bitfield + channel/category overwrites + eviction on permission change | M2 Channels/DMs | Phase 2 | done |
 | Per-channel monotonic `seq` + `channel_events` log | M3 Messaging/Reactions | Phase 3 | not started |
 | 5s undo send | M3 Messaging/Reactions | Phase 3 | not started |
 | Edit history UI (`message_edits` history viewer) | M3 Messaging/Reactions | Phase 3 | not started |
-| TipTap rich composer (`body_blocks JSONB`) | M4 Composer/Feed | Phase 4 | not started |
-| Virtualized feed (`@tanstack/react-virtual`) | M4 Composer/Feed | Phase 4 | not started |
-| Local cache delta-sync | M4 Composer/Feed | Phase 4 | not started |
+| TipTap rich composer (`body_blocks JSONB`) | M4 Composer/Feed | Phase 4 | done (Markdown string) |
+| Virtualized feed (`@tanstack/react-virtual`) | M4 Composer/Feed | Phase 4 | done |
+| Local cache delta-sync | M4 Composer/Feed | Phase 4 | done |
 | Mark as unread / jump to first unread / jump to date / Unreads view | M4 Composer/Feed | Phase 4 | not started *(jump-to-message in R4/7.2)* |
-| Generic SSRF-hardened URL unfurler | M6 Files/Unfurls | Phase 6 | not started |
-| AV scan + EXIF strip + WebP thumbnail quarantine worker | M6 Files/Unfurls | Phase 6 | not started |
+| Generic SSRF-hardened URL unfurler | M6 Files/Unfurls | Phase 6 | done |
+| AV scan + EXIF strip + WebP thumbnail quarantine worker | M6 Files/Unfurls | Phase 6 | done |
 | 45s desktop-active push suppression | M5 Presence/Notifs | Phase 5 | unverified, check first |
 | Google public-app verification decision + Google Picker (Open Item 7) | M8 Integrations | Phase 8 | not started |
-| OpenTelemetry + Sentry/GlitchTip runtime error tracking | M1 / Infra | Phase 0.6 | not started |
+| OpenTelemetry + Sentry/GlitchTip runtime error tracking | M1 / Infra | Phase 0.6 | done |
 | Automated backups with PITR + restore drill | M1 / Infra | Phase 9 | unverified |
 
 ---
@@ -460,14 +461,51 @@ CREATE INDEX idx_overwrites_target ON channel_permission_overwrites (target_type
 - [ ] Moderation hierarchy enforcement; one-time message purge + index/notif exclusion; broadcast confirm + rate limit; anonymous polls leak zero voter IDs
 
 ### Removal checklist (delete before final production)
-- Delete isolated folders: `apps/api/src/login-demo/` and planned `apps/web/src/login-demo/`
+- Delete isolated folders: `apps/api/src/login-demo/` (`personas.ts`, `routes.ts`, `guard.ts`, `png-diagram.ts`, `seed.ts`, `reset.ts`) and `apps/web/src/login-demo/` (`api.ts`, `LoginDemoPanel.tsx`, `LoginDemoPanel.test.tsx`)
 - Find all minimal shared touch points with `git grep "LOGIN-DEMO"` and remove them
 - Remove env flags `LOGIN_DEMO_ENABLED` and `LOGIN_DEMO_ALLOW_PRODUCTION` from `packages/shared/src/env/schema.ts`, `packages/shared/src/env/schema.test.ts`, and `.env.example`
 - Remove `app.ts` registration & config guard lines marked `LOGIN-DEMO (removable)`
 - Remove `"auth.login_demo"` from `apps/api/src/auth/audit.ts` (marked `LOGIN-DEMO (removable)`)
-- Remove planned `<LoginDemoPanel />` touch point in `apps/web/src/views/login-view.tsx`
-- Remove planned `login-demo:seed` and `login-demo:reset` scripts from `package.json` / `apps/api/package.json` (`login-demo:reset` must delete all sessions of `@empulz-demo.invalid` users)
-- Remove Login Demo tests (`apps/api/src/tests/login-demo.int.test.ts` and any planned web Login Demo tests)
+- Remove blocked-action guard `preHandler` & import lines marked `LOGIN-DEMO (removable)` in `apps/api/src/auth/routes.ts`, `apps/api/src/workspaces/routes.ts`, `apps/api/src/integrations/github-routes.ts`, and `apps/api/src/integrations/google-routes.ts`
+- Remove `<LoginDemoPanel />` import & JSX lines in `apps/web/src/views/login-view.tsx` and the `vi.mock` block in `apps/web/src/tests/auth-flow.test.tsx` (all marked `LOGIN-DEMO (removable)`)
+- Run `pnpm login-demo:reset` first (deletes demo workspaces, demo `.storage/` files, and all sessions of `@empulz-demo.invalid` users), then remove `login-demo:seed` and `login-demo:reset` scripts from `package.json` and `apps/api/package.json`
+- Remove Login Demo tests (`apps/api/src/tests/login-demo.int.test.ts`, `apps/api/src/tests/login-demo-seed.int.test.ts`, `apps/api/src/tests/login-demo-guard.int.test.ts`, and `apps/web/src/login-demo/LoginDemoPanel.test.tsx`)
+
+## 📅 Google Calendar Integration — COMPLETE
+- **Status:** ✅ **COMPLETE** (Migration `0037_google_calendar_integrations.sql`, 38 total migrations `0000`–`0037`)
+- **Capabilities:** Encrypted OAuth2 refresh/access token storage (`AES-256-GCM`), incremental Google Calendar v3 event sync, conference link extraction (Meet/Zoom/Teams), BullMQ early meeting reminders (`calendar_early_reminders`) with configurable lead time & sound/silent toggle, daily schedule digest DMs (`calendar_daily_digest`), Settings UI, and collapsible `PinnedMeetingDrawer` in chat with Join/Mute/Remind 5m Before actions, Web Audio chime (`playMeetingChime`), and 10-minute auto-dismissal.
+
+## 🚀 Deployment Architecture Guide (Vercel + Railway + Supabase + Upstash)
+
+### Architecture Topology
+- **Frontend (`apps/web`):** Deployed on **Vercel** as a static Vite SPA (`apps/web/vercel.json` rewrites all routes to `/index.html`).
+- **API & WebSocket Server (`empulz-api`):** Deployed on **Railway** (`railway.api.json` + `Dockerfile.api`) binding `0.0.0.0:${PORT:-3000}`, with `/health/readyz` healthcheck, `COOKIE_CROSS_DOMAIN=true`, and `TRUST_PROXY=true` (default in production).
+- **Background Worker (`empulz-worker`):** Deployed on **Railway** (`railway.worker.json` + `Dockerfile.worker`) with no public HTTP ports, running BullMQ processors with low-overhead polling (`drainDelay: 5` seconds, `stalledInterval: 60000` ms).
+- **PostgreSQL & Object Storage:** **Supabase** PostgreSQL (Pooler for `DATABASE_URL`, Direct Port 5432 / Session mode for `DATABASE_MIGRATION_URL`) + **Supabase Storage S3** (`https://<project-ref>.supabase.co/storage/v1/s3`, `forcePathStyle: true`).
+- **Redis / Valkey & Queues:** **Upstash Redis** (`rediss://...` with automatic `tls: { rejectUnauthorized: false }` in `packages/shared/src/redis.ts`).
+
+### Deployment Steps (Railway + Vercel)
+1. **Database Migrations:** Run `pnpm --filter @empulz/api db:migrate:prod` with `DATABASE_MIGRATION_URL` pointing to Supabase direct/session PostgreSQL (automatically runs in `Dockerfile.api` startup when `DATABASE_MIGRATION_URL` is set).
+2. **Backend on Railway (`empulz-api` & `empulz-worker`):**
+   - Create two Railway services from the GitHub repo:
+     - `empulz-api` using `railway.api.json` (`Dockerfile.api`, `/health/readyz` probe).
+     - `empulz-worker` using `railway.worker.json` (`Dockerfile.worker`, no public domain/port).
+   - Set shared/service environment variables in Railway Variables tab (`NODE_ENV=production`, `DATABASE_URL`, `DATABASE_MIGRATION_URL`, `VALKEY_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `APP_ENCRYPTION_KEY`, `WEB_ORIGIN`, `CORS_ORIGIN`, `COOKIE_CROSS_DOMAIN=true`, `TRUST_PROXY=true`, `STORAGE_DRIVER=s3`, `S3_*`, `GOOGLE_*`).
+3. **Frontend on Vercel:**
+   - Root Directory: `apps/web`, Build Command: `pnpm build`, Output Directory: `dist`.
+   - Set `VITE_API_URL=https://<your-api-service>.up.railway.app/api/v1` and `VITE_WS_URL=wss://<your-api-service>.up.railway.app/api/ws`.
+
+### Key Environment Variables
+
+| Service | Variable | Purpose |
+|---|---|---|
+| API | `HOST`, `PORT`, `TRUST_PROXY` | Dynamic Railway port (`PORT`, default `3000` in prod), `0.0.0.0` bind, `TRUST_PROXY=true` in prod |
+| API | `CORS_ORIGIN` | Comma-separated allowed origins (supports wildcards e.g. `https://*.vercel.app`) |
+| API | `COOKIE_CROSS_DOMAIN` | `true` sets `SameSite=None; Secure` on refresh cookies for cross-origin Vercel + Railway |
+| API / Worker | `VALKEY_URL` | Upstash `rediss://...` TLS URL (auto-configures `tls: { rejectUnauthorized: false }`) |
+| API / Migration | `DATABASE_MIGRATION_URL` | Supabase direct PostgreSQL connection (Port 5432 / session mode) for `db:migrate:prod` |
+| API / Worker | `STORAGE_DRIVER`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Supabase S3-compatible storage (`https://<project-ref>.supabase.co/storage/v1/s3`) |
+| Web (Vercel) | `VITE_API_URL`, `VITE_WS_URL` | Public Railway API & WebSocket URLs |
 
 ## 👤 Author
 

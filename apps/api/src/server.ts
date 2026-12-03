@@ -20,7 +20,7 @@ export async function startServer() {
 
   const app = await buildApp({ db, valkey, config });
 
-  const host = config.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1";
+  const host = config.HOST ?? "0.0.0.0";
 
   await app.listen({ port: config.PORT, host });
   app.log.info(`Server listening on http://${host}:${config.PORT}`);

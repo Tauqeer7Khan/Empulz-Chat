@@ -5,6 +5,7 @@ import pg from "pg";
 import { buildApp } from "../app.js";
 import { getConfig } from "../config.js";
 import { createValkeyClient } from "../realtime/valkey.js";
+import { runDemoSeed } from "./demo-seed.js";
 import { assertLocalhost, loadEnvIfPresent } from "./seed.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -28,9 +29,15 @@ export async function runDemoVerify(): Promise<void> {
       throw new Error(`Expected 38 applied migrations, found ${migCount}`);
     }
 
-    const wsRes = await client.query<{ id: string }>(
+    let wsRes = await client.query<{ id: string }>(
       `SELECT id FROM workspaces WHERE slug = 'acme-labs'`,
     );
+    if (!wsRes.rows[0]) {
+      await runDemoSeed(migrationUrl);
+      wsRes = await client.query<{ id: string }>(
+        `SELECT id FROM workspaces WHERE slug = 'acme-labs'`,
+      );
+    }
     if (!wsRes.rows[0]) {
       throw new Error("Demo workspace 'acme-labs' not found. Run pnpm db:seed:demo first.");
     }

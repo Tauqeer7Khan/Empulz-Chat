@@ -25,7 +25,7 @@ import {
 import { hasRole, type WorkspaceRole } from "@empulz/shared";
 import { ChannelNotificationPopover } from "./channel-notification-popover";
 import { ChannelPermissionsModal } from "./channel-permissions-modal";
-import { UpcomingMeetingBanner } from "./upcoming-meeting-banner";
+import { PinnedMeetingDrawer } from "./pinned-meeting-drawer";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import {
@@ -968,7 +968,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         </div>
       )}
 
-      <UpcomingMeetingBanner />
+      <PinnedMeetingDrawer />
 
       {scheduledMessages.length > 0 && (
         <div className="px-6 py-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-hairline)] flex items-center justify-between text-xs">
