@@ -448,7 +448,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           }
 
           if (slowModeSeconds > 0 && !hasRole(workspaceRole, "admin")) {
-const slowModeKey = `rl:slowmode:${channelId}:${principal.userId}`;
+            const slowModeKey = `rl:slowmode:${channelId}:${principal.userId}`;
             const valkeyWithTtl = valkey as unknown as {
               ttl?: (key: string) => Promise<number>;
             };
