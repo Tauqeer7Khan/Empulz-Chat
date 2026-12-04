@@ -70,7 +70,10 @@ function signState(
   payload: { userId: string; workspaceId: string | null; exp: number },
   secret: string,
 ): string {
-  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const encoded = Buffer.from(
+    JSON.stringify({ ...payload, nonce: crypto.randomBytes(16).toString("hex") }),
+    "utf8",
+  ).toString("base64url");
   const sig = crypto.createHmac("sha256", secret).update(encoded).digest("base64url");
   return `${GCAL_STATE_PREFIX}${encoded}.${sig}`;
 }
@@ -124,21 +127,30 @@ export async function handleUserGoogleCalendarCallback(
 
   const verified = verifyState(query.state, deps.config.JWT_ACCESS_SECRET);
   if (!verified) {
-    return reply.status(400).send({
-      error: {
-        code: "INVALID_OAUTH_STATE",
-        message: "Invalid or expired Google Calendar OAuth state",
-        requestId: request.id,
-      },
-    });
+    request.log.warn("Invalid or expired Google Calendar OAuth state");
+    return reply.redirect(`${webOrigin}/settings?tab=integrations&google=error`);
   }
 
-  const tokens = await exchangeCodeForTokens(query.code, {
-    clientId: deps.config.GOOGLE_CLIENT_ID,
-    clientSecret: deps.config.GOOGLE_CLIENT_SECRET,
-    redirectUri: deps.config.GOOGLE_REDIRECT_URI,
-    fetchImpl: deps.fetchImpl,
-  });
+  if (!deps.config.GOOGLE_CLIENT_ID || !deps.config.GOOGLE_CLIENT_SECRET) {
+    request.log.error("Google Calendar OAuth callback received without Google OAuth credentials");
+    return reply.redirect(`${webOrigin}/settings?tab=integrations&google=error`);
+  }
+
+  let tokens: Awaited<ReturnType<typeof exchangeCodeForTokens>>;
+  try {
+    tokens = await exchangeCodeForTokens(query.code, {
+      clientId: deps.config.GOOGLE_CLIENT_ID,
+      clientSecret: deps.config.GOOGLE_CLIENT_SECRET,
+      redirectUri: deps.config.GOOGLE_REDIRECT_URI,
+      fetchImpl: deps.fetchImpl,
+    });
+  } catch (err) {
+    request.log.warn(
+      { err, userId: verified.userId },
+      "Google Calendar OAuth token exchange failed",
+    );
+    return reply.redirect(`${webOrigin}/settings?tab=integrations&google=error`);
+  }
 
   if (!tokens.refreshToken) {
     return reply.redirect(`${webOrigin}/settings?tab=integrations&google=error`);
@@ -217,6 +229,24 @@ export const userGoogleCalendarRoutes: FastifyPluginAsync<{ deps: AppDependencie
       preHandler: [requireAuth],
     },
     async (request, reply) => {
+      if (!config.GOOGLE_CLIENT_ID || !config.GOOGLE_CLIENT_SECRET || !config.GOOGLE_REDIRECT_URI) {
+        request.log.error(
+          {
+            hasClientId: Boolean(config.GOOGLE_CLIENT_ID),
+            hasClientSecret: Boolean(config.GOOGLE_CLIENT_SECRET),
+            hasRedirectUri: Boolean(config.GOOGLE_REDIRECT_URI),
+          },
+          "Google Calendar OAuth requested but required GOOGLE_* environment variables are missing",
+        );
+        return reply.status(503).send({
+          error: {
+            code: "INTEGRATION_NOT_CONFIGURED",
+            message: "Google Calendar integration is not configured on this server",
+            requestId: request.id,
+          },
+        });
+      }
+
       const query = authUrlQuerySchema.parse(request.query ?? {});
       const state = signState(
         {

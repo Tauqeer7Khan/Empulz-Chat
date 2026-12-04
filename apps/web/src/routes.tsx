@@ -29,6 +29,11 @@ import { VerifyEmailView } from "./views/verify-email-view";
 import { WorkspaceShell } from "./views/workspace-shell";
 import { WorkspaceSettingsView } from "./views/workspace-settings-view";
 
+function SettingsRedirect() {
+  const location = useLocation();
+  return <Navigate to={`/settings/profile${location.search}`} replace />;
+}
+
 export function RootLayout() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -254,7 +259,7 @@ export function AppRoutes() {
           <Route path="/w/:workspaceId" element={<WorkspaceShell />} />
           <Route path="/w/:workspaceId/c/:channelId" element={<WorkspaceShell />} />
           <Route path="/w/:workspaceId/settings" element={<WorkspaceSettingsView />} />
-          <Route path="/settings" element={<Navigate to="/settings/profile" replace />} />
+          <Route path="/settings" element={<SettingsRedirect />} />
           <Route path="/settings/profile" element={<ProfileView />} />
         </Route>
 

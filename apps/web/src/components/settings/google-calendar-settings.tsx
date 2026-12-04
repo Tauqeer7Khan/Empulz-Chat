@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Calendar, CheckCircle2, Loader2, RefreshCw, Unlink } from "lucide-react";
 import type { UpdateCalendarPreferencesInput } from "@empulz/shared";
@@ -44,6 +44,26 @@ export function GoogleCalendarSettings() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [isDisconnecting, setIsDisconnecting] = useState(false);
   const [isSavingPrefs, setIsSavingPrefs] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const googleResult = params.get("google");
+    if (googleResult !== "success" && googleResult !== "error") return;
+
+    if (googleResult === "success") {
+      showToast("Google Calendar connected successfully.");
+      void queryClient.invalidateQueries({ queryKey: CALENDAR_STATUS_QUERY_KEY });
+    } else {
+      showToast("Google Calendar connection failed. Please try again.", "error");
+    }
+
+    params.delete("google");
+    params.delete("tab");
+    const nextSearch = params.toString();
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", nextUrl);
+  }, [queryClient, showToast]);
 
   const statusQuery = useQuery({
     queryKey: CALENDAR_STATUS_QUERY_KEY,
