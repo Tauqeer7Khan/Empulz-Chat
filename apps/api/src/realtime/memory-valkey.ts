@@ -77,6 +77,7 @@ export function createMemoryValkeyClient(): Redis {
     bus.on("pubsub", onBusMessage);
 
     const client = {
+      isInMemoryShim: true,
       get status() {
         return status;
       },

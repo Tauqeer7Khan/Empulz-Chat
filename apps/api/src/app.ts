@@ -9,7 +9,7 @@ import fastifyCookie from "@fastify/cookie";
 import fastifySwagger from "@fastify/swagger";
 import fastifySwaggerUi from "@fastify/swagger-ui";
 import fastifyWebsocket from "@fastify/websocket";
-// import type { Redis } from "ioredis";
+import type { Redis } from "ioredis";
 import { ZodError, WS_MAX_PAYLOAD_BYTES, z, type ServerEnv } from "@empulz/shared";
 import {
   OPENAPI_TAGS,
@@ -30,12 +30,12 @@ import { messageRoutes } from "./messages/routes.js";
 import { pollsRoutes } from "./messages/polls-routes.js";
 import { scheduledRoutes } from "./messages/scheduled-routes.js";
 import {
-  // createBullMqScheduledMessageDispatcher,
+  createBullMqScheduledMessageDispatcher,
   type ScheduledMessageDispatcher,
 } from "./messages/scheduled-queue.js";
 import { savedRemindersRoutes } from "./messages/saved-reminders-routes.js";
 import {
-  // createBullMqReminderDispatcher,
+  createBullMqReminderDispatcher,
   type ReminderDispatcher,
 } from "./messages/reminder-queue.js";
 import { searchRoutes } from "./search/routes.js";
@@ -47,25 +47,25 @@ import { webhookManagementRoutes } from "./integrations/webhooks-routes.js";
 import { publicWebhooksRoutes } from "./integrations/public-webhooks-routes.js";
 import { storageRoutes } from "./storage/routes.js";
 import type { StorageService } from "./storage/storage-service.js";
-import { /* createBullMqMediaDispatcher, */ type MediaDispatcher } from "./storage/media-queue.js";
+import { createBullMqMediaDispatcher, type MediaDispatcher } from "./storage/media-queue.js";
 import { pushRoutes } from "./push/routes.js";
 import { notificationPreferencesRoutes } from "./push/notification-preferences-routes.js";
-import { /* createBullMqPushDispatcher, */ type PushDispatcher } from "./push/push-queue.js";
+import { createBullMqPushDispatcher, type PushDispatcher } from "./push/push-queue.js";
 import {
-  // createBullMqCalendarSyncScheduler,
+  createBullMqCalendarSyncScheduler,
   type CalendarSyncScheduler,
 } from "./integrations/google-sync.js";
 import {
-  // createBullMqUnfurlDispatcher,
+  createBullMqUnfurlDispatcher,
   type UnfurlDispatcher,
 } from "./integrations/unfurl-queue.js";
-import { /* createBullMqEmailDispatcher, */ type EmailDispatcher } from "./auth/email-queue.js";
+import { createBullMqEmailDispatcher, type EmailDispatcher } from "./auth/email-queue.js";
 import {
-  // createBullMqDataExportDispatcher,
+  createBullMqDataExportDispatcher,
   type DataExportDispatcher,
 } from "./auth/export-queue.js";
 import {
-  // createBullMqWorkspaceExportDispatcher,
+  createBullMqWorkspaceExportDispatcher,
   type WorkspaceExportDispatcher,
 } from "./workspaces/export-queue.js";
 import {
@@ -618,19 +618,9 @@ export async function buildApp(
     });
   });
 
-  // BullMQ Redis dispatchers disabled (external Redis token limit reached)
-  // const hasRealValkeyClient = typeof (deps.valkey as Partial<Redis>).duplicate === "function";
-  type Closeable<T> = (T & { close?: () => Promise<void> }) | null;
-  const ownedUnfurlDispatcher: Closeable<UnfurlDispatcher> = null;
-  const ownedEmailDispatcher: Closeable<EmailDispatcher> = null;
-  const ownedDataExportDispatcher: Closeable<DataExportDispatcher> = null;
-  const ownedReminderDispatcher: Closeable<ReminderDispatcher> = null;
-  const ownedPushDispatcher: Closeable<PushDispatcher> = null;
-  const ownedCalendarSyncScheduler: Closeable<CalendarSyncScheduler> = null;
-  const ownedMediaDispatcher: Closeable<MediaDispatcher> = null;
-  const ownedWorkspaceExportDispatcher: Closeable<WorkspaceExportDispatcher> = null;
-  const ownedScheduledMessageDispatcher: Closeable<ScheduledMessageDispatcher> = null;
-  /*
+  const hasRealValkeyClient =
+    typeof (deps.valkey as Partial<Redis>).duplicate === "function" &&
+    !(deps.valkey as { isInMemoryShim?: boolean }).isInMemoryShim;
   const ownedUnfurlDispatcher =
     !deps.unfurlDispatcher && hasRealValkeyClient
       ? createBullMqUnfurlDispatcher(deps.config.VALKEY_URL)
@@ -667,7 +657,6 @@ export async function buildApp(
     !deps.scheduledMessageDispatcher && hasRealValkeyClient
       ? createBullMqScheduledMessageDispatcher(deps.config.VALKEY_URL)
       : null;
-  */
   const effectiveDeps: AppDependencies = {
     ...deps,
     unfurlDispatcher: deps.unfurlDispatcher ?? ownedUnfurlDispatcher ?? undefined,
@@ -738,7 +727,6 @@ export async function buildApp(
   app.addHook("onClose", async () => {
     wsController.closeAllForShutdown();
     await wsController.closeSubscriber();
-    /*
     await ownedUnfurlDispatcher?.close?.();
     await ownedEmailDispatcher?.close?.();
     await ownedDataExportDispatcher?.close?.();
@@ -748,7 +736,6 @@ export async function buildApp(
     await ownedMediaDispatcher?.close?.();
     await ownedWorkspaceExportDispatcher?.close?.();
     await ownedScheduledMessageDispatcher?.close?.();
-    */
   });
 
   return app;
