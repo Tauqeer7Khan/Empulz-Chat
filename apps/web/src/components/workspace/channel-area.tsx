@@ -159,7 +159,8 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   const isGeneral = !isDm && channel.name === "general";
   const isArchived = !isDm && Boolean(channel.archivedAt);
   const isAdminOrOwner = hasRole(myRole, "admin");
-  const canManage = !isDm && !isVirtualMeetingChannel && (isAdminOrOwner || channel.createdBy === currentUserId);
+  const canManage =
+    !isDm && !isVirtualMeetingChannel && (isAdminOrOwner || channel.createdBy === currentUserId);
   const canEditTopic = !isDm && !isVirtualMeetingChannel && (channel.isMember || canManage);
   const canArchive = !isDm && !isGeneral && !isVirtualMeetingChannel && isAdminOrOwner;
 
@@ -202,7 +203,9 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   const scheduledMessagesQuery = useQuery({
     queryKey: ["workspace", workspaceId, "channel", channel.id, "scheduled-messages"],
     queryFn: () => listScheduledMessages(workspaceId, channel.id),
-    enabled: Boolean(workspaceId && channel.id && channel.isMember && !isDm && !isVirtualMeetingChannel),
+    enabled: Boolean(
+      workspaceId && channel.id && channel.isMember && !isDm && !isVirtualMeetingChannel,
+    ),
     retry: false,
   });
   const scheduledMessages = scheduledMessagesQuery.data ?? [];
@@ -731,589 +734,593 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
         <>
           {/* Channel Header (52px sticky bar) */}
           <header className="min-h-[52px] border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/95 backdrop-blur-xs flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 shrink-0 sticky top-0 z-20">
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
-            title={sidebarOpen ? "Collapse navigation sidebar" : "Expand navigation sidebar"}
-            className="p-1.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer shrink-0"
-          >
-            {sidebarOpen ? (
-              <PanelLeftClose className="h-4 w-4" />
-            ) : (
-              <PanelLeftOpen className="h-4 w-4" />
-            )}
-          </button>
-
-          {isDm ? (
-            <MessageSquare className="h-4 w-4 text-indigo-400 shrink-0" />
-          ) : channel.type === "private" ? (
-            <Lock className="h-4 w-4 text-amber-400 shrink-0" aria-label="Private channel" />
-          ) : (
-            <Hash className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
-          )}
-
-          <h1 className="font-bold text-[15px] text-[var(--text-primary)] truncate">
-            {displayName}
-          </h1>
-
-          {isGroupDm && (
-            <>
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <button
                 type="button"
-                onClick={toggleDrawer}
-                data-testid="group-dm-member-count"
-                className="px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+                onClick={toggleSidebar}
+                aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+                title={sidebarOpen ? "Collapse navigation sidebar" : "Expand navigation sidebar"}
+                className="p-1.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer shrink-0"
               >
-                {groupMembers.length} members
+                {sidebarOpen ? (
+                  <PanelLeftClose className="h-4 w-4" />
+                ) : (
+                  <PanelLeftOpen className="h-4 w-4" />
+                )}
               </button>
-              {groupMembers.length < 9 && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={toggleDrawer}
-                  className="gap-1 text-xs h-7 px-2 shrink-0"
-                >
-                  <UserPlus className="h-3 w-3" />
-                  <span>Add People</span>
-                </Button>
+
+              {isDm ? (
+                <MessageSquare className="h-4 w-4 text-indigo-400 shrink-0" />
+              ) : channel.type === "private" ? (
+                <Lock className="h-4 w-4 text-amber-400 shrink-0" aria-label="Private channel" />
+              ) : (
+                <Hash className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
               )}
+
+              <h1 className="font-bold text-[15px] text-[var(--text-primary)] truncate">
+                {displayName}
+              </h1>
+
+              {isGroupDm && (
+                <>
+                  <button
+                    type="button"
+                    onClick={toggleDrawer}
+                    data-testid="group-dm-member-count"
+                    className="px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+                  >
+                    {groupMembers.length} members
+                  </button>
+                  {groupMembers.length < 9 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={toggleDrawer}
+                      className="gap-1 text-xs h-7 px-2 shrink-0"
+                    >
+                      <UserPlus className="h-3 w-3" />
+                      <span>Add People</span>
+                    </Button>
+                  )}
+                </>
+              )}
+
+              {isArchived && (
+                <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 font-mono text-[10.5px] font-medium text-amber-400 shrink-0">
+                  Archived
+                </span>
+              )}
+
+              {/* Topic (inline editable for channel members/managers on non-DM channels) */}
+              {!isDm && (
+                <div className="flex items-center gap-2 min-w-0 ml-1 flex-1">
+                  <div className="h-3.5 w-px bg-[var(--border-hairline)] shrink-0" />
+                  {editingTopic ? (
+                    <form
+                      onSubmit={handleSaveTopic}
+                      className="flex items-center gap-1.5 flex-1 max-w-lg"
+                    >
+                      <input
+                        type="text"
+                        aria-label="Channel topic"
+                        autoFocus
+                        value={topicDraft}
+                        onChange={(e) => setTopicDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") {
+                            e.preventDefault();
+                            setEditingTopic(false);
+                          }
+                        }}
+                        maxLength={255}
+                        placeholder="Add a topic"
+                        className="flex-1 px-2.5 py-1 rounded-md border border-indigo-500 bg-[var(--bg-elevated)] text-xs text-[var(--text-primary)] focus:outline-none"
+                      />
+                      <Button
+                        type="submit"
+                        size="icon"
+                        variant="ghost"
+                        aria-label="Save topic"
+                        disabled={isSavingTopic}
+                        className="h-6 w-6"
+                      >
+                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        aria-label="Cancel topic edit"
+                        onClick={() => setEditingTopic(false)}
+                        className="h-6 w-6"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    </form>
+                  ) : (
+                    <div className="flex items-center gap-1 min-w-0">
+                      <span
+                        className="text-[12.5px] text-[var(--text-muted)] truncate"
+                        data-testid="channel-topic-text"
+                      >
+                        {channel.topic || (canEditTopic ? "Add a topic" : "No topic set")}
+                      </span>
+                      {canEditTopic && (
+                        <button
+                          type="button"
+                          onClick={startEditingTopic}
+                          aria-label="Edit topic"
+                          title="Edit topic"
+                          className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer shrink-0"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Right Quick Action Cluster */}
+            {isVirtualMeetingChannel ? (
+              <div className="flex items-center gap-1.5 shrink-0">
+                {meetingController.isMuted && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={meetingController.unmute}
+                    className="gap-1.5 text-xs"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Unmute meeting</span>
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 shrink-0">
+                {!isDm && !isGeneral && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleLeaveChannel}
+                    disabled={isLeaving}
+                    className="gap-1.5 text-xs hidden sm:inline-flex"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    Leave channel
+                  </Button>
+                )}
+
+                {canArchive && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setArchiveConfirmOpen(true)}
+                    className="gap-1.5 text-xs hidden sm:inline-flex"
+                  >
+                    {isArchived ? (
+                      <>
+                        <ArchiveRestore className="h-3.5 w-3.5" />
+                        Unarchive
+                      </>
+                    ) : (
+                      <>
+                        <Archive className="h-3.5 w-3.5" />
+                        Archive
+                      </>
+                    )}
+                  </Button>
+                )}
+
+                <ChannelNotificationPopover workspaceId={workspaceId} channelId={channel.id} />
+
+                <Button
+                  variant={pinsOpen ? "primary" : "outline"}
+                  size="sm"
+                  data-testid="channel-pins-button"
+                  onClick={togglePins}
+                  className="gap-1.5 text-xs"
+                  aria-label={pinsOpen ? "Close pinned messages" : "Pinned messages"}
+                  aria-pressed={pinsOpen}
+                >
+                  <Pin className="h-3.5 w-3.5 text-amber-400" />
+                  {pinnedCount > 0 && (
+                    <span
+                      data-testid="channel-pins-count"
+                      className="font-mono text-[11px] tabular-nums font-semibold"
+                    >
+                      {pinnedCount}
+                    </span>
+                  )}
+                </Button>
+                <Button
+                  variant={savedItemsOpen ? "primary" : "outline"}
+                  size="sm"
+                  data-testid="channel-saved-button"
+                  onClick={toggleSavedItems}
+                  className="gap-1.5 text-xs"
+                  aria-label={savedItemsOpen ? "Close saved items" : "Saved items"}
+                  aria-pressed={savedItemsOpen}
+                >
+                  <Bookmark className="h-3.5 w-3.5 text-indigo-400" />
+                  {savedMessageIds.size > 0 && (
+                    <span
+                      data-testid="channel-saved-count"
+                      className="font-mono text-[11px] tabular-nums font-semibold"
+                    >
+                      {savedMessageIds.size}
+                    </span>
+                  )}
+                </Button>
+
+                <Button
+                  variant={searchOpen ? "primary" : "outline"}
+                  size="sm"
+                  data-testid="open-search-button"
+                  onClick={() => setSearchOpen(true)}
+                  className="gap-1.5 text-xs"
+                  aria-label="Search messages (Cmd+Shift+F)"
+                  title="Search messages (⌘⇧F)"
+                >
+                  <Search className="h-3.5 w-3.5" />
+                  <span className="hidden xl:inline">Search</span>
+                  <kbd className="font-mono text-[10.5px] opacity-75">⌘⇧F</kbd>
+                </Button>
+
+                <Button
+                  variant={drawerOpen ? "primary" : "outline"}
+                  size="sm"
+                  onClick={toggleDrawer}
+                  className="gap-1.5 text-xs"
+                  aria-label={drawerOpen ? "Close members drawer" : "Open members drawer"}
+                >
+                  <Users className="h-3.5 w-3.5 text-indigo-400" />
+                  <span>Members</span>
+                  {memberCount > 0 && (
+                    <span className="font-mono text-[11px] tabular-nums opacity-80">
+                      {memberCount}
+                    </span>
+                  )}
+                </Button>
+
+                {!isDm && (
+                  <div className="relative">
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      data-testid="channel-settings-menu-button"
+                      aria-label="Channel settings"
+                      aria-expanded={settingsMenuOpen}
+                      aria-haspopup="menu"
+                      onClick={() => setSettingsMenuOpen((open) => !open)}
+                      className="h-8 w-8"
+                    >
+                      <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                    {settingsMenuOpen && (
+                      <div
+                        role="menu"
+                        aria-label="Channel settings menu"
+                        className="absolute right-0 top-full mt-1.5 w-48 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl p-1.5 z-40 text-[12.5px]"
+                      >
+                        {canEditTopic && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setSettingsMenuOpen(false);
+                              startEditingTopic();
+                            }}
+                            className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-primary)] cursor-pointer"
+                          >
+                            <Pencil className="h-3.5 w-3.5 text-indigo-400" />
+                            <span>Edit Topic</span>
+                          </button>
+                        )}
+                        {canManage && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setSettingsMenuOpen(false);
+                              setPermissionsModalOpen(true);
+                            }}
+                            className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-primary)] cursor-pointer"
+                          >
+                            <Shield className="h-3.5 w-3.5 text-indigo-400" />
+                            <span>Permissions</span>
+                          </button>
+                        )}
+                        {canArchive && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setSettingsMenuOpen(false);
+                              setArchiveConfirmOpen(true);
+                            }}
+                            className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-amber-400 cursor-pointer"
+                          >
+                            <Archive className="h-3.5 w-3.5" />
+                            <span>{isArchived ? "Unarchive Channel" : "Archive Channel"}</span>
+                          </button>
+                        )}
+                        {!isGeneral && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setSettingsMenuOpen(false);
+                              void handleLeaveChannel();
+                            }}
+                            className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-lg hover:bg-rose-500/10 text-rose-400 cursor-pointer"
+                          >
+                            <LogOut className="h-3.5 w-3.5" />
+                            <span>Leave Channel</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </header>
+
+          {/* Realtime status banners */}
+          {realtimeStatus === "closed_elsewhere" && (
+            <div
+              role="alert"
+              className="px-4 py-1.5 text-xs bg-danger/10 border-b border-danger/20 text-text flex items-center justify-between gap-2"
+            >
+              <span>Connected in another tab/window</span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={manualReconnectRealtime}
+                className="h-6 text-xs"
+              >
+                Reconnect
+              </Button>
+            </div>
+          )}
+
+          {/* PinnedMeetingDrawer unmounted cleanly in favor of MeetingBanner (kept intact for easy revert) */}
+          {/* <PinnedMeetingDrawer /> */}
+
+          {meetingController.isInvited && (
+            <MeetingBanner
+              meeting={meetingController.meeting}
+              now={meetingController.now}
+              isSnoozed={meetingController.isSnoozed}
+              expanded={meetingController.expanded}
+              onExpandedChange={meetingController.setExpanded}
+              onSnooze={meetingController.snooze}
+              onMute={meetingController.mute}
+              onToggleReminder={meetingController.toggleReminder}
+              onJoin={meetingController.join}
+              onOpenChannel={() => navigate(meetingController.openChannel(workspaceId))}
+            />
+          )}
+
+          {isVirtualMeetingChannel && meetingController.meeting && (
+            <MeetingChannelHeader
+              meeting={meetingController.meeting}
+              onUnmute={meetingController.unmute}
+              onJoin={meetingController.join}
+            />
+          )}
+
+          {!isVirtualMeetingChannel && scheduledMessages.length > 0 && (
+            <div className="px-6 py-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-hairline)] flex items-center justify-between text-xs">
+              <span className="text-[var(--text-secondary)]">
+                🕒 {scheduledMessages.length} scheduled{" "}
+                {scheduledMessages.length === 1 ? "message" : "messages"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setScheduledManagerOpen(true)}
+                className="text-indigo-500 hover:underline font-medium cursor-pointer"
+              >
+                Manage
+              </button>
+            </div>
+          )}
+
+          {/* Main Message List */}
+          {isVirtualMeetingChannel ? (
+            <>
+              <MessageList
+                key="list-google-meet"
+                messages={meetingMessages}
+                hasMore={false}
+                isLoading={false}
+                isError={false}
+                isLoadingOlder={false}
+                currentUserId={meetingController.userId}
+                myRole="member"
+                isArchived={false}
+                members={meetingMembers}
+                initialLastReadId={null}
+                hasInitialUnread={false}
+                onRetryLoad={() => {}}
+                onLoadOlder={noopMeetingAsync}
+                onRetrySend={() => {}}
+                onDiscardPending={() => {}}
+                onSaveEdit={noopMeetingAsync}
+                onDeleteMessage={noopMeetingAsync}
+                onToggleReaction={() => {}}
+              />
+              <MessageComposer
+                key="composer-google-meet"
+                channelName={MEETING_CHANNEL.name}
+                isArchived={false}
+                isMember={true}
+                isJoining={false}
+                members={meetingMembers}
+                typingNames={[]}
+                onJoinChannel={noopMeetingAsync}
+                onSendMessage={(body, mentions) => handleSendMeetingMessage(body, mentions)}
+              />
+            </>
+          ) : (
+            <>
+              <MessageList
+                key={`list-${channel.id}`}
+                workspaceId={workspaceId}
+                messages={messageState.messages}
+                hasMore={messageState.hasMore}
+                isLoading={messagesQuery.isLoading}
+                isError={messagesQuery.isError}
+                isLoadingOlder={isLoadingOlder}
+                currentUserId={currentUserId}
+                myRole={myRole}
+                isArchived={isArchived}
+                members={membersQuery.data ?? []}
+                initialLastReadId={channel.lastReadMessageId ?? null}
+                hasInitialUnread={Boolean(channel.hasUnread || (channel.mentionCount ?? 0) > 0)}
+                heldClientMsgIds={heldClientMsgIds}
+                onUndoSend={(id) => {
+                  undoHeldMessage(id);
+                }}
+                onPinnedChange={(pinned) => {
+                  setIsPinnedAtBottom(pinned);
+                  setActiveChannelPinnedAtBottom(pinned);
+                }}
+                onReachedBottom={(latestId) => {
+                  const isTabVisible =
+                    typeof document === "undefined" || document.visibilityState === "visible";
+                  if (isTabVisible && (channel.hasUnread || (channel.mentionCount ?? 0) > 0)) {
+                    scheduleMarkChannelRead(workspaceId, channel.id, latestId);
+                  }
+                }}
+                onRetryLoad={() => void messagesQuery.refetch()}
+                onLoadOlder={handleLoadOlder}
+                onRetrySend={handleRetrySend}
+                onDiscardPending={handleDiscardPending}
+                onSaveEdit={handleSaveEdit}
+                onDeleteMessage={handleDeleteMessage}
+                onToggleReaction={(id, emoji, currentlyReacted) => {
+                  void handleToggleReaction(id, emoji, currentlyReacted);
+                }}
+                onOpenThread={(messageId) => openThread(messageId)}
+                onTogglePin={channel.isMember ? (msg) => void handleTogglePin(msg) : undefined}
+                onMarkUnread={
+                  channel.isMember
+                    ? async (msg) => {
+                        try {
+                          const msgs = (messagesQuery.data?.messages ?? []).filter(
+                            (m) => !m.optimisticStatus,
+                          );
+                          if (msgs.length > 0) {
+                            markedEntryChannelRef.current = `${channel.id}:${msgs[msgs.length - 1]!.id}`;
+                          }
+                          const res = await markMessageUnread(workspaceId, channel.id, msg.id);
+                          applyChannelReadState(workspaceId, channel.id, {
+                            lastReadMessageId: res.lastReadMessageId,
+                            hasUnread: true,
+                            mentionCount: res.mentionCount,
+                            allowRewind: true,
+                          });
+                          await queryClient.invalidateQueries({
+                            queryKey: ["workspace", workspaceId, "unreads"],
+                          });
+                        } catch (err) {
+                          showToast(
+                            err instanceof Error ? err.message : "Could not mark message as unread",
+                            "error",
+                          );
+                        }
+                      }
+                    : undefined
+                }
+                savedMessageIds={savedMessageIds}
+                onToggleSave={
+                  channel.isMember
+                    ? (msg, currentlySaved) => void handleToggleSave(msg, currentlySaved)
+                    : undefined
+                }
+                onScheduleReminder={
+                  channel.isMember
+                    ? (msg, input, label) => void handleScheduleReminder(msg, input, label)
+                    : undefined
+                }
+                onStartDirectMessage={async (targetUserId) => {
+                  try {
+                    const dm = await createOrGetDm(workspaceId, targetUserId);
+                    await queryClient.invalidateQueries({
+                      queryKey: workspaceKeys.channels(workspaceId),
+                    });
+                    navigate(`/w/${workspaceId}/c/${dm.id}`);
+                  } catch (err) {
+                    showToast(
+                      err instanceof Error ? err.message : "Could not open direct message",
+                      "error",
+                    );
+                  }
+                }}
+              />
+
+              {/* Message Composer */}
+              <MessageComposer
+                key={`composer-${channel.id}`}
+                workspaceId={workspaceId}
+                channelName={displayName}
+                isArchived={isArchived}
+                canUnarchive={canArchive}
+                onUnarchive={() => setArchiveConfirmOpen(true)}
+                isAnnouncement={Boolean(!isDm && channel.isAnnouncement)}
+                canPostInAnnouncement={isAdminOrOwner}
+                isFrozen={Boolean(!isDm && channel.isFrozen)}
+                canPostInFrozen={isAdminOrOwner}
+                slowModeSeconds={!isDm ? (channel.slowModeSeconds ?? 0) : 0}
+                isSlowModeExempt={isAdminOrOwner}
+                isMember={channel.isMember}
+                isJoining={isJoining}
+                members={membersQuery.data ?? []}
+                typingNames={typingNames}
+                onTypingActivity={() => {
+                  sendRealtimeTyping(workspaceId, channel.id);
+                }}
+                onJoinChannel={handleJoinChannel}
+                restoredDraft={restoredDraft}
+                onSendMessage={handleSendMessage}
+                onCreatePoll={async (input) => {
+                  const res = await createPoll(workspaceId, channel.id, input);
+                  queryClient.setQueryData<ChannelMessageCache>(
+                    messageKeys.channel(workspaceId, channel.id),
+                    (prev) =>
+                      applyServerEvent(
+                        prev ?? EMPTY_MESSAGE_CACHE,
+                        {
+                          v: 1,
+                          type: "message.created",
+                          workspaceId,
+                          channelId: channel.id,
+                          ts: res.message.createdAt,
+                          data: res.message,
+                        },
+                        currentUserId,
+                      ),
+                  );
+                }}
+                onScheduleMessage={
+                  !isDm
+                    ? async (msgBody, scheduledFor) => {
+                        await createScheduledMessage(workspaceId, channel.id, {
+                          body: msgBody,
+                          scheduledFor,
+                        });
+                        await scheduledMessagesQuery.refetch();
+                        showToast("Message scheduled");
+                      }
+                    : undefined
+                }
+              />
             </>
           )}
-
-          {isArchived && (
-            <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 font-mono text-[10.5px] font-medium text-amber-400 shrink-0">
-              Archived
-            </span>
-          )}
-
-          {/* Topic (inline editable for channel members/managers on non-DM channels) */}
-          {!isDm && (
-            <div className="flex items-center gap-2 min-w-0 ml-1 flex-1">
-              <div className="h-3.5 w-px bg-[var(--border-hairline)] shrink-0" />
-              {editingTopic ? (
-                <form
-                  onSubmit={handleSaveTopic}
-                  className="flex items-center gap-1.5 flex-1 max-w-lg"
-                >
-                  <input
-                    type="text"
-                    aria-label="Channel topic"
-                    autoFocus
-                    value={topicDraft}
-                    onChange={(e) => setTopicDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape") {
-                        e.preventDefault();
-                        setEditingTopic(false);
-                      }
-                    }}
-                    maxLength={255}
-                    placeholder="Add a topic"
-                    className="flex-1 px-2.5 py-1 rounded-md border border-indigo-500 bg-[var(--bg-elevated)] text-xs text-[var(--text-primary)] focus:outline-none"
-                  />
-                  <Button
-                    type="submit"
-                    size="icon"
-                    variant="ghost"
-                    aria-label="Save topic"
-                    disabled={isSavingTopic}
-                    className="h-6 w-6"
-                  >
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    aria-label="Cancel topic edit"
-                    onClick={() => setEditingTopic(false)}
-                    className="h-6 w-6"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </Button>
-                </form>
-              ) : (
-                <div className="flex items-center gap-1 min-w-0">
-                  <span
-                    className="text-[12.5px] text-[var(--text-muted)] truncate"
-                    data-testid="channel-topic-text"
-                  >
-                    {channel.topic || (canEditTopic ? "Add a topic" : "No topic set")}
-                  </span>
-                  {canEditTopic && (
-                    <button
-                      type="button"
-                      onClick={startEditingTopic}
-                      aria-label="Edit topic"
-                      title="Edit topic"
-                      className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer shrink-0"
-                    >
-                      <Pencil className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Right Quick Action Cluster */}
-        {isVirtualMeetingChannel ? (
-          <div className="flex items-center gap-1.5 shrink-0">
-            {meetingController.isMuted && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={meetingController.unmute}
-                className="gap-1.5 text-xs"
-              >
-                <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Unmute meeting</span>
-              </Button>
-            )}
-          </div>
-        ) : (
-        <div className="flex items-center gap-1.5 shrink-0">
-          {!isDm && !isGeneral && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleLeaveChannel}
-              disabled={isLeaving}
-              className="gap-1.5 text-xs hidden sm:inline-flex"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Leave channel
-            </Button>
-          )}
-
-          {canArchive && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setArchiveConfirmOpen(true)}
-              className="gap-1.5 text-xs hidden sm:inline-flex"
-            >
-              {isArchived ? (
-                <>
-                  <ArchiveRestore className="h-3.5 w-3.5" />
-                  Unarchive
-                </>
-              ) : (
-                <>
-                  <Archive className="h-3.5 w-3.5" />
-                  Archive
-                </>
-              )}
-            </Button>
-          )}
-
-          <ChannelNotificationPopover workspaceId={workspaceId} channelId={channel.id} />
-
-          <Button
-            variant={pinsOpen ? "primary" : "outline"}
-            size="sm"
-            data-testid="channel-pins-button"
-            onClick={togglePins}
-            className="gap-1.5 text-xs"
-            aria-label={pinsOpen ? "Close pinned messages" : "Pinned messages"}
-            aria-pressed={pinsOpen}
-          >
-            <Pin className="h-3.5 w-3.5 text-amber-400" />
-            {pinnedCount > 0 && (
-              <span
-                data-testid="channel-pins-count"
-                className="font-mono text-[11px] tabular-nums font-semibold"
-              >
-                {pinnedCount}
-              </span>
-            )}
-          </Button>
-          <Button
-            variant={savedItemsOpen ? "primary" : "outline"}
-            size="sm"
-            data-testid="channel-saved-button"
-            onClick={toggleSavedItems}
-            className="gap-1.5 text-xs"
-            aria-label={savedItemsOpen ? "Close saved items" : "Saved items"}
-            aria-pressed={savedItemsOpen}
-          >
-            <Bookmark className="h-3.5 w-3.5 text-indigo-400" />
-            {savedMessageIds.size > 0 && (
-              <span
-                data-testid="channel-saved-count"
-                className="font-mono text-[11px] tabular-nums font-semibold"
-              >
-                {savedMessageIds.size}
-              </span>
-            )}
-          </Button>
-
-          <Button
-            variant={searchOpen ? "primary" : "outline"}
-            size="sm"
-            data-testid="open-search-button"
-            onClick={() => setSearchOpen(true)}
-            className="gap-1.5 text-xs"
-            aria-label="Search messages (Cmd+Shift+F)"
-            title="Search messages (⌘⇧F)"
-          >
-            <Search className="h-3.5 w-3.5" />
-            <span className="hidden xl:inline">Search</span>
-            <kbd className="font-mono text-[10.5px] opacity-75">⌘⇧F</kbd>
-          </Button>
-
-          <Button
-            variant={drawerOpen ? "primary" : "outline"}
-            size="sm"
-            onClick={toggleDrawer}
-            className="gap-1.5 text-xs"
-            aria-label={drawerOpen ? "Close members drawer" : "Open members drawer"}
-          >
-            <Users className="h-3.5 w-3.5 text-indigo-400" />
-            <span>Members</span>
-            {memberCount > 0 && (
-              <span className="font-mono text-[11px] tabular-nums opacity-80">{memberCount}</span>
-            )}
-          </Button>
-
-          {!isDm && (
-            <div className="relative">
-              <Button
-                variant="outline"
-                size="icon"
-                data-testid="channel-settings-menu-button"
-                aria-label="Channel settings"
-                aria-expanded={settingsMenuOpen}
-                aria-haspopup="menu"
-                onClick={() => setSettingsMenuOpen((open) => !open)}
-                className="h-8 w-8"
-              >
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-              {settingsMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label="Channel settings menu"
-                  className="absolute right-0 top-full mt-1.5 w-48 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl p-1.5 z-40 text-[12.5px]"
-                >
-                  {canEditTopic && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setSettingsMenuOpen(false);
-                        startEditingTopic();
-                      }}
-                      className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-primary)] cursor-pointer"
-                    >
-                      <Pencil className="h-3.5 w-3.5 text-indigo-400" />
-                      <span>Edit Topic</span>
-                    </button>
-                  )}
-                  {canManage && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setSettingsMenuOpen(false);
-                        setPermissionsModalOpen(true);
-                      }}
-                      className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-primary)] cursor-pointer"
-                    >
-                      <Shield className="h-3.5 w-3.5 text-indigo-400" />
-                      <span>Permissions</span>
-                    </button>
-                  )}
-                  {canArchive && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setSettingsMenuOpen(false);
-                        setArchiveConfirmOpen(true);
-                      }}
-                      className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-amber-400 cursor-pointer"
-                    >
-                      <Archive className="h-3.5 w-3.5" />
-                      <span>{isArchived ? "Unarchive Channel" : "Archive Channel"}</span>
-                    </button>
-                  )}
-                  {!isGeneral && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setSettingsMenuOpen(false);
-                        void handleLeaveChannel();
-                      }}
-                      className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-lg hover:bg-rose-500/10 text-rose-400 cursor-pointer"
-                    >
-                      <LogOut className="h-3.5 w-3.5" />
-                      <span>Leave Channel</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-        )}
-      </header>
-
-      {/* Realtime status banners */}
-      {realtimeStatus === "closed_elsewhere" && (
-        <div
-          role="alert"
-          className="px-4 py-1.5 text-xs bg-danger/10 border-b border-danger/20 text-text flex items-center justify-between gap-2"
-        >
-          <span>Connected in another tab/window</span>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={manualReconnectRealtime}
-            className="h-6 text-xs"
-          >
-            Reconnect
-          </Button>
-        </div>
-      )}
-
-      {/* PinnedMeetingDrawer unmounted cleanly in favor of MeetingBanner (kept intact for easy revert) */}
-      {/* <PinnedMeetingDrawer /> */}
-
-      {meetingController.isInvited && (
-        <MeetingBanner
-          meeting={meetingController.meeting}
-          now={meetingController.now}
-          isSnoozed={meetingController.isSnoozed}
-          expanded={meetingController.expanded}
-          onExpandedChange={meetingController.setExpanded}
-          onSnooze={meetingController.snooze}
-          onMute={meetingController.mute}
-          onToggleReminder={meetingController.toggleReminder}
-          onJoin={meetingController.join}
-          onOpenChannel={() => navigate(meetingController.openChannel(workspaceId))}
-        />
-      )}
-
-      {isVirtualMeetingChannel && meetingController.meeting && (
-        <MeetingChannelHeader
-          meeting={meetingController.meeting}
-          onUnmute={meetingController.unmute}
-          onJoin={meetingController.join}
-        />
-      )}
-
-      {!isVirtualMeetingChannel && scheduledMessages.length > 0 && (
-        <div className="px-6 py-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-hairline)] flex items-center justify-between text-xs">
-          <span className="text-[var(--text-secondary)]">
-            🕒 {scheduledMessages.length} scheduled{" "}
-            {scheduledMessages.length === 1 ? "message" : "messages"}
-          </span>
-          <button
-            type="button"
-            onClick={() => setScheduledManagerOpen(true)}
-            className="text-indigo-500 hover:underline font-medium cursor-pointer"
-          >
-            Manage
-          </button>
-        </div>
-      )}
-
-      {/* Main Message List */}
-      {isVirtualMeetingChannel ? (
-        <>
-          <MessageList
-            key="list-google-meet"
-            messages={meetingMessages}
-            hasMore={false}
-            isLoading={false}
-            isError={false}
-            isLoadingOlder={false}
-            currentUserId={meetingController.userId}
-            myRole="member"
-            isArchived={false}
-            members={meetingMembers}
-            initialLastReadId={null}
-            hasInitialUnread={false}
-            onRetryLoad={() => {}}
-            onLoadOlder={noopMeetingAsync}
-            onRetrySend={() => {}}
-            onDiscardPending={() => {}}
-            onSaveEdit={noopMeetingAsync}
-            onDeleteMessage={noopMeetingAsync}
-            onToggleReaction={() => {}}
-          />
-          <MessageComposer
-            key="composer-google-meet"
-            channelName={MEETING_CHANNEL.name}
-            isArchived={false}
-            isMember={true}
-            isJoining={false}
-            members={meetingMembers}
-            typingNames={[]}
-            onJoinChannel={noopMeetingAsync}
-            onSendMessage={(body, mentions) => handleSendMeetingMessage(body, mentions)}
-          />
-        </>
-      ) : (
-        <>
-      <MessageList
-        key={`list-${channel.id}`}
-        workspaceId={workspaceId}
-        messages={messageState.messages}
-        hasMore={messageState.hasMore}
-        isLoading={messagesQuery.isLoading}
-        isError={messagesQuery.isError}
-        isLoadingOlder={isLoadingOlder}
-        currentUserId={currentUserId}
-        myRole={myRole}
-        isArchived={isArchived}
-        members={membersQuery.data ?? []}
-        initialLastReadId={channel.lastReadMessageId ?? null}
-        hasInitialUnread={Boolean(channel.hasUnread || (channel.mentionCount ?? 0) > 0)}
-        heldClientMsgIds={heldClientMsgIds}
-        onUndoSend={(id) => {
-          undoHeldMessage(id);
-        }}
-        onPinnedChange={(pinned) => {
-          setIsPinnedAtBottom(pinned);
-          setActiveChannelPinnedAtBottom(pinned);
-        }}
-        onReachedBottom={(latestId) => {
-          const isTabVisible =
-            typeof document === "undefined" || document.visibilityState === "visible";
-          if (isTabVisible && (channel.hasUnread || (channel.mentionCount ?? 0) > 0)) {
-            scheduleMarkChannelRead(workspaceId, channel.id, latestId);
-          }
-        }}
-        onRetryLoad={() => void messagesQuery.refetch()}
-        onLoadOlder={handleLoadOlder}
-        onRetrySend={handleRetrySend}
-        onDiscardPending={handleDiscardPending}
-        onSaveEdit={handleSaveEdit}
-        onDeleteMessage={handleDeleteMessage}
-        onToggleReaction={(id, emoji, currentlyReacted) => {
-          void handleToggleReaction(id, emoji, currentlyReacted);
-        }}
-        onOpenThread={(messageId) => openThread(messageId)}
-        onTogglePin={channel.isMember ? (msg) => void handleTogglePin(msg) : undefined}
-        onMarkUnread={
-          channel.isMember
-            ? async (msg) => {
-                try {
-                  const msgs = (messagesQuery.data?.messages ?? []).filter(
-                    (m) => !m.optimisticStatus,
-                  );
-                  if (msgs.length > 0) {
-                    markedEntryChannelRef.current = `${channel.id}:${msgs[msgs.length - 1]!.id}`;
-                  }
-                  const res = await markMessageUnread(workspaceId, channel.id, msg.id);
-                  applyChannelReadState(workspaceId, channel.id, {
-                    lastReadMessageId: res.lastReadMessageId,
-                    hasUnread: true,
-                    mentionCount: res.mentionCount,
-                    allowRewind: true,
-                  });
-                  await queryClient.invalidateQueries({
-                    queryKey: ["workspace", workspaceId, "unreads"],
-                  });
-                } catch (err) {
-                  showToast(
-                    err instanceof Error ? err.message : "Could not mark message as unread",
-                    "error",
-                  );
-                }
-              }
-            : undefined
-        }
-        savedMessageIds={savedMessageIds}
-        onToggleSave={
-          channel.isMember
-            ? (msg, currentlySaved) => void handleToggleSave(msg, currentlySaved)
-            : undefined
-        }
-        onScheduleReminder={
-          channel.isMember
-            ? (msg, input, label) => void handleScheduleReminder(msg, input, label)
-            : undefined
-        }
-        onStartDirectMessage={async (targetUserId) => {
-          try {
-            const dm = await createOrGetDm(workspaceId, targetUserId);
-            await queryClient.invalidateQueries({ queryKey: workspaceKeys.channels(workspaceId) });
-            navigate(`/w/${workspaceId}/c/${dm.id}`);
-          } catch (err) {
-            showToast(
-              err instanceof Error ? err.message : "Could not open direct message",
-              "error",
-            );
-          }
-        }}
-      />
-
-      {/* Message Composer */}
-      <MessageComposer
-        key={`composer-${channel.id}`}
-        workspaceId={workspaceId}
-        channelName={displayName}
-        isArchived={isArchived}
-        canUnarchive={canArchive}
-        onUnarchive={() => setArchiveConfirmOpen(true)}
-        isAnnouncement={Boolean(!isDm && channel.isAnnouncement)}
-        canPostInAnnouncement={isAdminOrOwner}
-        isFrozen={Boolean(!isDm && channel.isFrozen)}
-        canPostInFrozen={isAdminOrOwner}
-        slowModeSeconds={!isDm ? (channel.slowModeSeconds ?? 0) : 0}
-        isSlowModeExempt={isAdminOrOwner}
-        isMember={channel.isMember}
-        isJoining={isJoining}
-        members={membersQuery.data ?? []}
-        typingNames={typingNames}
-        onTypingActivity={() => {
-          sendRealtimeTyping(workspaceId, channel.id);
-        }}
-        onJoinChannel={handleJoinChannel}
-        restoredDraft={restoredDraft}
-        onSendMessage={handleSendMessage}
-        onCreatePoll={async (input) => {
-          const res = await createPoll(workspaceId, channel.id, input);
-          queryClient.setQueryData<ChannelMessageCache>(
-            messageKeys.channel(workspaceId, channel.id),
-            (prev) =>
-              applyServerEvent(
-                prev ?? EMPTY_MESSAGE_CACHE,
-                {
-                  v: 1,
-                  type: "message.created",
-                  workspaceId,
-                  channelId: channel.id,
-                  ts: res.message.createdAt,
-                  data: res.message,
-                },
-                currentUserId,
-              ),
-          );
-        }}
-        onScheduleMessage={
-          !isDm
-            ? async (msgBody, scheduledFor) => {
-                await createScheduledMessage(workspaceId, channel.id, {
-                  body: msgBody,
-                  scheduledFor,
-                });
-                await scheduledMessagesQuery.refetch();
-                showToast("Message scheduled");
-              }
-            : undefined
-        }
-      />
-        </>
-      )}
         </>
       )}
 

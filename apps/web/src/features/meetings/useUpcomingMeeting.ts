@@ -3,7 +3,12 @@ import { create } from "zustand";
 import { useAuthStore } from "../../stores/auth";
 import { useUiStore } from "../../stores/ui";
 import { MEETING_CHANNEL } from "./meetingConfig";
-import { getMeetingAccess, getMockMeetingSource, resolveMeetingUserId, type MeetingAccess } from "./meetingService";
+import {
+  getMeetingAccess,
+  getMockMeetingSource,
+  resolveMeetingUserId,
+  type MeetingAccess,
+} from "./meetingService";
 import type { MeetingPreviewState, MeetingReminder, MeetingStatus } from "./meetingTypes";
 
 function offsetForPreview(state: MeetingPreviewState, meeting: MeetingReminder) {
@@ -98,9 +103,7 @@ export const useMeetingStore = create<MeetingStoreState>((set, get) => ({
     const wallNow = Date.now();
     const actionNow = wallNow + get().previewOffset;
     const target =
-      minutes === "until-start"
-        ? access.meeting.startsAt.getTime()
-        : actionNow + minutes * 60_000;
+      minutes === "until-start" ? access.meeting.startsAt.getTime() : actionNow + minutes * 60_000;
     set({
       clock: wallNow,
       snoozedUntil: new Date(target),

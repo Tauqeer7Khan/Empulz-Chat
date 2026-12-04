@@ -22,13 +22,7 @@ export const MEETING_INVITE_MESSAGE = {
 function nextElevenInIst() {
   const now = Date.now();
   const istNow = new Date(now + 330 * 60_000);
-  let startAt = Date.UTC(
-    istNow.getUTCFullYear(),
-    istNow.getUTCMonth(),
-    istNow.getUTCDate(),
-    5,
-    30,
-  );
+  let startAt = Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate(), 5, 30);
 
   if (startAt <= now) startAt += 24 * 60 * 60_000;
   return new Date(startAt);

@@ -182,7 +182,9 @@ describe("Upcoming Meeting Banner & Google Meet Channel Feature", () => {
     fireEvent.click(summaryBtn);
     const collapseBtn = within(banner).getByRole("button", { name: /Collapse/i });
     expect(collapseBtn).toHaveAttribute("aria-expanded", "true");
-    expect(within(banner).getByText("Reviewing Supabase schema & WebSocket scale test.")).toBeInTheDocument();
+    expect(
+      within(banner).getByText("Reviewing Supabase schema & WebSocket scale test."),
+    ).toBeInTheDocument();
 
     // Join Google Meet link attributes
     const joinLink = within(banner).getByRole("link", { name: /Join Google Meet/i });
@@ -288,12 +290,18 @@ describe("Upcoming Meeting Banner & Google Meet Channel Feature", () => {
       expect(screen.getByRole("heading", { name: "Google Meet" })).toBeInTheDocument();
     });
     expect(screen.getByRole("link", { name: "Google Meet" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Google Meet, 1 unread mention" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Google Meet, 1 unread mention" }),
+    ).not.toBeInTheDocument();
 
     // Pinned meeting details at top
     const detailsSection = screen.getByRole("region", { name: "Meeting details" });
-    expect(within(detailsSection).getByRole("heading", { name: "Client Architecture Presentation" })).toBeInTheDocument();
-    expect(within(detailsSection).getByRole("link", { name: /Join Google Meet/i })).toBeInTheDocument();
+    expect(
+      within(detailsSection).getByRole("heading", { name: "Client Architecture Presentation" }),
+    ).toBeInTheDocument();
+    expect(
+      within(detailsSection).getByRole("link", { name: /Join Google Meet/i }),
+    ).toBeInTheDocument();
 
     // Seeded invite message highlights Alex Mercer (current user) vs Priya Nair
     const alexMention = screen.getByText("@Alex Mercer");
@@ -310,7 +318,11 @@ describe("Upcoming Meeting Banner & Google Meet Channel Feature", () => {
     expect(screen.getByText("@Alex Mercer").className).toContain("bg-indigo-500/10");
 
     // Mute meeting -> Unmute button appears in standard channel header and details strip
-    fireEvent.click(within(screen.getByTestId("upcoming-meeting-banner")).getByRole("button", { name: /Mute this meeting/i }));
+    fireEvent.click(
+      within(screen.getByTestId("upcoming-meeting-banner")).getByRole("button", {
+        name: /Mute this meeting/i,
+      }),
+    );
     const unmuteButtons = screen.getAllByRole("button", { name: /Unmute meeting/i });
     expect(unmuteButtons.length).toBeGreaterThanOrEqual(2);
     fireEvent.click(unmuteButtons[0]!);

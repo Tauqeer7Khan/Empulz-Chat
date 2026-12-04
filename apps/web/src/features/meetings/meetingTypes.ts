@@ -25,10 +25,4 @@ export type MeetingReminder = {
 };
 
 export type MeetingPreviewState =
-  | "live"
-  | "upcoming-far"
-  | "upcoming-soon"
-  | "in-progress"
-  | "snoozed"
-  | "muted"
-  | "ended";
+  "live" | "upcoming-far" | "upcoming-soon" | "in-progress" | "snoozed" | "muted" | "ended";

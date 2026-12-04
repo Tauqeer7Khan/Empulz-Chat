@@ -34,7 +34,8 @@ export function formatMeetingTime(date: Date) {
 }
 
 function countdownText(meeting: MeetingReminder, now: number) {
-  if (meeting.status === "in_progress") return `In progress · ends ${formatMeetingTime(meeting.endsAt)}`;
+  if (meeting.status === "in_progress")
+    return `In progress · ends ${formatMeetingTime(meeting.endsAt)}`;
   if (meeting.status === "ended") return "Meeting ended";
 
   const remaining = meeting.startsAt.getTime() - now;
