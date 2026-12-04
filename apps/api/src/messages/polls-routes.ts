@@ -12,7 +12,6 @@ import type { AppDependencies } from "../app.js";
 import { createRequireAuth } from "../auth/middleware.js";
 import { canAccessChannel, createRequireWorkspaceMember, hasRole } from "../authz/index.js";
 import { isChannelFrozen } from "../channels/moderation-store.js";
-import { createBlockLoginDemoUserPreHandler } from "../login-demo/guard.js"; // LOGIN-DEMO (removable)
 import { channelParamSchema, genericOkSchema, openApiDoc } from "../openapi.js";
 import { allocateChannelSeq, appendChannelEvent } from "../realtime/channel-events.js";
 import { publishWorkspaceEvent } from "../realtime/events.js";
@@ -177,7 +176,6 @@ export const pollsRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async 
   const pool = db as unknown as Pool;
   const requireAuth = createRequireAuth(db, config.JWT_ACCESS_SECRET);
   const requireWorkspaceMember = createRequireWorkspaceMember(pool);
-  const blockLoginDemoUser = createBlockLoginDemoUserPreHandler(db);
 
   // POST /workspaces/:workspaceId/channels/:channelId/polls
   fastify.post(
@@ -191,7 +189,7 @@ export const pollsRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async 
         body: createPollSchema,
         response: { 201: genericOkSchema },
       }),
-      preHandler: [requireAuth, blockLoginDemoUser, requireWorkspaceMember],
+      preHandler: [requireAuth, requireWorkspaceMember],
     },
     async (request, reply) => {
       const { workspaceId, channelId } = channelParamSchema.parse(request.params);
@@ -350,7 +348,7 @@ export const pollsRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async 
         body: votePollSchema,
         response: { 200: genericOkSchema },
       }),
-      preHandler: [requireAuth, blockLoginDemoUser, requireWorkspaceMember],
+      preHandler: [requireAuth, requireWorkspaceMember],
     },
     async (request, reply) => {
       const { workspaceId, pollId } = pollParamSchema.parse(request.params);
@@ -485,7 +483,7 @@ export const pollsRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async 
         params: pollParamSchema,
         response: { 200: genericOkSchema },
       }),
-      preHandler: [requireAuth, blockLoginDemoUser, requireWorkspaceMember],
+      preHandler: [requireAuth, requireWorkspaceMember],
     },
     async (request, reply) => {
       const { workspaceId, pollId } = pollParamSchema.parse(request.params);
