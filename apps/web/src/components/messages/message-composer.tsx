@@ -992,7 +992,7 @@ export function MessageComposer({
   };
 
   return (
-    <div className="relative px-4 pb-3 pt-1 bg-[var(--bg-canvas)] shrink-0">
+    <div className="relative px-2.5 sm:px-4 pb-2 sm:pb-3 pt-1 bg-[var(--bg-canvas)] shrink-0 safe-area-bottom">
       {/* Top Typing Indicator & Character Limit Strip */}
       <div className="flex items-center justify-between gap-2 px-1 pb-1.5 min-h-[20px] font-mono text-[11px] text-[var(--text-muted)]">
         <div aria-live="polite" className="flex items-center gap-2 min-w-0 truncate">
@@ -1026,7 +1026,7 @@ export function MessageComposer({
         <div
           role="listbox"
           aria-label="Mention members"
-          className="absolute bottom-full left-4 mb-1.5 w-80 max-h-60 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl z-30 p-1.5"
+          className="absolute bottom-full left-2.5 sm:left-4 mb-1.5 w-[calc(100vw-1.25rem)] sm:w-80 max-w-full max-h-60 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl z-30 p-1.5"
         >
           {mentionOptions.map((option, idx) => {
             const isSelected = idx === selectedIndex;
@@ -1084,7 +1084,7 @@ export function MessageComposer({
         <div
           role="listbox"
           aria-label="Emoji suggestions"
-          className="absolute bottom-full left-4 mb-1.5 w-64 max-h-56 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl z-30 p-1.5"
+          className="absolute bottom-full left-2.5 sm:left-4 mb-1.5 w-[calc(100vw-1.25rem)] sm:w-64 max-w-full max-h-56 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl z-30 p-1.5"
         >
           {emojiOptions.map((item, idx) => {
             const isSelected = idx === emojiSelectedIndex;
@@ -1357,8 +1357,8 @@ export function MessageComposer({
             </div>
           </div>
         )}
-        <div className="flex items-center justify-between pt-2 mt-1 border-t border-[var(--border-hairline)]">
-          <div className="flex items-center gap-1">
+        <div className="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-[var(--border-hairline)] overflow-x-auto flex-nowrap min-w-0">
+          <div className="flex items-center gap-1 shrink-0">
             <Button
               type="button"
               size="sm"
@@ -1368,7 +1368,7 @@ export function MessageComposer({
               data-testid="attachment-button"
               disabled={!workspaceId || pendingAttachments.length >= MAX_ATTACHMENTS_PER_MESSAGE}
               onClick={() => fileInputRef.current?.click()}
-              className="h-7 px-2 text-xs gap-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              className="min-h-[40px] sm:min-h-0 h-7 px-2 text-xs gap-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0"
             >
               <Paperclip className="h-3.5 w-3.5" />
               <span className="hidden sm:inline font-mono text-[11px]">
@@ -1381,7 +1381,7 @@ export function MessageComposer({
                 size="sm"
                 variant="ghost"
                 onClick={() => setPollOpen((o) => !o)}
-                className="h-7 px-2 text-xs gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="min-h-[40px] sm:min-h-0 h-7 px-2 text-xs gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 whitespace-nowrap"
               >
                 <BarChart3 className="h-3.5 w-3.5" />
                 <span>+ Create Poll</span>
@@ -1389,7 +1389,7 @@ export function MessageComposer({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <Button
               type="button"
               size="icon"
@@ -1397,7 +1397,7 @@ export function MessageComposer({
               aria-label="Mention someone"
               title="Mention (@user, @channel, @here)"
               onClick={triggerMentionAutocomplete}
-              className="h-7 w-7"
+              className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 h-7 w-7 shrink-0"
             >
               <AtSign className="h-4 w-4" />
             </Button>
@@ -1409,12 +1409,12 @@ export function MessageComposer({
               aria-label="Insert emoji"
               title="Insert emoji"
               onClick={() => setEmojiPickerOpen((o) => !o)}
-              className="h-7 w-7"
+              className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 h-7 w-7 shrink-0"
             >
               <Smile className="h-4 w-4" />
             </Button>
 
-            <div className="relative flex items-center">
+            <div className="relative flex items-center shrink-0">
               <Button
                 type="button"
                 size="sm"
@@ -1422,7 +1422,7 @@ export function MessageComposer({
                 disabled={!canSend}
                 isLoading={hasUploadingAttachment}
                 onClick={handleSubmit}
-                className={`gap-1.5 h-7 px-3 text-xs ${onScheduleMessage ? "rounded-r-none" : ""}`}
+                className={`gap-1.5 min-h-[40px] sm:min-h-0 h-7 px-3 text-xs shrink-0 ${onScheduleMessage ? "rounded-r-none" : ""}`}
               >
                 {!hasUploadingAttachment && <Send className="h-3.5 w-3.5" />}
                 <span>{cooldownSeconds > 0 ? `Slow mode: ${cooldownSeconds}s` : "Send"}</span>
@@ -1434,7 +1434,7 @@ export function MessageComposer({
                   aria-label="Send options"
                   disabled={!canSend}
                   onClick={() => setScheduleMenuOpen((o) => !o)}
-                  className="h-7 px-1.5 rounded-l-none border-l border-white/20"
+                  className="min-h-[40px] sm:min-h-0 h-7 px-2 sm:px-1.5 rounded-l-none border-l border-white/20 shrink-0"
                 >
                   <ChevronDown className="h-3.5 w-3.5" />
                 </Button>

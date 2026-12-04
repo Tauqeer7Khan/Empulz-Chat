@@ -10,6 +10,7 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Menu,
   MessageSquare,
   MoreHorizontal,
   PanelLeftClose,
@@ -109,9 +110,18 @@ interface ChannelAreaProps {
   myRole: WorkspaceRole;
   currentUserId: string;
   channel: ChannelDto;
+  mobileSidebarOpen?: boolean;
+  onToggleMobileSidebar?: () => void;
 }
 
-export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: ChannelAreaProps) {
+export function ChannelArea({
+  workspaceId,
+  myRole,
+  currentUserId,
+  channel,
+  mobileSidebarOpen = false,
+  onToggleMobileSidebar,
+}: ChannelAreaProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -721,7 +731,7 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
   return (
     <main
       id="main-content"
-      className="flex-1 min-w-0 md:min-w-[480px] h-full flex flex-col bg-[var(--bg-canvas)] relative"
+      className="flex-1 min-w-0 lg:min-w-[480px] h-full flex flex-col bg-[var(--bg-canvas)] relative"
     >
       {isRestrictedMeetingRoute ? (
         <div className="flex-1 flex flex-col items-center justify-center p-6">
@@ -733,14 +743,25 @@ export function ChannelArea({ workspaceId, myRole, currentUserId, channel }: Cha
       ) : (
         <>
           {/* Channel Header (52px sticky bar) */}
-          <header className="min-h-[52px] border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/95 backdrop-blur-xs flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 shrink-0 sticky top-0 z-20">
-            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <header className="min-h-[52px] border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/95 backdrop-blur-xs flex flex-wrap items-center justify-between gap-2 px-2.5 sm:px-4 py-1.5 shrink-0 sticky top-0 z-20">
+            <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
+              {onToggleMobileSidebar && (
+                <button
+                  type="button"
+                  onClick={onToggleMobileSidebar}
+                  aria-label={mobileSidebarOpen ? "Close channel menu" : "Open channel menu"}
+                  aria-expanded={mobileSidebarOpen}
+                  className="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] -ml-1 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer shrink-0"
+                >
+                  <Menu className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={toggleSidebar}
                 aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
                 title={sidebarOpen ? "Collapse navigation sidebar" : "Expand navigation sidebar"}
-                className="p-1.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer shrink-0"
+                className="hidden lg:inline-flex p-1.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer shrink-0"
               >
                 {sidebarOpen ? (
                   <PanelLeftClose className="h-4 w-4" />

@@ -291,7 +291,7 @@ export function ThreadDrawer({
     <aside
       aria-label="Thread drawer"
       data-testid="thread-drawer"
-      className="w-[380px] shrink-0 h-full border-l border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col min-h-0"
+      className="w-full sm:w-[380px] shrink-0 h-full border-l border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col min-h-0"
     >
       {/* Sticky 52px Header */}
       <div className="h-[52px] border-b border-[var(--border-hairline)] flex items-center justify-between px-4 shrink-0 sticky top-0 z-10 bg-[var(--bg-sidebar)]">

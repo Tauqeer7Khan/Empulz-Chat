@@ -22,7 +22,7 @@
 :root,
 [data-theme="light"] {
   /* Crisp Daylight (Light) Palette */
-  --bg-rail: #111318;
+  --bg-rail: #ebedf0;
   --bg-sidebar: #f3f4f6;
   --bg-canvas: #ffffff;
   --bg-elevated: #f9fafb;
@@ -90,9 +90,22 @@
 }
 
 @layer base {
+  :root {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+  }
+
   * {
     box-sizing: border-box;
     border-color: var(--border);
+  }
+
+  html,
+  body,
+  #root {
+    overflow-x: hidden;
   }
 
   body {
@@ -101,6 +114,31 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+.safe-area-shell {
+  padding-top: var(--safe-top);
+  padding-right: var(--safe-right);
+  padding-left: var(--safe-left);
+}
+
+.safe-area-bottom {
+  padding-bottom: max(0.75rem, var(--safe-bottom));
+}
+
+.scrollable-code-block {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 1023px) {
+  button,
+  a,
+  select,
+  summary {
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
@@ -936,7 +974,8 @@
   .meeting-panel-grid,
   .meeting-panel-content,
   .meeting-btn,
-  .presence-pulse::after {
+  .presence-pulse::after,
+  .responsive-drawer-transition {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

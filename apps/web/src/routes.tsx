@@ -82,24 +82,24 @@ export function RootLayout() {
     : "U";
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background text-text">
+    <div className="flex flex-col h-dvh overflow-hidden overflow-x-hidden bg-background text-text safe-area-shell">
       <SkipLink />
       {/* Top Application Bar */}
-      <header className="h-12 border-b border-border bg-surface px-4 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-4">
+      <header className="min-h-12 border-b border-border bg-surface px-2.5 sm:px-4 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
           <Link
             to="/"
-            className="flex items-center gap-2 font-bold text-sm tracking-tight text-text hover:text-primary transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none rounded"
+            className="flex items-center gap-2 font-bold text-sm tracking-tight text-text hover:text-primary transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none rounded shrink-0"
           >
             <div className="h-6 w-6 rounded bg-primary text-primary-foreground flex items-center justify-center text-xs font-black">
               E
             </div>
-            <span>{BRAND_NAME}</span>
+            <span className="hidden sm:inline">{BRAND_NAME}</span>
           </Link>
-          <nav aria-label="Main Navigation" className="flex items-center gap-1 text-xs">
+          <nav aria-label="Main Navigation" className="flex items-center gap-1 text-xs min-w-0">
             <Link
               to="/"
-              className={`px-2.5 py-1.5 rounded-md font-medium transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none ${
+              className={`px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none ${
                 location.pathname === "/" || location.pathname.startsWith("/w/")
                   ? "bg-surface/80 text-primary font-semibold"
                   : "text-muted hover:text-text hover:bg-surface/40"

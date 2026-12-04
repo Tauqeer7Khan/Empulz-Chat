@@ -77,7 +77,7 @@ export function ProfileView() {
   return (
     <div className="flex-1 h-full overflow-y-auto bg-[var(--bg-canvas)] text-[var(--text-primary)] select-text">
       {/* Sticky Top Bar */}
-      <header className="h-[56px] px-6 border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex items-center justify-between sticky top-0 z-10">
+      <header className="min-h-[56px] px-3 sm:px-6 py-2 border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex items-center justify-between sticky top-0 z-10">
         <div className="flex items-center gap-3 min-w-0">
           <Link
             to="/"
@@ -97,7 +97,7 @@ export function ProfileView() {
         </div>
       </header>
 
-      <div className="max-w-4xl mx-auto p-6 space-y-6">
+      <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
         {/* Feedback Messages */}
         {successMessage && (
           <div
@@ -114,7 +114,7 @@ export function ProfileView() {
         )}
 
         {/* 1. Profile Identity Card */}
-        <section className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-6 space-y-5 shadow-sm">
+        <section className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-4 sm:p-6 space-y-5 shadow-sm">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
               Identity &amp; Profile
@@ -180,7 +180,7 @@ export function ProfileView() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3 pt-3 border-t border-[var(--border-hairline)]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-[var(--border-hairline)]">
               <p className="text-xs text-[var(--text-muted)]">
                 Display initials update automatically across channels and threads.
               </p>
@@ -188,7 +188,7 @@ export function ProfileView() {
                 type="submit"
                 disabled={isSubmitting || isUnchanged}
                 aria-busy={isSubmitting}
-                className="py-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer shrink-0"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 py-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer shrink-0"
               >
                 {isSubmitting ? (
                   <>

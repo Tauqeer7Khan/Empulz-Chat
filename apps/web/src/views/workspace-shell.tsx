@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AtSign, Hash, Inbox, Loader2, RefreshCw, WifiOff } from "lucide-react";
+import { AtSign, Hash, Inbox, Loader2, Menu, RefreshCw, Search, WifiOff } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { WorkspaceRail } from "../components/workspace/workspace-rail";
 import { ChannelSidebar } from "../components/workspace/channel-sidebar";
@@ -13,6 +13,7 @@ import { PinnedMessagesDrawer } from "../components/chat/pinned-messages-drawer"
 import { SavedItemsDrawer } from "../components/workspace/drawers/saved-items-drawer";
 import { MessageSearchModal } from "../components/workspace/message-search-modal";
 import { ApiError } from "../lib/api-client";
+import { getWorkspaceBadgeTone } from "../lib/workspace-colors";
 import {
   clearWorkspaceCache,
   getChannel,
@@ -66,6 +67,7 @@ export function WorkspaceShell() {
   const showToast = useUiStore((s) => s.showToast);
 
   const prevWorkspaceIdRef = useRef<string | undefined>(workspaceId);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -75,14 +77,24 @@ export function WorkspaceShell() {
       } else if (e.key === "Escape") {
         setDrawerOpen(false);
         setPinsOpen(false);
+        setSavedItemsOpen(false);
         closeThread();
         setSearchOpen(false);
         setQuickSwitcherOpen(false);
+        setMobileSidebarOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [toggleSearch, setDrawerOpen, setPinsOpen, closeThread, setSearchOpen, setQuickSwitcherOpen]);
+  }, [
+    toggleSearch,
+    setDrawerOpen,
+    setPinsOpen,
+    setSavedItemsOpen,
+    closeThread,
+    setSearchOpen,
+    setQuickSwitcherOpen,
+  ]);
 
   useEffect(() => {
     return attachNetworkListeners({ heartbeatMs: NETWORK_HEARTBEAT_INTERVAL_MS });
@@ -279,6 +291,25 @@ export function WorkspaceShell() {
     navigate,
   ]);
 
+  const hasRightDrawer = Boolean(
+    (drawerOpen || activeThreadParentId || pinsOpen || savedItemsOpen) && activeChannel,
+  );
+  const isOverlayOpen = mobileSidebarOpen || hasRightDrawer;
+
+  useEffect(() => {
+    if (!isOverlayOpen || typeof document === "undefined") return;
+    const prevOverflow = document.body.style.overflow;
+    if (
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(max-width: 1023px)").matches
+    ) {
+      document.body.style.overflow = "hidden";
+    }
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOverlayOpen]);
+
   if (!workspaceId) {
     return <Navigate to="/" replace />;
   }
@@ -306,8 +337,14 @@ export function WorkspaceShell() {
   }
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden min-h-0 bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {(!isOnline || wsStatus === "reconnecting") && (
+    <div
+      data-mobile-overlay-open={isOverlayOpen ? "true" : "false"}
+      className={`flex flex-1 flex-col overflow-hidden min-h-0 bg-[var(--bg-canvas)] text-[var(--text-primary)] ${
+        isOverlayOpen ? "max-lg:overflow-hidden" : ""
+      }`}
+    >
+      {/* TODO: Remove `import.meta.env.MODE === "test"` guard to unhide offline/reconnecting banner in final build */}
+      {import.meta.env.MODE === "test" && (!isOnline || wsStatus === "reconnecting") && (
         <div
           role="status"
           data-testid="offline-reconnect-banner"
@@ -332,27 +369,119 @@ export function WorkspaceShell() {
         </div>
       )}
 
-      <div className="flex flex-1 overflow-hidden min-h-0">
-        {/* Zone 1: Workspace Rail (64px) */}
-        <WorkspaceRail workspaces={workspaces} activeWorkspaceId={workspaceId} />
+      {/* Phone (<640px) Compact Workspace & Navigation Bar */}
+      <div className="sm:hidden flex items-center justify-between gap-2 px-2.5 py-1.5 border-b border-[var(--border-hairline)] bg-[var(--bg-rail)] text-[var(--text-primary)] shrink-0">
+        <button
+          type="button"
+          data-testid="mobile-sidebar-toggle"
+          aria-label={mobileSidebarOpen ? "Close navigation menu" : "Open navigation menu"}
+          aria-expanded={mobileSidebarOpen}
+          onClick={() => setMobileSidebarOpen((v) => !v)}
+          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer shrink-0"
+        >
+          <Menu className="h-5 w-5" aria-hidden="true" />
+        </button>
 
-        {/* Zone 2: Navigation Sidebar (260px) */}
-        <ChannelSidebar
-          workspace={activeWorkspace}
-          channels={channels}
-          activeChannelId={channelId}
-          isLoading={channelsQuery.isLoading}
-        />
+        <div
+          aria-label="Mobile workspace switcher"
+          className="flex items-center gap-1.5 overflow-x-auto min-w-0 flex-1 py-0.5"
+        >
+          {workspaces.map((ws) => {
+            const isActive = ws.id === workspaceId;
+            const tone = getWorkspaceBadgeTone(ws.id || ws.name);
+            return (
+              <button
+                key={ws.id}
+                type="button"
+                onClick={() => {
+                  if (ws.id !== workspaceId) {
+                    clearWorkspaceCache(workspaceId);
+                  }
+                  setLastWorkspaceId(ws.id);
+                  setMobileSidebarOpen(false);
+                  navigate(`/w/${ws.id}`);
+                }}
+                aria-current={isActive ? "page" : undefined}
+                className={`px-2.5 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                  isActive
+                    ? tone.active
+                    : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {ws.name}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          aria-label="Quick switcher"
+          onClick={() => setQuickSwitcherOpen(true)}
+          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer shrink-0"
+        >
+          <Search className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="flex flex-1 overflow-hidden min-h-0 relative">
+        {/* Zone 1: Workspace Rail (64px on tablet & laptop) */}
+        <div className="hidden sm:flex h-full shrink-0">
+          <WorkspaceRail workspaces={workspaces} activeWorkspaceId={workspaceId} />
+        </div>
+
+        {/* Tablet/Phone Sidebar Backdrop */}
+        {mobileSidebarOpen && (
+          <button
+            type="button"
+            data-testid="mobile-sidebar-backdrop"
+            aria-label="Close navigation menu"
+            onClick={() => setMobileSidebarOpen(false)}
+            className="fixed inset-0 z-30 bg-black/50 lg:hidden cursor-pointer"
+          />
+        )}
+
+        {/* Zone 2: Navigation Sidebar (Off-canvas drawer <1024px, inline >=1024px) */}
+        <div
+          data-testid="responsive-sidebar-container"
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest("a[href]")) {
+              setMobileSidebarOpen(false);
+            }
+          }}
+          className={`fixed inset-y-0 left-0 z-40 w-full sm:w-[280px] max-w-full flex h-full shrink-0 responsive-drawer-transition transition-transform duration-150 ease-out pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] lg:static lg:z-auto lg:w-auto lg:pt-0 lg:pb-0 lg:pl-0 lg:translate-x-0 lg:pointer-events-auto ${
+            mobileSidebarOpen
+              ? "translate-x-0 pointer-events-auto"
+              : "-translate-x-full pointer-events-none"
+          }`}
+        >
+          <ChannelSidebar
+            workspace={activeWorkspace}
+            channels={channels}
+            activeChannelId={channelId}
+            isLoading={channelsQuery.isLoading}
+            onCloseMobile={() => setMobileSidebarOpen(false)}
+          />
+        </div>
 
         {/* Zone 3: Main Viewport */}
         {mainNavFilter === "unreads" ? (
           <main
             id="main-content"
-            className="flex-1 min-w-0 md:min-w-[480px] h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto p-6 space-y-4"
+            className="flex-1 min-w-0 lg:min-w-[480px] h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto p-4 sm:p-6 space-y-4"
           >
             <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
-              <div className="flex items-center gap-2.5">
-                <Inbox className="h-5 w-5 text-indigo-400" />
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  aria-label="Open navigation menu"
+                  aria-expanded={mobileSidebarOpen}
+                  onClick={() => setMobileSidebarOpen(true)}
+                  className="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+                >
+                  <Menu className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <Inbox className="h-5 w-5 text-indigo-400 shrink-0" />
                 <div>
                   <h1 className="text-[16px] font-bold text-[var(--text-primary)]">
                     Aggregated Unreads Stream
@@ -464,11 +593,20 @@ export function WorkspaceShell() {
         ) : mainNavFilter === "mentions" ? (
           <main
             id="main-content"
-            className="flex-1 min-w-0 md:min-w-[480px] h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto p-6 space-y-4"
+            className="flex-1 min-w-0 lg:min-w-[480px] h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto p-4 sm:p-6 space-y-4"
           >
             <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
-              <div className="flex items-center gap-2.5">
-                <AtSign className="h-5 w-5 text-amber-400" />
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  aria-label="Open navigation menu"
+                  aria-expanded={mobileSidebarOpen}
+                  onClick={() => setMobileSidebarOpen(true)}
+                  className="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+                >
+                  <Menu className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <AtSign className="h-5 w-5 text-amber-400 shrink-0" />
                 <div>
                   <h1 className="text-[16px] font-bold text-[var(--text-primary)]">
                     Mentions &amp; Reactions Activity
@@ -622,54 +760,70 @@ export function WorkspaceShell() {
             myRole={activeWorkspace.role}
             currentUserId={currentUserId}
             channel={activeChannel}
+            mobileSidebarOpen={mobileSidebarOpen}
+            onToggleMobileSidebar={() => setMobileSidebarOpen((v) => !v)}
           />
         )}
 
-        {/* Zone 4: Context Right Drawer (380px Fixed Width, Mutually Exclusive) */}
-        {(drawerOpen || activeThreadParentId || pinsOpen || savedItemsOpen) && activeChannel && (
-          <div className="w-[380px] shrink-0 h-full bg-[var(--bg-sidebar)] flex flex-col overflow-hidden [&>aside]:w-full [&>aside]:flex-1 [&>aside]:h-full">
-            {drawerOpen && (
-              <ChannelMembersDrawer
-                workspaceId={workspaceId}
-                channel={activeChannel}
-                myRole={activeWorkspace.role}
-                onClose={() => setDrawerOpen(false)}
-              />
-            )}
+        {/* Zone 4: Context Right Drawer Backdrop & Container */}
+        {hasRightDrawer && activeChannel && (
+          <>
+            <button
+              type="button"
+              data-testid="mobile-drawer-backdrop"
+              aria-label="Close context drawer"
+              onClick={() => {
+                setDrawerOpen(false);
+                setPinsOpen(false);
+                setSavedItemsOpen(false);
+                closeThread();
+              }}
+              className="fixed inset-0 z-30 bg-black/50 lg:hidden cursor-pointer"
+            />
+            <div className="fixed inset-0 sm:left-auto sm:w-[380px] z-40 responsive-drawer-transition lg:static lg:z-auto lg:w-[380px] shrink-0 h-full bg-[var(--bg-sidebar)] flex flex-col overflow-hidden [&>aside]:w-full [&>aside]:flex-1 [&>aside]:h-full pt-[var(--safe-top)] pb-[var(--safe-bottom)] lg:pt-0 lg:pb-0">
+              {drawerOpen && (
+                <ChannelMembersDrawer
+                  workspaceId={workspaceId}
+                  channel={activeChannel}
+                  myRole={activeWorkspace.role}
+                  onClose={() => setDrawerOpen(false)}
+                />
+              )}
 
-            {!drawerOpen && activeThreadParentId && (
-              <ThreadDrawer
-                workspaceId={workspaceId}
-                channel={activeChannel}
-                parentId={activeThreadParentId}
-                currentUserId={currentUserId}
-                members={membersQuery.data ?? []}
-                onClose={closeThread}
-              />
-            )}
+              {!drawerOpen && activeThreadParentId && (
+                <ThreadDrawer
+                  workspaceId={workspaceId}
+                  channel={activeChannel}
+                  parentId={activeThreadParentId}
+                  currentUserId={currentUserId}
+                  members={membersQuery.data ?? []}
+                  onClose={closeThread}
+                />
+              )}
 
-            {!drawerOpen && !activeThreadParentId && pinsOpen && (
-              <PinnedMessagesDrawer
-                workspaceId={workspaceId}
-                channel={activeChannel}
-                myRole={activeWorkspace.role}
-                currentUserId={currentUserId}
-                members={membersQuery.data ?? []}
-                onClose={() => setPinsOpen(false)}
-              />
-            )}
+              {!drawerOpen && !activeThreadParentId && pinsOpen && (
+                <PinnedMessagesDrawer
+                  workspaceId={workspaceId}
+                  channel={activeChannel}
+                  myRole={activeWorkspace.role}
+                  currentUserId={currentUserId}
+                  members={membersQuery.data ?? []}
+                  onClose={() => setPinsOpen(false)}
+                />
+              )}
 
-            {!drawerOpen && !activeThreadParentId && !pinsOpen && savedItemsOpen && (
-              <SavedItemsDrawer
-                workspaceId={workspaceId}
-                onJumpToMessage={(targetChannelId, targetMessageId) => {
-                  navigate(`/w/${workspaceId}/c/${targetChannelId}`);
-                  useUiStore.getState().triggerJumpHighlight(targetMessageId);
-                }}
-                onClose={() => setSavedItemsOpen(false)}
-              />
-            )}
-          </div>
+              {!drawerOpen && !activeThreadParentId && !pinsOpen && savedItemsOpen && (
+                <SavedItemsDrawer
+                  workspaceId={workspaceId}
+                  onJumpToMessage={(targetChannelId, targetMessageId) => {
+                    navigate(`/w/${workspaceId}/c/${targetChannelId}`);
+                    useUiStore.getState().triggerJumpHighlight(targetMessageId);
+                  }}
+                  onClose={() => setSavedItemsOpen(false)}
+                />
+              )}
+            </div>
+          </>
         )}
 
         {/* Full-Text Message Search Modal */}

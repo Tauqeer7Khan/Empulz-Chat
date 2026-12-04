@@ -114,7 +114,7 @@ export function ChannelPermissionsModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col">
+      <DialogContent className="sm:max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[85dvh] flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Shield className="h-4 w-4 text-indigo-400" />
@@ -222,7 +222,7 @@ export function ChannelPermissionsModal({
 
         {error && <p className="text-xs text-rose-400">{error}</p>}
 
-        <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-hairline)]">
+        <div className="sticky bottom-0 bg-[var(--bg-elevated)] flex justify-end gap-2 pt-3 pb-1 border-t border-[var(--border-hairline)]">
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

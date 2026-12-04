@@ -143,9 +143,9 @@ export function TwoFactorCard() {
   return (
     <section
       aria-labelledby="two-factor-heading"
-      className="bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-xl p-6 shadow-sm space-y-4"
+      className="bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-xl p-4 sm:p-6 shadow-sm space-y-4"
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-indigo-400" />

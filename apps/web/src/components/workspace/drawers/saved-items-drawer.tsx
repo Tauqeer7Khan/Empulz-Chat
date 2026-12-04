@@ -81,7 +81,7 @@ export function SavedItemsDrawer({ workspaceId, onJumpToMessage, onClose }: Save
     <aside
       aria-label="Saved Items"
       data-testid="saved-items-drawer"
-      className="w-[380px] h-full border-l border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col shrink-0"
+      className="w-full sm:w-[380px] h-full border-l border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col shrink-0"
     >
       {/* Sticky 52px Header */}
       <div className="h-[52px] px-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2 shrink-0">

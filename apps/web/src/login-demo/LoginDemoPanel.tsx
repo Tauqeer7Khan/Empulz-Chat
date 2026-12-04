@@ -108,7 +108,7 @@ export function LoginDemoPanel() {
 
       {demoError && <AuthAlertBanner message={demoError.message} requestId={demoError.requestId} />}
 
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {roles.map((role) => {
           const Icon = ROLE_ICON[role.key] ?? User;
           const iconClass = ROLE_ACCENT[role.key] ?? "text-indigo-400";

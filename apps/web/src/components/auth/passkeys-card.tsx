@@ -80,9 +80,9 @@ export function PasskeysCard() {
   return (
     <section
       aria-labelledby="passkeys-heading"
-      className="bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-xl p-6 shadow-sm space-y-4"
+      className="bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-xl p-4 sm:p-6 shadow-sm space-y-4"
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <Fingerprint className="h-4 w-4 text-indigo-400" />
@@ -99,7 +99,7 @@ export function PasskeysCard() {
           size="sm"
           disabled={adding || loading}
           onClick={() => void handleAddPasskey()}
-          className="gap-1.5 shrink-0"
+          className="gap-1.5 shrink-0 w-full sm:w-auto min-h-[40px] sm:min-h-0"
         >
           {adding ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />

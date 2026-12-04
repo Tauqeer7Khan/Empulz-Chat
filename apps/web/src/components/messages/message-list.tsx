@@ -565,7 +565,7 @@ export function MessageList({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto px-4 py-3 space-y-1"
+        className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 sm:px-4 py-3 space-y-1"
       >
         {hasMore && (
           <div className="flex justify-center py-1.5">
@@ -702,7 +702,7 @@ export function MessageList({
                     >
                       {/* Floating Hover Action Toolbar */}
                       {showHoverToolbar && (
-                        <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto focus-within:pointer-events-auto absolute -top-3 right-3 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shadow-md rounded-lg flex items-center p-0.5 gap-0.5 z-10 transition-opacity">
+                        <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-events-none group-hover:pointer-events-auto focus-within:pointer-events-auto absolute -top-3 right-2 sm:right-3 max-w-[calc(100%-1rem)] overflow-x-auto bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shadow-md rounded-lg flex items-center p-0.5 gap-0.5 z-10 transition-opacity">
                           {canReact && (
                             <>
                               {QUICK_REACTION_EMOJIS.map((emoji) => {
@@ -1223,7 +1223,7 @@ export function MessageList({
                                                 alt={att.fileName}
                                                 loading="lazy"
                                                 data-testid="attachment-image"
-                                                className="max-h-52 max-w-xs object-cover transition-transform duration-200 group-hover/img:scale-[1.03]"
+                                                className="max-h-52 w-full sm:w-auto max-w-full sm:max-w-xs object-cover transition-transform duration-200 group-hover/img:scale-[1.03]"
                                               />
                                             </button>
                                           );
@@ -1238,7 +1238,7 @@ export function MessageList({
                                               <div
                                                 key={att.id}
                                                 data-testid="attachment-quarantined"
-                                                className="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-400 max-w-sm"
+                                                className="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-400 max-w-full sm:max-w-sm"
                                               >
                                                 <span className="font-mono font-medium blur-[2px] select-none truncate">
                                                   {att.fileName}
@@ -1258,7 +1258,7 @@ export function MessageList({
                                             <div
                                               key={att.id}
                                               data-testid="attachment-file-card"
-                                              className="flex items-center gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs max-w-sm"
+                                              className="flex items-center gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs max-w-full sm:max-w-sm"
                                             >
                                               <div className="p-2 rounded-lg bg-indigo-500/10 border border-indigo-500/25 text-indigo-400 shrink-0">
                                                 <FileIcon className="h-4 w-4" />
@@ -1311,7 +1311,7 @@ export function MessageList({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     data-testid="generic-unfurl-card"
-                                    className="mt-1.5 flex items-start gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3 text-xs hover:border-indigo-500/40 transition-colors max-w-lg"
+                                    className="mt-1.5 flex items-start gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3 text-xs hover:border-indigo-500/40 transition-colors max-w-full sm:max-w-lg"
                                   >
                                     <div className="min-w-0 flex-1 space-y-1">
                                       {typeof unfurl.metadata?.siteName === "string" && (
@@ -1435,12 +1435,12 @@ export function MessageList({
       </div>
 
       {firstUnreadMessageId && (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10">
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-1.5rem)]">
           <Button
             size="sm"
             variant="outline"
             onClick={scrollToFirstUnread}
-            className="rounded-full shadow-lg gap-1.5 text-xs bg-[var(--bg-panel)] border-rose-500/40 text-rose-300 hover:bg-rose-500/10"
+            className="rounded-full shadow-lg gap-1.5 text-xs bg-[var(--bg-panel)] border-rose-500/40 text-rose-300 hover:bg-rose-500/10 whitespace-nowrap"
           >
             <ArrowUp className="h-3.5 w-3.5" />
             Jump to first unread
@@ -1449,7 +1449,7 @@ export function MessageList({
       )}
 
       {showNewMessagesPill && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10">
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-1.5rem)]">
           <Button
             size="sm"
             onClick={scrollToBottom}

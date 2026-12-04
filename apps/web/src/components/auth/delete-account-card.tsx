@@ -79,7 +79,7 @@ export function DeleteAccountCard() {
         aria-labelledby="delete-account-heading"
         className="rounded-xl bg-[var(--bg-elevated)] border border-red-500/35 shadow-sm overflow-hidden"
       >
-        <div className="px-6 py-4 border-b border-red-500/20 bg-red-500/5 flex items-center gap-3">
+        <div className="px-4 sm:px-6 py-4 border-b border-red-500/20 bg-red-500/5 flex items-center gap-3">
           <div className="h-9 w-9 rounded-lg bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-500 dark:text-red-400">
             <AlertTriangle className="h-4 w-4" />
           </div>
@@ -96,7 +96,7 @@ export function DeleteAccountCard() {
           </div>
         </div>
 
-        <div className="p-6 space-y-4">
+        <div className="p-4 sm:p-6 space-y-4">
           <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
             Your account will be scheduled for deletion with a{" "}
             <span className="font-semibold text-[var(--text-primary)]">30-day grace period</span>{" "}
@@ -110,7 +110,7 @@ export function DeleteAccountCard() {
             <button
               type="button"
               onClick={openDialog}
-              className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold shadow-sm transition-colors flex items-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>Delete Account</span>

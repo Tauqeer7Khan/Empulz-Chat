@@ -49,7 +49,7 @@ function FencedCodeBlock({ language, code }: { language?: string; code: string }
           )}
         </button>
       </div>
-      <pre className="p-3 overflow-x-auto leading-[1.55] text-indigo-100/95">
+      <pre className="p-3 scrollable-code-block leading-[1.55] text-indigo-100/95">
         <code>{code}</code>
       </pre>
     </div>

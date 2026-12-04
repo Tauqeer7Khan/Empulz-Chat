@@ -555,11 +555,13 @@ export function WorkspaceSettingsView() {
 
   return (
     <div className="flex flex-1 overflow-hidden min-h-0 bg-[var(--bg-canvas)] text-[var(--text-primary)] select-text">
-      <WorkspaceRail workspaces={workspaces} activeWorkspaceId={workspaceId} />
+      <div className="hidden sm:flex h-full shrink-0">
+        <WorkspaceRail workspaces={workspaces} activeWorkspaceId={workspaceId} />
+      </div>
 
-      <main id="main-content" className="flex-1 overflow-y-auto">
+      <main id="main-content" className="flex-1 min-w-0 overflow-y-auto">
         {/* Sticky 56px Header */}
-        <header className="h-[56px] px-6 border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex items-center justify-between gap-4 sticky top-0 z-10">
+        <header className="min-h-[56px] px-3 sm:px-6 py-2 border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-wrap items-center justify-between gap-2 sm:gap-4 sticky top-0 z-10">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               to={`/w/${workspaceId}`}
@@ -583,7 +585,7 @@ export function WorkspaceSettingsView() {
           </span>
         </header>
 
-        <div className="max-w-5xl mx-auto p-6 space-y-6">
+        <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-6">
           {actionError && (
             <div
               role="alert"
@@ -631,7 +633,7 @@ export function WorkspaceSettingsView() {
           <div
             role="tablist"
             aria-label="Workspace settings sections"
-            className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-[var(--bg-sidebar)] border border-[var(--border-hairline)]"
+            className="flex overflow-x-auto sm:flex-wrap items-center gap-1.5 p-1 rounded-xl bg-[var(--bg-sidebar)] border border-[var(--border-hairline)]"
           >
             {tabs
               .filter((t) => t.visible)
@@ -642,7 +644,7 @@ export function WorkspaceSettingsView() {
                   role="tab"
                   aria-selected={activeTab === t.id}
                   onClick={() => setActiveTab(t.id)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-[13px] font-medium transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] sm:min-h-0 rounded-lg text-[13px] font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                     activeTab === t.id
                       ? "bg-indigo-600 text-white shadow-xs"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
@@ -693,7 +695,7 @@ export function WorkspaceSettingsView() {
                     />
                   </div>
                 </div>
-                <div className="pt-3 border-t border-[var(--border-hairline)] grid grid-cols-3 gap-3 text-center">
+                <div className="pt-3 border-t border-[var(--border-hairline)] grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
                   <div className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)]">
                     <div className="text-xl font-bold font-mono text-[var(--text-primary)] tabular-nums">
                       {members.length}
@@ -760,7 +762,7 @@ export function WorkspaceSettingsView() {
                   </div>
 
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-[13px]">
+                    <table className="w-full min-w-[640px] text-left border-collapse text-[13px]">
                       <thead>
                         <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)] font-mono text-[11px] uppercase text-[var(--text-muted)]">
                           <th className="py-3 px-4">Member</th>

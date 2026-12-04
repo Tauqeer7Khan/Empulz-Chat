@@ -140,7 +140,7 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
           );
         })}
 
-        <div className="w-8 h-px bg-white/10 my-0.5" />
+        <div className="w-8 h-px bg-[var(--border-subtle)] my-0.5" />
 
         <button
           ref={(el) => {
@@ -151,7 +151,7 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
           onKeyDown={(e) => handleKeyDown(workspaces.length, e)}
           aria-label="Create workspace"
           title="Create workspace"
-          className="h-10 w-10 rounded-xl border border-dashed border-white/15 bg-white/[0.03] hover:bg-indigo-600/25 hover:border-indigo-500/50 text-slate-300 hover:text-indigo-300 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+          className="h-10 w-10 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-active)] hover:border-[var(--accent-primary)]/50 text-[var(--text-secondary)] hover:text-[var(--accent-primary)] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
         >
           <Plus className="h-4 w-4" />
         </button>
@@ -162,7 +162,7 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
           onClick={() => setQuickSwitcherOpen(true)}
           aria-label="Quick switcher"
           title="Quick Switcher (Cmd+K)"
-          className="h-10 w-10 rounded-xl bg-white/[0.04] hover:bg-[var(--bg-hover)] border border-white/10 text-slate-300 hover:text-white flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+          className="h-10 w-10 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
         >
           <Compass className="h-4 w-4" />
         </button>
@@ -179,7 +179,7 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
               ? "Switch to Crisp Daylight (Light) Mode"
               : "Switch to Obsidian Studio (Dark) Mode"
           }
-          className="h-9 w-9 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/10 text-slate-300 hover:text-white flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+          className="h-9 w-9 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
         >
           {effectiveTheme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </button>
@@ -192,7 +192,7 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
             title={`${currentUser.displayName} (${isUserOnline ? "online" : "offline"}) • Click to update status`}
             className="relative group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-xl cursor-pointer"
           >
-            <div className="w-10 h-10 rounded-xl bg-indigo-600/90 text-white font-bold text-xs flex items-center justify-center ring-2 ring-white/10 group-hover:ring-indigo-400 transition-all">
+            <div className="w-10 h-10 rounded-xl bg-indigo-600/90 text-white font-bold text-xs flex items-center justify-center ring-2 ring-[var(--border-hairline)] group-hover:ring-indigo-400 transition-all">
               {getInitials(currentUser.displayName)}
             </div>
             <span

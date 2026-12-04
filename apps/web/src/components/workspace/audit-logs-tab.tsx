@@ -116,7 +116,7 @@ export function AuditLogsTab({ workspaceId }: AuditLogsTabProps) {
         <div>
           <div className="overflow-x-auto">
             <table
-              className="w-full text-left border-collapse text-[12.5px]"
+              className="w-full min-w-[680px] text-left border-collapse text-[12.5px]"
               data-testid="audit-logs-table"
             >
               <thead>

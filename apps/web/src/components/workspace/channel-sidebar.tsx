@@ -23,6 +23,7 @@ import {
   SidebarOpen,
   Users,
   VolumeX,
+  X,
 } from "lucide-react";
 import { createChannelSchema, hasRole, type ChannelCategoryDto } from "@empulz/shared";
 import { MEETING_CHANNEL } from "../../features/meetings/meetingConfig";
@@ -69,6 +70,7 @@ interface ChannelSidebarProps {
   categories?: ChannelCategoryDto[];
   activeChannelId?: string;
   isLoading: boolean;
+  onCloseMobile?: () => void;
 }
 
 export function ChannelSidebar({
@@ -77,6 +79,7 @@ export function ChannelSidebar({
   categories: categoriesProp,
   activeChannelId,
   isLoading,
+  onCloseMobile,
 }: ChannelSidebarProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -344,7 +347,7 @@ export function ChannelSidebar({
   return (
     <aside
       aria-label="Channels and Direct Messages"
-      className="w-[260px] shrink-0 h-full border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col select-none relative z-20"
+      className="w-full lg:w-[260px] shrink-0 h-full border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col select-none relative z-20"
     >
       {/* Workspace Header (52px sticky bar) */}
       <div
@@ -374,11 +377,22 @@ export function ChannelSidebar({
           onClick={() => setQuickSwitcherOpen(true)}
           aria-label="Jump to channel or person (Cmd+K)"
           title="Quick Switcher (⌘K)"
-          className="px-2 py-1 rounded-md bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer shrink-0 flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          className="px-2 py-1 rounded-md bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer shrink-0 flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 min-h-[36px] lg:min-h-0"
         >
           <Search className="h-3 w-3" />
           <span>⌘K</span>
         </button>
+
+        {onCloseMobile && (
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="Close sidebar"
+            className="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] -mr-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
 
         {workspaceDropdownOpen && (
           <div
