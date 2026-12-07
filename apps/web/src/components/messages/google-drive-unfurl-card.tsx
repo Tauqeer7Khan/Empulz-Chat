@@ -45,9 +45,9 @@ function getDriveKindPresentation(kind: string, mimeType: string) {
   return {
     label: "Google Drive",
     icon: HardDrive,
-    border: "border-l-indigo-500",
-    badge: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-500/30",
-    iconClass: "text-indigo-500 dark:text-indigo-400",
+    border: "border-l-primary",
+    badge: "bg-[var(--accent-primary-soft)] text-primary border-primary/30",
+    iconClass: "text-primary",
   };
 }
 
@@ -70,7 +70,7 @@ export function GoogleDriveUnfurlCard({ unfurl }: { unfurl: MessageUnfurlDto }) 
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-white/[0.04] border border-[var(--border-hairline)] font-semibold text-[var(--text-primary)]">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-subtle border border-[var(--border-hairline)] font-semibold text-[var(--text-primary)]">
               {safeIconUrl ? (
                 <img src={safeIconUrl} alt="" className="h-3.5 w-3.5 object-contain" />
               ) : (
@@ -97,7 +97,7 @@ export function GoogleDriveUnfurlCard({ unfurl }: { unfurl: MessageUnfurlDto }) 
                 href={safeWebViewUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] text-[11.5px] font-medium text-indigo-500 dark:text-indigo-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] text-[11.5px] font-medium text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
                 <span>Open in Google Drive</span>
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />

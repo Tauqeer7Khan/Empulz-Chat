@@ -76,9 +76,9 @@ function getStateStyles(state: string | null): {
   }
   return {
     badge: "bg-[var(--bg-canvas)] text-[var(--text-secondary)] border-[var(--border-hairline)]",
-    border: "border-l-indigo-500",
+    border: "border-l-primary",
     icon: CircleDot,
-    iconClass: "text-indigo-400",
+    iconClass: "text-primary",
   };
 }
 
@@ -113,7 +113,7 @@ export function GitHubUnfurlCard({ unfurl }: { unfurl: MessageUnfurlDto }) {
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="px-1.5 py-0.5 rounded bg-white/[0.04] border border-[var(--border-hairline)] font-semibold text-[var(--text-primary)]">
+          <span className="px-1.5 py-0.5 rounded bg-subtle border border-[var(--border-hairline)] font-semibold text-[var(--text-primary)]">
             GitHub
           </span>
           {repoSlug && (
@@ -139,7 +139,7 @@ export function GitHubUnfurlCard({ unfurl }: { unfurl: MessageUnfurlDto }) {
             href={safeUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[13.5px] font-semibold text-indigo-400 hover:text-indigo-300 hover:underline break-words focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-xs"
+            className="text-[13.5px] font-semibold text-primary hover:text-primary-hover hover:underline break-words focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-xs"
           >
             {unfurl.title}
           </a>
@@ -158,7 +158,7 @@ export function GitHubUnfurlCard({ unfurl }: { unfurl: MessageUnfurlDto }) {
 
       {author && (
         <div className="mt-2 pt-2 border-t border-[var(--border-hairline)] flex items-center gap-2 text-[11.5px] text-[var(--text-muted)]">
-          <span className="h-4 w-4 rounded bg-indigo-500/20 text-indigo-400 font-mono text-[9px] font-bold flex items-center justify-center uppercase">
+          <span className="h-4 w-4 rounded bg-[var(--accent-primary-soft)] text-primary font-mono text-[9px] font-bold flex items-center justify-center uppercase">
             {author[0] ?? "G"}
           </span>
           <span>

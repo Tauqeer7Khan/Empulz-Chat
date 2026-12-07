@@ -307,7 +307,7 @@ describe("Upcoming Meeting Banner & Google Meet Channel Feature", () => {
     const alexMention = screen.getByText("@Alex Mercer");
     const priyaMention = screen.getByText("@Priya Nair");
     expect(alexMention.className).toContain("bg-primary/20");
-    expect(priyaMention.className).toContain("bg-indigo-500/10");
+    expect(priyaMention.className).toContain("bg-[var(--accent-primary-soft)]");
 
     // Switch preview user to Priya Nair -> Priya mention becomes highlighted instead of Alex
     const userSelect = screen.getByLabelText("Current user");
@@ -315,7 +315,7 @@ describe("Upcoming Meeting Banner & Google Meet Channel Feature", () => {
     await waitFor(() => {
       expect(screen.getByText("@Priya Nair").className).toContain("bg-primary/20");
     });
-    expect(screen.getByText("@Alex Mercer").className).toContain("bg-indigo-500/10");
+    expect(screen.getByText("@Alex Mercer").className).toContain("bg-[var(--accent-primary-soft)]");
 
     // Mute meeting -> Unmute button appears in standard channel header and details strip
     fireEvent.click(

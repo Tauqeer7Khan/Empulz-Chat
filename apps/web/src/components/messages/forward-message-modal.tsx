@@ -94,7 +94,7 @@ export function ForwardMessageModal({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Forward className="h-4 w-4 text-indigo-500" />
+            <Forward className="h-4 w-4 text-primary" />
             <span>Forward Message</span>
           </DialogTitle>
           <DialogDescription>
@@ -129,7 +129,7 @@ export function ForwardMessageModal({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search channels or DMs..."
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-focus-ring"
               />
             </div>
 
@@ -157,14 +157,14 @@ export function ForwardMessageModal({
                       onClick={() => setSelectedChannelId(ch.id)}
                       className={`w-full flex items-center gap-2 px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
                         isSelected
-                          ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-200 font-semibold"
+                          ? "bg-[var(--accent-primary-soft)] text-primary font-semibold"
                           : "hover:bg-[var(--bg-hover)] text-[var(--text-primary)]"
                       }`}
                     >
                       {ch.type === "dm" ? (
-                        <MessageSquare className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                        <MessageSquare className="h-3.5 w-3.5 shrink-0 text-primary" />
                       ) : ch.type === "private" ? (
-                        <Lock className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                        <Lock className="h-3.5 w-3.5 shrink-0 text-warning" />
                       ) : (
                         <Hash className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
                       )}
@@ -190,14 +190,14 @@ export function ForwardMessageModal({
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               placeholder="Take a look at this..."
-              className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
 
           {error && (
             <div
               role="alert"
-              className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs"
+              className="p-2.5 rounded-lg bg-[var(--status-danger-soft)] border border-danger/30 text-danger text-xs"
             >
               {error}
             </div>
