@@ -77,15 +77,15 @@ export function InviteView() {
   };
 
   return (
-    <div className="flex-1 flex items-center justify-center bg-background text-text p-6">
-      <div className="w-full max-w-md bg-surface border border-border rounded-xl shadow-xl p-8 text-center space-y-6">
-        <div className="mx-auto h-12 w-12 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center">
+    <div className="paper-canvas flex-1 flex items-center justify-center bg-background text-text p-6">
+      <div className="relative z-10 w-full max-w-md bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] shadow-[var(--shadow-sm)] p-8 text-center space-y-6">
+        <div className="mx-auto h-12 w-12 rounded-[var(--radius-control)] bg-[var(--accent-primary-soft)] border border-primary/20 text-primary flex items-center justify-center">
           <UserPlus className="h-6 w-6" />
         </div>
 
         {!activeToken ? (
           <div className="space-y-4">
-            <h1 className="text-xl font-bold text-text">Invite unavailable</h1>
+            <h1 className="font-display text-xl font-medium text-text">Invite unavailable</h1>
             <p role="alert" className="text-sm text-danger">
               This invite is invalid or expired
             </p>

@@ -48,6 +48,7 @@
 
   --color-background: var(--background);
   --color-surface: var(--surface);
+  --color-subtle: var(--bg-subtle);
   --color-border: var(--border);
   --color-text: var(--text);
   --color-muted: var(--muted);
@@ -94,7 +95,8 @@
   --accent-hover: #cf512d;
   --border-hairline: #e8e2d9;
   --border-subtle: #d8d0c4;
-  --code-bg: #f6f1e9;
+  --bg-subtle: #f6f1e9;
+  --code-bg: var(--bg-subtle);
 
   /* Warm Paper Additions */
   --accent-primary-soft: rgba(226, 96, 59, 0.12);
@@ -150,7 +152,8 @@
   --accent-hover: #f07a57;
   --border-hairline: #3a342d;
   --border-subtle: #4b433a;
-  --code-bg: #312b25;
+  --bg-subtle: #312b25;
+  --code-bg: var(--bg-subtle);
 
   /* Warm Paper Additions */
   --accent-primary-soft: rgba(231, 107, 71, 0.16);

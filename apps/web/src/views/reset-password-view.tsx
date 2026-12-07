@@ -82,33 +82,33 @@ export function ResetPasswordView() {
 
         {!token ? (
           <div role="alert" className="space-y-4 text-center py-2">
-            <div className="mx-auto h-12 w-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center">
-              <XCircle className="h-6 w-6 text-rose-500" />
+            <div className="mx-auto h-12 w-12 rounded-[var(--radius-card)] bg-[var(--status-danger-soft)] border border-danger/30 flex items-center justify-center">
+              <XCircle className="h-6 w-6 text-danger" />
             </div>
-            <p className="text-sm text-rose-600 dark:text-rose-400">
+            <p className="text-sm text-danger">
               Password reset link is missing a valid token. Request a new link to continue.
             </p>
             <Link
               to="/forgot-password"
-              className="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+              className="inline-flex items-center justify-center rounded-[var(--radius-control)] bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
             >
               Request Password Reset
             </Link>
           </div>
         ) : succeeded ? (
           <div role="status" className="space-y-4 text-center py-2">
-            <div className="mx-auto h-12 w-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
-              <CheckCircle2 className="h-7 w-7 text-emerald-500" />
+            <div className="mx-auto h-12 w-12 rounded-[var(--radius-card)] bg-forest-soft border border-forest/30 flex items-center justify-center">
+              <CheckCircle2 className="h-7 w-7 text-forest" />
             </div>
             <div className="space-y-1">
-              <h2 className="text-lg font-semibold text-[var(--text-primary)]">Password updated</h2>
+              <h2 className="font-display text-lg font-medium text-text">Password updated</h2>
               <p className="text-sm text-[var(--text-secondary)]">
                 Your password has been reset. Please log in with your new password.
               </p>
             </div>
             <Link
               to="/login"
-              className="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+              className="inline-flex items-center justify-center rounded-[var(--radius-control)] bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
             >
               Sign In
             </Link>
@@ -140,18 +140,14 @@ export function ResetPasswordView() {
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute inset-y-0 right-0 px-3 flex items-center text-[var(--text-muted)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-r-lg cursor-pointer"
+                  className="absolute inset-y-0 right-0 px-3 flex items-center text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-r-[var(--radius-control)] cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
               <PasswordStrengthMeter password={newPassword} />
               {fieldErrors.newPassword && (
-                <p
-                  id="new-password-error"
-                  role="alert"
-                  className="text-xs text-rose-500 font-medium"
-                >
+                <p id="new-password-error" role="alert" className="text-xs text-danger font-medium">
                   {fieldErrors.newPassword}
                 </p>
               )}
@@ -179,7 +175,7 @@ export function ResetPasswordView() {
                 <p
                   id="confirm-password-error"
                   role="alert"
-                  className="text-xs text-rose-500 font-medium"
+                  className="text-xs text-danger font-medium"
                 >
                   {fieldErrors.confirm}
                 </p>
@@ -190,7 +186,7 @@ export function ResetPasswordView() {
               type="submit"
               disabled={isSubmitting}
               aria-busy={isSubmitting}
-              className="w-full py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-[var(--radius-control)] bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-sm shadow-[var(--shadow-sm)] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
             >
               {isSubmitting ? (
                 <>

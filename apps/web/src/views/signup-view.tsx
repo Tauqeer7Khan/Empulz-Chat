@@ -135,7 +135,7 @@ export function SignupView() {
               <p
                 id="displayName-error"
                 role="alert"
-                className="text-xs text-rose-500 font-medium mt-1"
+                className="text-xs text-danger font-medium mt-1"
               >
                 {fieldErrors.displayName}
               </p>
@@ -162,7 +162,7 @@ export function SignupView() {
               placeholder="you@example.com"
             />
             {fieldErrors.email && (
-              <p id="email-error" role="alert" className="text-xs text-rose-500 font-medium mt-1">
+              <p id="email-error" role="alert" className="text-xs text-danger font-medium mt-1">
                 {fieldErrors.email}
               </p>
             )}
@@ -192,18 +192,14 @@ export function SignupView() {
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute inset-y-0 right-0 px-3 flex items-center text-[var(--text-muted)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-r-lg cursor-pointer"
+                className="absolute inset-y-0 right-0 px-3 flex items-center text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-r-[var(--radius-control)] cursor-pointer"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
             <PasswordStrengthMeter password={password} />
             {fieldErrors.password && (
-              <p
-                id="password-error"
-                role="alert"
-                className="text-xs text-rose-500 font-medium mt-1"
-              >
+              <p id="password-error" role="alert" className="text-xs text-danger font-medium mt-1">
                 {fieldErrors.password}
               </p>
             )}
@@ -214,7 +210,7 @@ export function SignupView() {
             type="submit"
             disabled={isSubmitting}
             aria-busy={isSubmitting}
-            className="w-full mt-2 py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full mt-2 py-2.5 px-4 rounded-[var(--radius-control)] bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-sm shadow-[var(--shadow-sm)] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
           >
             {isSubmitting ? (
               <>
@@ -232,7 +228,7 @@ export function SignupView() {
               to="/termsofconditions"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-indigo-500 dark:text-indigo-400 hover:underline"
+              className="text-primary hover:underline"
             >
               Terms and Conditions
             </Link>{" "}
@@ -241,7 +237,7 @@ export function SignupView() {
               to="/privacypolicy"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-indigo-500 dark:text-indigo-400 hover:underline"
+              className="text-primary hover:underline"
             >
               Privacy Policy
             </Link>
@@ -250,11 +246,11 @@ export function SignupView() {
         </form>
 
         {/* Footer Link */}
-        <div className="text-center pt-2 border-t border-[var(--border-hairline)] text-xs text-[var(--text-muted)]">
+        <div className="text-center pt-2 border-t border-[var(--border-hairline)] text-xs text-muted">
           Already have an account?{" "}
           <Link
             to={loginLink}
-            className="font-semibold text-indigo-500 dark:text-indigo-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded px-1"
+            className="font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded px-1"
           >
             Sign in
           </Link>

@@ -75,30 +75,30 @@ export function AcceptInviteView() {
 
         {inviteQuery.isError || !inviteQuery.data ? (
           <div className="space-y-4">
-            <div className="mx-auto h-12 w-12 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-500 flex items-center justify-center">
+            <div className="mx-auto h-12 w-12 rounded-[var(--radius-card)] bg-[var(--status-danger-soft)] border border-danger/30 text-danger flex items-center justify-center">
               <UserPlus className="h-6 w-6" aria-hidden="true" />
             </div>
-            <h1 className="text-xl font-bold text-[var(--text-primary)]">Invitation unavailable</h1>
-            <p role="alert" className="text-sm text-rose-500">
+            <h1 className="font-display text-xl font-medium text-text">Invitation unavailable</h1>
+            <p role="alert" className="text-sm text-danger">
               This invitation link is invalid, expired, or has already been accepted.
             </p>
             <Link
               to="/"
-              className="inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-500"
+              className="inline-flex items-center justify-center px-4 py-2.5 rounded-[var(--radius-control)] text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary-hover"
             >
               Go to workspaces
             </Link>
           </div>
         ) : (
           <div className="space-y-5">
-            <div className="p-4 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] space-y-2.5">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white font-bold text-lg flex items-center justify-center mx-auto shadow-md">
+            <div className="p-4 rounded-[var(--radius-control)] bg-subtle border border-[var(--border-hairline)] space-y-2.5">
+              <div className="w-12 h-12 rounded-[var(--radius-card)] bg-primary text-primary-foreground font-bold text-lg flex items-center justify-center mx-auto shadow-[var(--shadow-sm)]">
                 {inviteQuery.data.workspace.name.slice(0, 2).toUpperCase()}
               </div>
-              <p className="text-[11px] font-mono uppercase tracking-wider font-semibold text-indigo-500 dark:text-indigo-400">
+              <p className="text-[11px] font-mono uppercase tracking-wider font-semibold text-primary">
                 Workspace Invitation
               </p>
-              <h1 className="text-xl font-bold text-[var(--text-primary)]">
+              <h1 className="font-display text-xl font-medium text-text">
                 Join {inviteQuery.data.workspace.name} as {inviteQuery.data.role}
               </h1>
               <p className="text-sm text-[var(--text-secondary)]">
@@ -129,13 +129,13 @@ export function AcceptInviteView() {
                 <div className="flex flex-col sm:flex-row gap-3 justify-center">
                   <Link
                     to={loginHref}
-                    className="inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-500"
+                    className="inline-flex items-center justify-center px-4 py-2.5 rounded-[var(--radius-control)] text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary-hover"
                   >
                     Sign In to Accept
                   </Link>
                   <Link
                     to={signupHref}
-                    className="inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-semibold border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)]"
+                    className="inline-flex items-center justify-center px-4 py-2.5 rounded-[var(--radius-control)] text-sm font-semibold border border-[var(--border-hairline)] bg-surface hover:bg-[var(--bg-hover)] text-text"
                   >
                     Create Account to Accept
                   </Link>
@@ -148,7 +148,7 @@ export function AcceptInviteView() {
                   inviteQuery.data.email.toLowerCase() !== userEmail.toLowerCase() && (
                     <p
                       role="alert"
-                      className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs"
+                      className="p-3 rounded-[var(--radius-control)] bg-[var(--status-warning-soft)] border border-warning/30 text-warning text-xs"
                     >
                       You are signed in as <strong>{userEmail}</strong>, but this invite was sent to{" "}
                       <strong>{inviteQuery.data.email}</strong>.

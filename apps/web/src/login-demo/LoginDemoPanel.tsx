@@ -20,10 +20,10 @@ const ROLE_ICON: Record<LoginDemoRoleKey, typeof Crown> = {
 };
 
 const ROLE_ACCENT: Record<LoginDemoRoleKey, string> = {
-  owner: "text-indigo-400",
-  admin: "text-emerald-400",
-  moderator: "text-amber-400",
-  member: "text-sky-400",
+  owner: "text-primary",
+  admin: "text-forest",
+  moderator: "text-warning",
+  member: "text-info",
 };
 
 function formatLoginDemoError(err: unknown): { message: string; requestId?: string } {
@@ -111,7 +111,7 @@ export function LoginDemoPanel() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {roles.map((role) => {
           const Icon = ROLE_ICON[role.key] ?? User;
-          const iconClass = ROLE_ACCENT[role.key] ?? "text-indigo-400";
+          const iconClass = ROLE_ACCENT[role.key] ?? "text-primary";
           const isThisPending = pendingRole === role.key;
 
           return (
@@ -122,12 +122,12 @@ export function LoginDemoPanel() {
               aria-busy={isThisPending}
               aria-label={`Sign in as ${role.label}`}
               onClick={() => void handleRoleLogin(role.key)}
-              className="flex flex-col items-start gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] hover:border-indigo-500/40 px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className="flex flex-col items-start gap-1 rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-background hover:bg-[var(--bg-hover)] hover:border-primary/40 px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <div className="flex items-center justify-between w-full gap-1.5">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text">
                   {isThisPending ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
                   ) : (
                     <Icon className={`h-3.5 w-3.5 ${iconClass}`} aria-hidden="true" />
                   )}
