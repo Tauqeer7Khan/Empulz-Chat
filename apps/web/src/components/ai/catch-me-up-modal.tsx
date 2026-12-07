@@ -103,7 +103,7 @@ export function CatchMeUpModal({
         <DialogHeader>
           <div className="flex items-center justify-between gap-3 pr-6">
             <DialogTitle className="flex items-center gap-2 text-base">
-              <Sparkles className="h-4 w-4 text-indigo-400" />
+              <Sparkles className="h-4 w-4 text-primary" />
               <span>Channel Digest: #{channelName}</span>
             </DialogTitle>
             {summary && !loading && (
@@ -116,7 +116,7 @@ export function CatchMeUpModal({
               >
                 {copied ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    <Check className="h-3.5 w-3.5 text-forest" />
                     Copied
                   </>
                 ) : (
@@ -144,7 +144,7 @@ export function CatchMeUpModal({
                 onClick={() => setSelectedFilter(opt)}
                 className={`rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                   active
-                    ? "bg-indigo-600 text-white"
+                    ? "bg-primary text-primary-foreground"
                     : "bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
@@ -162,7 +162,7 @@ export function CatchMeUpModal({
             role="status"
             aria-label="Generating channel summary"
           >
-            <div className="flex items-center gap-2 text-xs text-indigo-400 font-medium">
+            <div className="flex items-center gap-2 text-xs text-primary font-medium">
               <Sparkles className="h-4 w-4 animate-pulse" />
               <span>Analyzing channel conversations...</span>
             </div>
@@ -172,7 +172,7 @@ export function CatchMeUpModal({
             <div className="h-16 w-full rounded-lg bg-[var(--bg-canvas)] animate-pulse" />
           </div>
         ) : errorMsg ? (
-          <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-500">
+          <div className="rounded-lg border border-danger/30 bg-[var(--status-danger-soft)] p-4 text-xs text-danger">
             {errorMsg}
           </div>
         ) : summary ? (
@@ -206,9 +206,9 @@ export function CatchMeUpModal({
                   {summary.keyDecisions.map((decision, idx) => (
                     <div
                       key={idx}
-                      className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs text-[var(--text-primary)] flex items-start gap-2"
+                      className="rounded-lg border border-forest/25 bg-forest-soft px-3 py-2 text-xs text-[var(--text-primary)] flex items-start gap-2"
                     >
-                      <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-500 shrink-0">
+                      <span className="rounded bg-forest-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase text-forest shrink-0">
                         Decision
                       </span>
                       <span>{decision}</span>
@@ -240,7 +240,7 @@ export function CatchMeUpModal({
                           className="flex items-start gap-2 text-left cursor-pointer flex-1"
                         >
                           {done ? (
-                            <CheckSquare className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                            <CheckSquare className="h-4 w-4 text-forest shrink-0 mt-0.5" />
                           ) : (
                             <Square className="h-4 w-4 text-[var(--text-muted)] shrink-0 mt-0.5" />
                           )}
@@ -256,7 +256,7 @@ export function CatchMeUpModal({
                         </button>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {item.assignee && (
-                            <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-medium text-indigo-400">
+                            <span className="rounded-full bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[10px] font-medium text-primary">
                               @{item.assignee}
                             </span>
                           )}

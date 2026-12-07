@@ -72,7 +72,7 @@ export function TimeoutMemberModal({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <VolumeX className="h-4 w-4 text-amber-500" aria-hidden="true" />
+            <VolumeX className="h-4 w-4 text-warning" aria-hidden="true" />
             Timeout {member.displayName}
           </DialogTitle>
           <DialogDescription>
@@ -92,7 +92,7 @@ export function TimeoutMemberModal({
                   onClick={() => setSelectedSeconds(preset.seconds)}
                   className={`px-3 py-2 rounded-lg border text-xs font-medium transition-colors ${
                     selectedSeconds === preset.seconds
-                      ? "border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                      ? "border-warning bg-[var(--status-warning-soft)] text-warning"
                       : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                   }`}
                 >
@@ -104,7 +104,7 @@ export function TimeoutMemberModal({
                 onClick={() => setSelectedSeconds("custom")}
                 className={`px-3 py-2 rounded-lg border text-xs font-medium transition-colors ${
                   selectedSeconds === "custom"
-                    ? "border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                    ? "border-warning bg-[var(--status-warning-soft)] text-warning"
                     : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                 }`}
               >
@@ -142,12 +142,12 @@ export function TimeoutMemberModal({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="e.g. Cooling-off period for off-topic spam"
-              className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+              className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             />
           </div>
 
           {errorMessage && (
-            <p role="alert" className="text-xs text-rose-500">
+            <p role="alert" className="text-xs text-danger">
               {errorMessage}
             </p>
           )}
