@@ -17,17 +17,22 @@ import {
 import {
   AlertCircle,
   Archive,
+  ArrowUp,
   AtSign,
   BarChart3,
+  Bold,
   Check,
   ChevronDown,
   Clock,
+  Code,
   FileText,
+  Italic,
+  List,
   Loader2,
   Lock,
   Paperclip,
-  Send,
   Smile,
+  Strikethrough,
   X,
 } from "lucide-react";
 import { Button } from "../ui/button";
@@ -338,6 +343,8 @@ export function MessageComposer({
   const [pollAnonymous, setPollAnonymous] = useState(false);
   const [pollSubmitting, setPollSubmitting] = useState(false);
   const [scheduleMenuOpen, setScheduleMenuOpen] = useState(false);
+  const scheduleButtonRef = useRef<HTMLButtonElement | null>(null);
+  const schedulePopoverRef = useRef<HTMLDivElement | null>(null);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [scheduleDateTime, setScheduleDateTime] = useState("");
   const [scheduleSubmitting, setScheduleSubmitting] = useState(false);
@@ -390,6 +397,31 @@ export function MessageComposer({
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [privacyPopoverOpen]);
+  useEffect(() => {
+    if (!scheduleMenuOpen) return;
+    const handleMouseDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (
+        schedulePopoverRef.current?.contains(target) ||
+        scheduleButtonRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setScheduleMenuOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setScheduleMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [scheduleMenuOpen]);
   const [slashCommands, setSlashCommands] = useState<SlashCommandItemDto[]>(BUILTIN_SLASH_DEFAULTS);
   const [slashSelectedIndex, setSlashSelectedIndex] = useState(0);
   const [slashLookupDismissed, setSlashLookupDismissed] = useState(false);
@@ -1058,7 +1090,7 @@ export function MessageComposer({
   if (!isMember) {
     return (
       <div className="px-4 pb-3 pt-1 shrink-0">
-        <div className="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-primary/35 flex items-center justify-between gap-3">
+        <div className="max-w-[760px] mx-auto w-full p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-primary/35 flex items-center justify-between gap-3">
           <span className="text-[13px] text-[var(--text-secondary)]">
             You are previewing{" "}
             <strong className="text-[var(--text-primary)]">#{channelName}</strong>. Join to post
@@ -1079,7 +1111,7 @@ export function MessageComposer({
         <div
           role="status"
           data-testid="archived-channel-banner"
-          className="p-3.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[13px] text-[var(--text-secondary)] flex flex-wrap items-center justify-between gap-2"
+          className="max-w-[760px] mx-auto w-full p-3.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[13px] text-[var(--text-secondary)] flex flex-wrap items-center justify-between gap-2"
         >
           <div className="flex items-center gap-2">
             <Archive className="h-4 w-4 text-warning shrink-0" />
@@ -1101,7 +1133,7 @@ export function MessageComposer({
         <div
           role="status"
           data-testid="announcement-channel-banner"
-          className="p-3.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[13px] text-[var(--text-secondary)] flex items-center gap-2"
+          className="max-w-[760px] mx-auto w-full p-3.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[13px] text-[var(--text-secondary)] flex items-center gap-2"
         >
           <span>📢 Only administrators and moderators can post in this announcement channel.</span>
         </div>
@@ -1115,7 +1147,7 @@ export function MessageComposer({
         <div
           role="status"
           data-testid="frozen-channel-banner"
-          className="p-3.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[13px] text-[var(--text-secondary)] flex items-center gap-2"
+          className="max-w-[760px] mx-auto w-full p-3.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[13px] text-[var(--text-secondary)] flex items-center gap-2"
         >
           <span>🔒 This channel is currently frozen by a moderator.</span>
         </div>
@@ -1136,7 +1168,7 @@ export function MessageComposer({
         <div
           role="status"
           data-testid="timed-out-composer-banner"
-          className="p-3.5 rounded-xl border border-warning/40 bg-[var(--status-warning-soft)] text-[13px] text-warning flex items-center gap-2"
+          className="max-w-[760px] mx-auto w-full p-3.5 rounded-xl border border-warning/40 bg-[var(--status-warning-soft)] text-[13px] text-warning flex items-center gap-2"
         >
           <span>
             🔇 You are timed out from sending messages and reactions until{" "}
@@ -1321,716 +1353,819 @@ export function MessageComposer({
   };
 
   return (
-    <div className="relative px-2.5 sm:px-4 pb-2 sm:pb-3 pt-1 bg-[var(--bg-canvas)] shrink-0 safe-area-bottom">
-      {/* Top Typing Indicator & Character Limit Strip */}
-      <div className="flex items-center justify-between gap-2 px-1 pb-1.5 min-h-[20px] font-mono text-[11px] text-[var(--text-muted)]">
-        <div aria-live="polite" className="flex items-center gap-2 min-w-0 truncate">
-          {typingSummary && (
-            <>
-              <span className="inline-flex items-center gap-0.5 shrink-0" aria-hidden="true">
-                <span className="w-1.5 h-1.5 rounded-full bg-primary typing-dot-1" />
-                <span className="w-1.5 h-1.5 rounded-full bg-primary typing-dot-2" />
-                <span className="w-1.5 h-1.5 rounded-full bg-primary typing-dot-3" />
-              </span>
-              <span className="truncate">{typingSummary}</span>
-            </>
-          )}
-        </div>
-        {(trimmedLength > 0 || overLimit) && (
+    <div className="px-2.5 sm:px-4 pb-2 sm:pb-3 pt-1 bg-[var(--bg-canvas)] shrink-0 safe-area-bottom">
+      <div className="relative max-w-[760px] mx-auto w-full">
+        {ephemeralResponse && (
           <div
-            className={`tabular-nums shrink-0 ${
-              overLimit
-                ? "text-danger font-semibold"
-                : body.length >= NEAR_LIMIT_THRESHOLD
-                  ? "text-warning font-medium"
-                  : "text-[var(--text-muted)]"
-            }`}
+            role="status"
+            data-testid="slash-command-ephemeral"
+            className="mb-2 rounded-xl border border-primary/35 bg-[var(--accent-primary-soft)] p-3 text-xs text-[var(--text-primary)] flex items-start justify-between gap-2"
           >
-            {trimmedLength.toLocaleString()} / {MAX_MESSAGE_BODY_LENGTH.toLocaleString()}
+            <div className="whitespace-pre-wrap break-words flex-1">{ephemeralResponse}</div>
+            <button
+              type="button"
+              aria-label="Dismiss command output"
+              onClick={() => setEphemeralResponse(null)}
+              className="text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
         )}
-      </div>
 
-      {ephemeralResponse && (
-        <div
-          role="status"
-          data-testid="slash-command-ephemeral"
-          className="mb-2 rounded-xl border border-primary/35 bg-[var(--accent-primary-soft)] p-3 text-xs text-[var(--text-primary)] flex items-start justify-between gap-2"
-        >
-          <div className="whitespace-pre-wrap break-words flex-1">{ephemeralResponse}</div>
-          <button
-            type="button"
-            aria-label="Dismiss command output"
-            onClick={() => setEphemeralResponse(null)}
-            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
+        {showSlashPopup && (
+          <div
+            role="listbox"
+            aria-label="Slash commands"
+            data-testid="slash-commands-popover"
+            className="absolute bottom-full left-2.5 sm:left-4 mb-1.5 w-[calc(100vw-1.25rem)] sm:w-96 max-w-full max-h-60 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl z-30 p-1.5"
           >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      {showSlashPopup && (
-        <div
-          role="listbox"
-          aria-label="Slash commands"
-          data-testid="slash-commands-popover"
-          className="absolute bottom-full left-2.5 sm:left-4 mb-1.5 w-[calc(100vw-1.25rem)] sm:w-96 max-w-full max-h-60 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl z-30 p-1.5"
-        >
-          {slashOptions.map((cmd, idx) => {
-            const isSelected = idx === slashSelectedIndex;
-            return (
-              <button
-                key={cmd.command}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                onClick={() => insertSlashCommand(cmd)}
-                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                  isSelected
-                    ? "bg-[var(--bg-active)] text-primary font-medium"
-                    : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-                }`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-mono font-semibold shrink-0">{cmd.command}</span>
-                  {cmd.usageHint && (
-                    <span className="font-mono text-[11px] text-[var(--text-muted)] shrink-0">
-                      {cmd.usageHint}
-                    </span>
-                  )}
-                </div>
-                <span className="text-[11px] text-[var(--text-muted)] truncate">
-                  {cmd.description}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {showMentionsPopup && (
-        <div
-          role="listbox"
-          aria-label="Mention members"
-          className="absolute bottom-full left-2.5 sm:left-4 mb-1.5 w-[calc(100vw-1.25rem)] sm:w-80 max-w-full max-h-60 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl z-30 p-1.5"
-        >
-          {mentionOptions.map((option, idx) => {
-            const isSelected = idx === selectedIndex;
-            const rowClass = `w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-2 cursor-pointer transition-colors ${
-              isSelected
-                ? "bg-[var(--bg-active)] text-primary font-medium"
-                : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-            }`;
-            if (option.kind === "broadcast") {
+            {slashOptions.map((cmd, idx) => {
+              const isSelected = idx === slashSelectedIndex;
               return (
                 <button
-                  key={`broadcast-${option.handle}`}
+                  key={cmd.command}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  onClick={() => insertSlashCommand(cmd)}
+                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                    isSelected
+                      ? "bg-[var(--bg-active)] text-primary font-medium"
+                      : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono font-semibold shrink-0">{cmd.command}</span>
+                    {cmd.usageHint && (
+                      <span className="font-mono text-[11px] text-[var(--text-muted)] shrink-0">
+                        {cmd.usageHint}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[11px] text-[var(--text-muted)] truncate">
+                    {cmd.description}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {showMentionsPopup && (
+          <div
+            role="listbox"
+            aria-label="Mention members"
+            className="absolute bottom-full left-2.5 sm:left-4 mb-1.5 w-[calc(100vw-1.25rem)] sm:w-80 max-w-full max-h-60 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl z-30 p-1.5"
+          >
+            {mentionOptions.map((option, idx) => {
+              const isSelected = idx === selectedIndex;
+              const rowClass = `w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-2 cursor-pointer transition-colors ${
+                isSelected
+                  ? "bg-[var(--bg-active)] text-primary font-medium"
+                  : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+              }`;
+              if (option.kind === "broadcast") {
+                return (
+                  <button
+                    key={`broadcast-${option.handle}`}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => insertMentionOption(option)}
+                    className={rowClass}
+                  >
+                    <span className="h-5 w-5 rounded bg-[var(--status-warning-soft)] text-warning flex items-center justify-center text-[11px] font-bold shrink-0">
+                      @
+                    </span>
+                    <span className="font-mono font-semibold shrink-0">@{option.handle}</span>
+                    <span className="text-[11px] text-[var(--text-muted)] truncate">
+                      {option.description}
+                    </span>
+                  </button>
+                );
+              }
+              const m = option.member;
+              const online = Boolean(presenceMap?.[m.id]);
+              return (
+                <button
+                  key={m.id}
                   type="button"
                   role="option"
                   aria-selected={isSelected}
                   onClick={() => insertMentionOption(option)}
                   className={rowClass}
                 >
-                  <span className="h-5 w-5 rounded bg-[var(--status-warning-soft)] text-warning flex items-center justify-center text-[11px] font-bold shrink-0">
-                    @
+                  <span className="h-5 w-5 rounded bg-[var(--accent-primary-soft)] text-primary flex items-center justify-center text-[10px] font-semibold shrink-0">
+                    {getInitials(m.displayName)}
                   </span>
-                  <span className="font-mono font-semibold shrink-0">@{option.handle}</span>
-                  <span className="text-[11px] text-[var(--text-muted)] truncate">
-                    {option.description}
+                  <PresenceDot online={online} />
+                  <span className="truncate flex-1">{m.displayName}</span>
+                  <span className="font-mono text-[11px] text-[var(--text-muted)] shrink-0">
+                    @{m.displayName}
                   </span>
                 </button>
-              );
-            }
-            const m = option.member;
-            const online = Boolean(presenceMap?.[m.id]);
-            return (
-              <button
-                key={m.id}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                onClick={() => insertMentionOption(option)}
-                className={rowClass}
-              >
-                <span className="h-5 w-5 rounded bg-[var(--accent-primary-soft)] text-primary flex items-center justify-center text-[10px] font-semibold shrink-0">
-                  {getInitials(m.displayName)}
-                </span>
-                <PresenceDot online={online} />
-                <span className="truncate flex-1">{m.displayName}</span>
-                <span className="font-mono text-[11px] text-[var(--text-muted)] shrink-0">
-                  @{m.displayName}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {showEmojiPopup && (
-        <div
-          role="listbox"
-          aria-label="Emoji suggestions"
-          className="absolute bottom-full left-2.5 sm:left-4 mb-1.5 w-[calc(100vw-1.25rem)] sm:w-64 max-w-full max-h-56 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl z-30 p-1.5"
-        >
-          {emojiOptions.map((item, idx) => {
-            const isSelected = idx === emojiSelectedIndex;
-            return (
-              <button
-                key={item.name}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                onClick={() => insertEmojiShortcode(item)}
-                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-2 cursor-pointer transition-colors ${
-                  isSelected
-                    ? "bg-[var(--bg-active)] text-primary font-medium"
-                    : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-                }`}
-              >
-                <span className="text-sm">{item.emoji}</span>
-                <span className="font-mono">:{item.name}:</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {emojiPickerOpen && (
-        <div className="absolute bottom-full right-4 mb-2 z-30">
-          <EmojiPicker onSelect={insertEmojiAtCursor} onClose={() => setEmojiPickerOpen(false)} />
-        </div>
-      )}
-
-      {gifPickerOpen && workspaceId && (
-        <div className="absolute bottom-full right-4 mb-2 z-30">
-          <GifPickerPopover
-            workspaceId={workspaceId}
-            onSelect={(gif) => {
-              onSendMessage(gif.originalUrl, []);
-              setGifPickerOpen(false);
-            }}
-            onClose={() => setGifPickerOpen(false)}
-          />
-        </div>
-      )}
-
-      {privacyPopoverOpen && (
-        <div
-          ref={privacyPopoverRef}
-          role="dialog"
-          aria-label="Secret and ephemeral message options"
-          className="absolute bottom-full left-2.5 sm:left-4 mb-2 z-30 w-72 max-w-[calc(100vw-1.25rem)] rounded-[var(--radius-card)] border border-[var(--border-hairline)] bg-surface p-3 shadow-lg space-y-2.5 text-xs"
-        >
-          <div className="font-semibold text-[var(--text-primary)]">
-            Secret &amp; Ephemeral Send
-          </div>
-          <label className="flex items-start gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isOneTimeView}
-              onChange={(e) => setIsOneTimeView(e.target.checked)}
-              className="mt-0.5 h-3.5 w-3.5 rounded text-primary"
-            />
-            <span className="text-[var(--text-secondary)]">
-              🔒 Send as One-Time Secret (burns upon viewing)
-            </span>
-          </label>
-          <div className="space-y-1 pt-1 border-t border-[var(--border-hairline)]">
-            <div className="text-[11px] font-medium text-[var(--text-muted)]">
-              ⏳ Ephemeral Timer
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {(
-                [
-                  { label: "Off", val: undefined },
-                  { label: "1 hour", val: 3600 },
-                  { label: "24 hours", val: 86400 },
-                  { label: "7 days", val: 604800 },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.label}
-                  type="button"
-                  onClick={() => setEphemeralTtlSeconds(opt.val)}
-                  className={`px-2 py-1 rounded border text-[11px] cursor-pointer ${
-                    ephemeralTtlSeconds === opt.val
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] border-[var(--border-hairline)]"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Composer Container (with Drag & Drop Support) */}
-      <div
-        onDragOver={(e) => {
-          if (!workspaceId) return;
-          e.preventDefault();
-          setIsDragOver(true);
-        }}
-        onDragLeave={() => setIsDragOver(false)}
-        onDrop={(e) => {
-          if (!workspaceId) return;
-          e.preventDefault();
-          setIsDragOver(false);
-          const files = Array.from(e.dataTransfer.files ?? []);
-          if (files.length > 0) {
-            handleFilesSelected(files);
-          }
-        }}
-        className={`rounded-[var(--radius-card)] border bg-surface shadow-md transition-colors p-2.5 ${
-          isDragOver
-            ? "border-primary ring-2 ring-focus-ring/25"
-            : "border-[var(--border-hairline)] focus-within:border-primary focus-within:ring-2 focus-within:ring-focus-ring/20"
-        }`}
-      >
-        {attachmentNotice && (
-          <div className="mb-2 text-[11px] font-mono text-danger" role="status">
-            {attachmentNotice}
-          </div>
-        )}
-
-        {pendingAttachments.length > 0 && (
-          <div
-            className="mb-2 pb-2 border-b border-[var(--border-hairline)] flex flex-wrap gap-2"
-            aria-label="Pending attachments"
-            data-testid="pending-attachments"
-          >
-            {pendingAttachments.map((item) => {
-              const thumbUrl = item.attachment?.url ?? item.previewUrl;
-              const isImage = item.mimeType.startsWith("image/");
-              return (
-                <div
-                  key={item.localId}
-                  data-testid="pending-attachment-chip"
-                  className="flex items-center gap-2 rounded-lg border border-primary/35 bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs max-w-[240px]"
-                >
-                  {isImage && thumbUrl ? (
-                    <img
-                      src={thumbUrl}
-                      alt={item.fileName}
-                      className="h-7 w-7 rounded object-cover shrink-0"
-                    />
-                  ) : (
-                    <FileText className="h-4 w-4 text-primary shrink-0" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-mono text-[11.5px] font-medium text-[var(--text-primary)]">
-                      {item.fileName}
-                    </div>
-                    <div className="truncate font-mono text-[10px] text-[var(--text-muted)]">
-                      {item.status === "error"
-                        ? (item.error ?? "Upload failed")
-                        : formatBytes(item.fileSize)}
-                    </div>
-                  </div>
-                  {item.status === "uploading" && (
-                    <Loader2
-                      className="h-3.5 w-3.5 animate-spin text-primary shrink-0"
-                      aria-label={`Uploading ${item.fileName}`}
-                    />
-                  )}
-                  {item.status === "ready" && (
-                    <Check
-                      className="h-3.5 w-3.5 text-forest shrink-0"
-                      aria-label={`${item.fileName} uploaded`}
-                    />
-                  )}
-                  {item.status === "error" && (
-                    <AlertCircle
-                      className="h-3.5 w-3.5 text-danger shrink-0"
-                      aria-label={`${item.fileName} failed`}
-                    />
-                  )}
-                  <button
-                    type="button"
-                    aria-label={`Remove ${item.fileName}`}
-                    onClick={() => removeAttachment(item.localId)}
-                    className="rounded p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-danger cursor-pointer shrink-0"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
               );
             })}
           </div>
         )}
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept="image/*,.pdf,.txt,.zip,.json"
-          data-testid="attachment-file-input"
-          onChange={(e) => {
-            const files = e.target.files;
-            if (files && files.length > 0) {
-              handleFilesSelected(Array.from(files));
-            }
-            e.target.value = "";
-          }}
-          className="sr-only"
-        />
-
-        {cooldownSeconds > 0 && (
+        {showEmojiPopup && (
           <div
-            role="status"
-            data-testid="slow-mode-banner"
-            className="mb-2 text-[11.5px] font-mono text-warning"
+            role="listbox"
+            aria-label="Emoji suggestions"
+            className="absolute bottom-full left-2.5 sm:left-4 mb-1.5 w-[calc(100vw-1.25rem)] sm:w-64 max-w-full max-h-56 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl z-30 p-1.5"
           >
-            ⏳ Slow mode is active. You can send another message in {cooldownSeconds}s
+            {emojiOptions.map((item, idx) => {
+              const isSelected = idx === emojiSelectedIndex;
+              return (
+                <button
+                  key={item.name}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  onClick={() => insertEmojiShortcode(item)}
+                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-2 cursor-pointer transition-colors ${
+                    isSelected
+                      ? "bg-[var(--bg-active)] text-primary font-medium"
+                      : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                  }`}
+                >
+                  <span className="text-sm">{item.emoji}</span>
+                  <span className="font-mono">:{item.name}:</span>
+                </button>
+              );
+            })}
           </div>
         )}
 
-        <EditorContent editor={editor} />
+        {emojiPickerOpen && (
+          <div className="absolute bottom-full right-4 mb-2 z-30">
+            <EmojiPicker onSelect={insertEmojiAtCursor} onClose={() => setEmojiPickerOpen(false)} />
+          </div>
+        )}
 
-        {/* Composer Bottom Action Toolbar */}
-        {pollOpen && onCreatePoll && (
-          <div className="mb-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
-                <BarChart3 className="h-3.5 w-3.5 text-primary" />
-                Create Poll
+        {gifPickerOpen && workspaceId && (
+          <div className="absolute bottom-full right-4 mb-2 z-30">
+            <GifPickerPopover
+              workspaceId={workspaceId}
+              onSelect={(gif) => {
+                onSendMessage(gif.originalUrl, []);
+                setGifPickerOpen(false);
+              }}
+              onClose={() => setGifPickerOpen(false)}
+            />
+          </div>
+        )}
+
+        {privacyPopoverOpen && (
+          <div
+            ref={privacyPopoverRef}
+            role="dialog"
+            aria-label="Secret and ephemeral message options"
+            className="absolute bottom-full left-2.5 sm:left-4 mb-2 z-30 w-72 max-w-[calc(100vw-1.25rem)] rounded-[var(--radius-card)] border border-[var(--border-hairline)] bg-surface p-3 shadow-lg space-y-2.5 text-xs"
+          >
+            <div className="font-semibold text-[var(--text-primary)]">
+              Secret &amp; Ephemeral Send
+            </div>
+            <label className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isOneTimeView}
+                onChange={(e) => setIsOneTimeView(e.target.checked)}
+                className="mt-0.5 h-3.5 w-3.5 rounded text-primary"
+              />
+              <span className="text-[var(--text-secondary)]">
+                🔒 Send as One-Time Secret (burns upon viewing)
               </span>
+            </label>
+            <div className="space-y-1 pt-1 border-t border-[var(--border-hairline)]">
+              <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                ⏳ Ephemeral Timer
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {(
+                  [
+                    { label: "Off", val: undefined },
+                    { label: "1 hour", val: 3600 },
+                    { label: "24 hours", val: 86400 },
+                    { label: "7 days", val: 604800 },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => setEphemeralTtlSeconds(opt.val)}
+                    className={`px-2 py-1 rounded border text-[11px] cursor-pointer ${
+                      ephemeralTtlSeconds === opt.val
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] border-[var(--border-hairline)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {scheduleMenuOpen && onScheduleMessage && (
+          <div
+            ref={schedulePopoverRef}
+            className="absolute bottom-full right-2 sm:right-4 mb-2 z-30 w-44 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-surface p-1 shadow-lg"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setScheduleMenuOpen(false);
+                const defaultTime = new Date(Date.now() + 15 * 60 * 1000);
+                const localIso = new Date(
+                  defaultTime.getTime() - defaultTime.getTimezoneOffset() * 60000,
+                )
+                  .toISOString()
+                  .slice(0, 16);
+                setScheduleDateTime(localIso);
+                setScheduleModalOpen(true);
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+            >
+              <Clock className="h-3.5 w-3.5 text-primary" />
+              <span>Schedule message</span>
+            </button>
+          </div>
+        )}
+
+        {/* Composer Container (with Drag & Drop Support) */}
+        <div
+          onDragOver={(e) => {
+            if (!workspaceId) return;
+            e.preventDefault();
+            setIsDragOver(true);
+          }}
+          onDragLeave={() => setIsDragOver(false)}
+          onDrop={(e) => {
+            if (!workspaceId) return;
+            e.preventDefault();
+            setIsDragOver(false);
+            const files = Array.from(e.dataTransfer.files ?? []);
+            if (files.length > 0) {
+              handleFilesSelected(files);
+            }
+          }}
+          className={`rounded-[var(--radius-modal)] border bg-surface shadow-md transition-colors px-3.5 py-2.5 ${
+            isDragOver
+              ? "border-primary ring-2 ring-focus-ring/25"
+              : "border-[var(--border-hairline)] focus-within:border-primary focus-within:ring-2 focus-within:ring-focus-ring/20"
+          }`}
+        >
+          {/* Formatting Toolbar */}
+          <div
+            aria-label="Formatting toolbar"
+            className="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-[var(--border-hairline)]"
+          >
+            <div className="flex items-center gap-0.5">
               <button
                 type="button"
-                onClick={() => setPollOpen(false)}
-                className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                aria-label="Bold"
+                title="Bold"
+                aria-pressed={Boolean(editor?.isActive("bold"))}
+                onClick={() => editor?.chain().focus().toggleBold().run()}
+                className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                  editor?.isActive("bold")
+                    ? "bg-[var(--accent-primary-soft)] text-primary"
+                    : "text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)]"
+                }`}
               >
-                <X className="h-3.5 w-3.5" />
+                <Bold className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Italic"
+                title="Italic"
+                aria-pressed={Boolean(editor?.isActive("italic"))}
+                onClick={() => editor?.chain().focus().toggleItalic().run()}
+                className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                  editor?.isActive("italic")
+                    ? "bg-[var(--accent-primary-soft)] text-primary"
+                    : "text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)]"
+                }`}
+              >
+                <Italic className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Strikethrough"
+                title="Strikethrough"
+                aria-pressed={Boolean(editor?.isActive("strike"))}
+                onClick={() => editor?.chain().focus().toggleStrike().run()}
+                className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                  editor?.isActive("strike")
+                    ? "bg-[var(--accent-primary-soft)] text-primary"
+                    : "text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)]"
+                }`}
+              >
+                <Strikethrough className="w-3.5 h-3.5" />
+              </button>
+              <div className="w-px h-4 bg-[var(--border-subtle)] mx-1" />
+              <button
+                type="button"
+                aria-label="Inline code"
+                title="Inline code"
+                aria-pressed={Boolean(editor?.isActive("code"))}
+                onClick={() => editor?.chain().focus().toggleCode().run()}
+                className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                  editor?.isActive("code")
+                    ? "bg-[var(--accent-primary-soft)] text-primary"
+                    : "text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)]"
+                }`}
+              >
+                <Code className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Bulleted list"
+                title="Bulleted list"
+                aria-pressed={Boolean(editor?.isActive("bulletList"))}
+                onClick={() => editor?.chain().focus().toggleBulletList().run()}
+                className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                  editor?.isActive("bulletList")
+                    ? "bg-[var(--accent-primary-soft)] text-primary"
+                    : "text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)]"
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
               </button>
             </div>
-            <input
-              type="text"
-              placeholder="Ask a question..."
-              value={pollQuestion}
-              onChange={(e) => setPollQuestion(e.target.value)}
-              className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
-            />
-            <div className="space-y-1.5">
-              {pollOptions.map((opt, idx) => (
-                <div key={idx} className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    placeholder={`Option ${idx + 1}`}
-                    value={opt}
-                    onChange={(e) => {
-                      const next = [...pollOptions];
-                      next[idx] = e.target.value;
-                      setPollOptions(next);
-                    }}
-                    className="flex-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs text-[var(--text-primary)]"
-                  />
-                  {pollOptions.length > 2 && (
+            {(isOneTimeView || ephemeralTtlSeconds) && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--status-warning-soft)] text-warning text-[11px] font-medium">
+                <Lock className="w-3 h-3" />
+                {isOneTimeView
+                  ? "One-Time Secret"
+                  : ephemeralTtlSeconds === 3600
+                    ? "1h TTL"
+                    : ephemeralTtlSeconds === 86400
+                      ? "24h TTL"
+                      : ephemeralTtlSeconds === 604800
+                        ? "7d TTL"
+                        : "Ephemeral"}
+              </span>
+            )}
+          </div>
+          {attachmentNotice && (
+            <div className="mb-2 text-[11px] font-mono text-danger" role="status">
+              {attachmentNotice}
+            </div>
+          )}
+
+          {pendingAttachments.length > 0 && (
+            <div
+              className="mb-2 pb-2 border-b border-[var(--border-hairline)] flex flex-wrap gap-2"
+              aria-label="Pending attachments"
+              data-testid="pending-attachments"
+            >
+              {pendingAttachments.map((item) => {
+                const thumbUrl = item.attachment?.url ?? item.previewUrl;
+                const isImage = item.mimeType.startsWith("image/");
+                return (
+                  <div
+                    key={item.localId}
+                    data-testid="pending-attachment-chip"
+                    className="flex items-center gap-2 rounded-lg border border-primary/35 bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs max-w-[240px]"
+                  >
+                    {isImage && thumbUrl ? (
+                      <img
+                        src={thumbUrl}
+                        alt={item.fileName}
+                        className="h-7 w-7 rounded object-cover shrink-0"
+                      />
+                    ) : (
+                      <FileText className="h-4 w-4 text-primary shrink-0" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-mono text-[11.5px] font-medium text-[var(--text-primary)]">
+                        {item.fileName}
+                      </div>
+                      <div className="truncate font-mono text-[10px] text-[var(--text-muted)]">
+                        {item.status === "error"
+                          ? (item.error ?? "Upload failed")
+                          : formatBytes(item.fileSize)}
+                      </div>
+                    </div>
+                    {item.status === "uploading" && (
+                      <Loader2
+                        className="h-3.5 w-3.5 animate-spin text-primary shrink-0"
+                        aria-label={`Uploading ${item.fileName}`}
+                      />
+                    )}
+                    {item.status === "ready" && (
+                      <Check
+                        className="h-3.5 w-3.5 text-forest shrink-0"
+                        aria-label={`${item.fileName} uploaded`}
+                      />
+                    )}
+                    {item.status === "error" && (
+                      <AlertCircle
+                        className="h-3.5 w-3.5 text-danger shrink-0"
+                        aria-label={`${item.fileName} failed`}
+                      />
+                    )}
                     <button
                       type="button"
-                      onClick={() => setPollOptions(pollOptions.filter((_, i) => i !== idx))}
-                      className="text-xs text-[var(--text-muted)] hover:text-danger cursor-pointer"
+                      aria-label={`Remove ${item.fileName}`}
+                      onClick={() => removeAttachment(item.localId)}
+                      className="rounded p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-danger cursor-pointer shrink-0"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
-                  )}
-                </div>
-              ))}
-              {pollOptions.length < 10 && (
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept="image/*,.pdf,.txt,.zip,.json"
+            data-testid="attachment-file-input"
+            onChange={(e) => {
+              const files = e.target.files;
+              if (files && files.length > 0) {
+                handleFilesSelected(Array.from(files));
+              }
+              e.target.value = "";
+            }}
+            className="sr-only"
+          />
+
+          {cooldownSeconds > 0 && (
+            <div
+              role="status"
+              data-testid="slow-mode-banner"
+              className="mb-2 text-[11.5px] font-mono text-warning"
+            >
+              ⏳ Slow mode is active. You can send another message in {cooldownSeconds}s
+            </div>
+          )}
+
+          <EditorContent editor={editor} />
+
+          {/* Composer Bottom Action Toolbar */}
+          {pollOpen && onCreatePoll && (
+            <div className="mb-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                  <BarChart3 className="h-3.5 w-3.5 text-primary" />
+                  Create Poll
+                </span>
                 <button
                   type="button"
-                  onClick={() => setPollOptions([...pollOptions, ""])}
-                  className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
+                  onClick={() => setPollOpen(false)}
+                  className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
-                  + Add option
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <input
+                type="text"
+                placeholder="Ask a question..."
+                value={pollQuestion}
+                onChange={(e) => setPollQuestion(e.target.value)}
+                className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
+              />
+              <div className="space-y-1.5">
+                {pollOptions.map((opt, idx) => (
+                  <div key={idx} className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      placeholder={`Option ${idx + 1}`}
+                      value={opt}
+                      onChange={(e) => {
+                        const next = [...pollOptions];
+                        next[idx] = e.target.value;
+                        setPollOptions(next);
+                      }}
+                      className="flex-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs text-[var(--text-primary)]"
+                    />
+                    {pollOptions.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => setPollOptions(pollOptions.filter((_, i) => i !== idx))}
+                        className="text-xs text-[var(--text-muted)] hover:text-danger cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {pollOptions.length < 10 && (
+                  <button
+                    type="button"
+                    onClick={() => setPollOptions([...pollOptions, ""])}
+                    className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
+                  >
+                    + Add option
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center justify-between pt-1">
+                <div className="flex items-center gap-3 text-[11px] text-[var(--text-secondary)]">
+                  <label className="flex items-center gap-1 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pollMultiple}
+                      onChange={(e) => setPollMultiple(e.target.checked)}
+                    />
+                    Multiple choice
+                  </label>
+                  <label className="flex items-center gap-1 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pollAnonymous}
+                      onChange={(e) => setPollAnonymous(e.target.checked)}
+                    />
+                    Anonymous
+                  </label>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={
+                    pollSubmitting ||
+                    !pollQuestion.trim() ||
+                    pollOptions.filter((o) => o.trim().length > 0).length < 2
+                  }
+                  onClick={async () => {
+                    const cleanOptions = pollOptions.map((o) => o.trim()).filter(Boolean);
+                    if (!pollQuestion.trim() || cleanOptions.length < 2) return;
+                    setPollSubmitting(true);
+                    try {
+                      await onCreatePoll({
+                        question: pollQuestion.trim(),
+                        options: cleanOptions,
+                        isMultipleChoice: pollMultiple,
+                        isAnonymous: pollAnonymous,
+                      });
+                      setPollQuestion("");
+                      setPollOptions(["", ""]);
+                      setPollMultiple(false);
+                      setPollAnonymous(false);
+                      setPollOpen(false);
+                    } catch (err) {
+                      useUiStore
+                        .getState()
+                        .showToast(
+                          err instanceof Error ? err.message : "Failed to create poll",
+                          "error",
+                        );
+                    } finally {
+                      setPollSubmitting(false);
+                    }
+                  }}
+                  className="h-7 px-3 text-xs"
+                >
+                  Create Poll
+                </Button>
+              </div>
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-2 pt-2 mt-1 flex-nowrap min-w-0">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                aria-label="Attach files"
+                title="Attach files (max 10MB, up to 5 files)"
+                data-testid="attachment-button"
+                disabled={!workspaceId || pendingAttachments.length >= MAX_ATTACHMENTS_PER_MESSAGE}
+                onClick={() => fileInputRef.current?.click()}
+                className="relative w-8 h-8 rounded-full bg-subtle hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-text flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
+              >
+                <Paperclip className="h-4 w-4" />
+                {pendingAttachments.length > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-semibold leading-4 text-center tabular-nums">
+                    {pendingAttachments.length}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                aria-label="Insert emoji"
+                title="Insert emoji"
+                onClick={() => {
+                  setGifPickerOpen(false);
+                  setEmojiPickerOpen((o) => !o);
+                }}
+                className="w-8 h-8 rounded-full bg-subtle hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-text flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
+              >
+                <Smile className="h-4 w-4" />
+              </button>
+              {workspaceId && (
+                <button
+                  type="button"
+                  aria-label="Insert GIF"
+                  title="Insert GIF"
+                  onClick={() => {
+                    setEmojiPickerOpen(false);
+                    setGifPickerOpen((o) => !o);
+                  }}
+                  className="px-2.5 h-8 rounded-full bg-subtle hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-text font-mono text-[12px] font-medium flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
+                >
+                  GIF
                 </button>
               )}
-            </div>
-            <div className="flex items-center justify-between pt-1">
-              <div className="flex items-center gap-3 text-[11px] text-[var(--text-secondary)]">
-                <label className="flex items-center gap-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={pollMultiple}
-                    onChange={(e) => setPollMultiple(e.target.checked)}
-                  />
-                  Multiple choice
-                </label>
-                <label className="flex items-center gap-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={pollAnonymous}
-                    onChange={(e) => setPollAnonymous(e.target.checked)}
-                  />
-                  Anonymous
-                </label>
-              </div>
-              <Button
+              <button
                 type="button"
-                size="sm"
-                disabled={
-                  pollSubmitting ||
-                  !pollQuestion.trim() ||
-                  pollOptions.filter((o) => o.trim().length > 0).length < 2
-                }
-                onClick={async () => {
-                  const cleanOptions = pollOptions.map((o) => o.trim()).filter(Boolean);
-                  if (!pollQuestion.trim() || cleanOptions.length < 2) return;
-                  setPollSubmitting(true);
-                  try {
-                    await onCreatePoll({
-                      question: pollQuestion.trim(),
-                      options: cleanOptions,
-                      isMultipleChoice: pollMultiple,
-                      isAnonymous: pollAnonymous,
-                    });
-                    setPollQuestion("");
-                    setPollOptions(["", ""]);
-                    setPollMultiple(false);
-                    setPollAnonymous(false);
-                    setPollOpen(false);
-                  } catch (err) {
-                    useUiStore
-                      .getState()
-                      .showToast(
-                        err instanceof Error ? err.message : "Failed to create poll",
-                        "error",
-                      );
-                  } finally {
-                    setPollSubmitting(false);
-                  }
-                }}
-                className="h-7 px-3 text-xs"
+                aria-label="Mention someone"
+                title="Mention (@user, @channel, @here)"
+                onClick={triggerMentionAutocomplete}
+                className="w-8 h-8 rounded-full bg-subtle hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-text flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
               >
-                Create Poll
-              </Button>
-            </div>
-          </div>
-        )}
-        <div className="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-[var(--border-hairline)] overflow-x-auto flex-nowrap min-w-0">
-          <div className="flex items-center gap-1 shrink-0">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-label="Attach files"
-              title="Attach files (max 10MB, up to 5 files)"
-              data-testid="attachment-button"
-              disabled={!workspaceId || pendingAttachments.length >= MAX_ATTACHMENTS_PER_MESSAGE}
-              onClick={() => fileInputRef.current?.click()}
-              className="min-h-[40px] sm:min-h-0 h-7 px-2 text-xs gap-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0"
-            >
-              <Paperclip className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline font-mono text-[11px]">
-                Attach ({pendingAttachments.length}/{MAX_ATTACHMENTS_PER_MESSAGE})
-              </span>
-            </Button>
-            {onCreatePoll && (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setPollOpen((o) => !o)}
-                className="min-h-[40px] sm:min-h-0 h-7 px-2 text-xs gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 whitespace-nowrap"
-              >
-                <BarChart3 className="h-3.5 w-3.5" />
-                <span>+ Create Poll</span>
-              </Button>
-            )}
-            <div className="relative shrink-0">
-              <Button
+                <AtSign className="h-4 w-4" />
+              </button>
+              {onCreatePoll && (
+                <button
+                  type="button"
+                  aria-label="Create Poll"
+                  title="Create Poll"
+                  onClick={() => setPollOpen((o) => !o)}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0 ${
+                    pollOpen
+                      ? "bg-[var(--accent-primary-soft)] text-primary"
+                      : "bg-subtle hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-text"
+                  }`}
+                >
+                  <BarChart3 className="h-4 w-4" />
+                </button>
+              )}
+              <button
                 ref={privacyButtonRef}
                 type="button"
-                size="sm"
-                variant={isOneTimeView || ephemeralTtlSeconds ? "secondary" : "ghost"}
                 aria-label="Secret and ephemeral message options"
                 aria-expanded={privacyPopoverOpen}
                 aria-haspopup="dialog"
                 title="Secret & Ephemeral Send"
                 onClick={() => setPrivacyPopoverOpen((o) => !o)}
-                className="min-h-[40px] sm:min-h-0 h-7 px-2 text-xs gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 whitespace-nowrap"
+                className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0 ${
+                  isOneTimeView || ephemeralTtlSeconds
+                    ? "bg-[var(--accent-primary-soft)] text-primary"
+                    : "bg-subtle hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-text"
+                }`}
               >
-                <Lock className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">
-                  {isOneTimeView
-                    ? "One-Time Secret"
-                    : ephemeralTtlSeconds === 3600
-                      ? "1h TTL"
-                      : ephemeralTtlSeconds === 86400
-                        ? "24h TTL"
-                        : ephemeralTtlSeconds === 604800
-                          ? "7d TTL"
-                          : ephemeralTtlSeconds === 60
-                            ? "1m TTL"
-                            : "Privacy"}
+                <Lock className="h-4 w-4" />
+              </button>
+              <span className="hidden sm:inline-flex items-center gap-1 text-[12px] text-muted pl-1.5">
+                Type <kbd className="font-mono px-1 py-0.2 rounded bg-subtle text-[11px]">@</kbd> or{" "}
+                <kbd className="font-mono px-1 py-0.2 rounded bg-subtle text-[11px]">/</kbd>
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {cooldownSeconds > 0 ? (
+                <span className="text-[11.5px] text-warning font-medium tabular-nums">
+                  Slow mode: {cooldownSeconds}s
                 </span>
-              </Button>
+              ) : (
+                <span className="hidden md:inline text-[12px] text-muted">
+                  <kbd className="font-mono">Enter</kbd> to send
+                </span>
+              )}
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  aria-label="Send message"
+                  title="Send message"
+                  disabled={!canSend}
+                  onClick={handleSubmit}
+                  className="w-9 h-9 rounded-full bg-primary hover:bg-primary-hover text-primary-foreground shadow-sm flex items-center justify-center transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
+                >
+                  {hasUploadingAttachment ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <ArrowUp className="h-4 w-4" />
+                  )}
+                </button>
+                {onScheduleMessage && (
+                  <button
+                    ref={scheduleButtonRef}
+                    type="button"
+                    aria-label="Send options"
+                    title="Schedule message"
+                    disabled={!canSend}
+                    onClick={() => setScheduleMenuOpen((o) => !o)}
+                    className="w-7 h-8 rounded-full bg-subtle hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-text flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
+                  >
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label="Mention someone"
-              title="Mention (@user, @channel, @here)"
-              onClick={triggerMentionAutocomplete}
-              className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 h-7 w-7 shrink-0"
-            >
-              <AtSign className="h-4 w-4" />
-            </Button>
-
-            {workspaceId && (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                aria-label="Insert GIF"
-                title="Insert GIF"
-                onClick={() => {
-                  setEmojiPickerOpen(false);
-                  setGifPickerOpen((o) => !o);
-                }}
-                className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 h-7 px-1.5 text-[11px] font-bold tracking-tight shrink-0"
-              >
-                GIF
-              </Button>
-            )}
-
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label="Insert emoji"
-              title="Insert emoji"
-              onClick={() => {
-                setGifPickerOpen(false);
-                setEmojiPickerOpen((o) => !o);
-              }}
-              className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 h-7 w-7 shrink-0"
-            >
-              <Smile className="h-4 w-4" />
-            </Button>
-
-            <div className="relative flex items-center shrink-0">
-              <Button
-                type="button"
-                size="sm"
-                aria-label="Send message"
-                disabled={!canSend}
-                isLoading={hasUploadingAttachment}
-                onClick={handleSubmit}
-                className={`gap-1.5 min-h-[40px] sm:min-h-0 h-7 px-3 text-xs shrink-0 ${onScheduleMessage ? "rounded-r-none" : ""}`}
-              >
-                {!hasUploadingAttachment && <Send className="h-3.5 w-3.5" />}
-                <span>{cooldownSeconds > 0 ? `Slow mode: ${cooldownSeconds}s` : "Send"}</span>
-              </Button>
-              {onScheduleMessage && (
+          {scheduleModalOpen && onScheduleMessage && (
+            <div className="mt-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5 text-primary" />
+                  Schedule message
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setScheduleModalOpen(false)}
+                  className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <input
+                type="datetime-local"
+                aria-label="Schedule date and time"
+                value={scheduleDateTime}
+                onChange={(e) => setScheduleDateTime(e.target.value)}
+                className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
+              />
+              <div className="flex justify-end gap-2">
                 <Button
                   type="button"
                   size="sm"
-                  aria-label="Send options"
-                  disabled={!canSend}
-                  onClick={() => setScheduleMenuOpen((o) => !o)}
-                  className="min-h-[40px] sm:min-h-0 h-7 px-2 sm:px-1.5 rounded-l-none border-l border-primary-foreground/25 shrink-0"
+                  variant="ghost"
+                  onClick={() => setScheduleModalOpen(false)}
+                  className="h-7 text-xs"
                 >
-                  <ChevronDown className="h-3.5 w-3.5" />
+                  Cancel
                 </Button>
-              )}
-              {scheduleMenuOpen && onScheduleMessage && (
-                <div className="absolute bottom-9 right-0 z-30 w-44 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1 shadow-lg">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setScheduleMenuOpen(false);
-                      const defaultTime = new Date(Date.now() + 15 * 60 * 1000);
-                      const localIso = new Date(
-                        defaultTime.getTime() - defaultTime.getTimezoneOffset() * 60000,
-                      )
-                        .toISOString()
-                        .slice(0, 16);
-                      setScheduleDateTime(localIso);
-                      setScheduleModalOpen(true);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                  >
-                    <Clock className="h-3.5 w-3.5 text-primary" />
-                    <span>Schedule message</span>
-                  </button>
-                </div>
-              )}
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={scheduleSubmitting || !scheduleDateTime || !body.trim()}
+                  onClick={async () => {
+                    if (!scheduleDateTime || !body.trim()) return;
+                    const parsed = new Date(scheduleDateTime);
+                    if (Number.isNaN(parsed.getTime())) {
+                      useUiStore
+                        .getState()
+                        .showToast("Please choose a valid date and time", "error");
+                      return;
+                    }
+                    setScheduleSubmitting(true);
+                    try {
+                      await onScheduleMessage(body.trim(), parsed.toISOString());
+                      editor?.commands.clearContent(true);
+                      setScheduleModalOpen(false);
+                    } catch (err) {
+                      useUiStore
+                        .getState()
+                        .showToast(
+                          err instanceof Error ? err.message : "Failed to schedule message",
+                          "error",
+                        );
+                    } finally {
+                      setScheduleSubmitting(false);
+                    }
+                  }}
+                  className="h-7 text-xs"
+                >
+                  Schedule
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
-        {scheduleModalOpen && onScheduleMessage && (
-          <div className="mt-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
-                <Clock className="h-3.5 w-3.5 text-primary" />
-                Schedule message
-              </span>
-              <button
-                type="button"
-                onClick={() => setScheduleModalOpen(false)}
-                className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <input
-              type="datetime-local"
-              aria-label="Schedule date and time"
-              value={scheduleDateTime}
-              onChange={(e) => setScheduleDateTime(e.target.value)}
-              className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
-            />
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setScheduleModalOpen(false)}
-                className="h-7 text-xs"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                disabled={scheduleSubmitting || !scheduleDateTime || !body.trim()}
-                onClick={async () => {
-                  if (!scheduleDateTime || !body.trim()) return;
-                  const parsed = new Date(scheduleDateTime);
-                  if (Number.isNaN(parsed.getTime())) {
-                    useUiStore.getState().showToast("Please choose a valid date and time", "error");
-                    return;
-                  }
-                  setScheduleSubmitting(true);
-                  try {
-                    await onScheduleMessage(body.trim(), parsed.toISOString());
-                    editor?.commands.clearContent(true);
-                    setScheduleModalOpen(false);
-                  } catch (err) {
-                    useUiStore
-                      .getState()
-                      .showToast(
-                        err instanceof Error ? err.message : "Failed to schedule message",
-                        "error",
-                      );
-                  } finally {
-                    setScheduleSubmitting(false);
-                  }
-                }}
-                className="h-7 text-xs"
-              >
-                Schedule
-              </Button>
-            </div>
+        {/* Below-Card Typing Indicator, Character Count & Shift+Enter Hint */}
+        <div className="flex items-center justify-between gap-2 px-1.5 pt-1.5 min-h-[20px] text-[11.5px] text-muted">
+          <div aria-live="polite" className="flex items-center gap-2 min-w-0 truncate">
+            {typingSummary && (
+              <>
+                <span className="inline-flex items-center gap-0.5 shrink-0" aria-hidden="true">
+                  <span className="w-1.5 h-1.5 rounded-full bg-primary typing-dot-1" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-primary typing-dot-2" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-primary typing-dot-3" />
+                </span>
+                <span className="truncate">{typingSummary}</span>
+              </>
+            )}
           </div>
-        )}
+          <div className="flex items-center gap-3 shrink-0">
+            {(trimmedLength > 0 || overLimit) && (
+              <span
+                className={`tabular-nums ${
+                  overLimit
+                    ? "text-danger font-semibold"
+                    : body.length >= NEAR_LIMIT_THRESHOLD
+                      ? "text-warning font-medium"
+                      : "text-muted"
+                }`}
+              >
+                {trimmedLength.toLocaleString()} / {MAX_MESSAGE_BODY_LENGTH.toLocaleString()}
+              </span>
+            )}
+            <span className="hidden sm:inline">
+              <kbd className="font-mono">Shift + Enter</kbd> for new line
+            </span>
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -341,6 +341,16 @@
   outline: none;
 }
 
+.tiptap-composer-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  font-family: var(--font-display);
+  font-style: italic;
+  color: var(--muted);
+}
+
 .tiptap-composer-editor [data-type="mention"] {
   background-color: var(--accent-primary-soft);
   color: var(--accent-primary);
