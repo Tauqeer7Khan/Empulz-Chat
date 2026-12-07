@@ -589,7 +589,7 @@ export function WorkspaceSettingsView() {
   ];
 
   return (
-    <div className="flex flex-1 overflow-hidden min-h-0 bg-[var(--bg-canvas)] text-[var(--text-primary)] select-text">
+    <div className="flex flex-1 overflow-hidden min-h-0 paper-canvas bg-[var(--bg-canvas)] text-[var(--text-primary)] select-text">
       <div className="hidden sm:flex h-full shrink-0">
         <WorkspaceRail workspaces={workspaces} activeWorkspaceId={workspaceId} />
       </div>
@@ -606,16 +606,16 @@ export function WorkspaceSettingsView() {
               <span>Back to {activeWorkspace.name}</span>
             </Link>
             <div className="h-4 w-px bg-[var(--border-hairline)] shrink-0" />
-            <h1 className="text-[14.5px] font-semibold text-[var(--text-primary)] flex items-center gap-2 truncate">
+            <h1 className="font-display text-[17px] font-semibold text-[var(--text-primary)] flex items-center gap-2 truncate">
               <span className="truncate">{activeWorkspace.name} Settings</span>
-              <span className="hidden md:inline-block px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/25 font-mono text-[11px] text-indigo-500 dark:text-indigo-300">
+              <span className="hidden md:inline-block px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] border border-primary/25 font-mono text-[11px] text-primary">
                 /w/{activeWorkspace.slug}/settings
               </span>
             </h1>
           </div>
 
           <span className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)] uppercase tracking-wider font-mono font-semibold shrink-0">
-            <Shield className="h-3 w-3 text-emerald-500 dark:text-emerald-400" aria-hidden="true" />
+            <Shield className="h-3 w-3 text-forest" aria-hidden="true" />
             Your role: {myRole}
           </span>
         </header>
@@ -624,7 +624,7 @@ export function WorkspaceSettingsView() {
           {actionError && (
             <div
               role="alert"
-              className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-sm"
+              className="p-3 rounded-lg bg-[var(--status-danger-soft)] border border-danger/30 text-danger text-sm"
             >
               {actionError}
             </div>
@@ -633,7 +633,7 @@ export function WorkspaceSettingsView() {
           {githubConnectedBanner && (
             <div
               role="status"
-              className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-sm flex items-center justify-between gap-2"
+              className="p-3 rounded-lg bg-forest-soft border border-forest/30 text-forest text-sm flex items-center justify-between gap-2"
             >
               <span>GitHub account connected successfully.</span>
               <Button
@@ -650,7 +650,7 @@ export function WorkspaceSettingsView() {
           {googleConnectedBanner && (
             <div
               role="status"
-              className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-sm flex items-center justify-between gap-2"
+              className="p-3 rounded-lg bg-forest-soft border border-forest/30 text-forest text-sm flex items-center justify-between gap-2"
             >
               <span>Google Calendar connected successfully.</span>
               <Button
@@ -681,7 +681,7 @@ export function WorkspaceSettingsView() {
                   onClick={() => setActiveTab(t.id)}
                   className={`inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] sm:min-h-0 rounded-lg text-[13px] font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                     activeTab === t.id
-                      ? "bg-indigo-600 text-white shadow-xs"
+                      ? "bg-primary text-primary-foreground shadow-xs"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                   }`}
                 >
@@ -738,13 +738,13 @@ export function WorkspaceSettingsView() {
                     <div className="text-[11px] text-[var(--text-muted)]">Workspace Members</div>
                   </div>
                   <div className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)]">
-                    <div className="text-xl font-bold font-mono text-emerald-500 dark:text-emerald-400 tabular-nums">
+                    <div className="text-xl font-bold font-mono text-forest tabular-nums">
                       {onlineCount}
                     </div>
                     <div className="text-[11px] text-[var(--text-muted)]">Online Now</div>
                   </div>
                   <div className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)]">
-                    <div className="text-xl font-bold font-mono text-indigo-500 dark:text-indigo-400 tabular-nums">
+                    <div className="text-xl font-bold font-mono text-primary tabular-nums">
                       {allChannels.length}
                     </div>
                     <div className="text-[11px] text-[var(--text-muted)]">Channels</div>
@@ -752,8 +752,8 @@ export function WorkspaceSettingsView() {
                 </div>
               </div>
 
-              <div className="p-5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-4">
-                <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+              <div className="p-5 rounded-[var(--radius-card)] bg-surface border border-[var(--border-hairline)] shadow-sm space-y-4">
+                <h2 className="font-display text-[17px] font-semibold text-[var(--text-primary)]">
                   Storage &amp; Governance
                 </h2>
                 <div className="space-y-2 text-[12px] text-[var(--text-secondary)]">
@@ -780,13 +780,13 @@ export function WorkspaceSettingsView() {
                 </div>
               ) : membersQuery.isError ? (
                 <div role="alert" className="space-y-2">
-                  <p className="text-sm text-rose-500">Failed to load members.</p>
+                  <p className="text-sm text-danger">Failed to load members.</p>
                   <Button size="sm" variant="outline" onClick={() => membersQuery.refetch()}>
                     Retry
                   </Button>
                 </div>
               ) : (
-                <div className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] overflow-hidden shadow-sm">
+                <div className="rounded-[var(--radius-card)] bg-surface border border-[var(--border-hairline)] overflow-hidden shadow-sm">
                   <div className="px-5 py-4 border-b border-[var(--border-hairline)]">
                     <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
                       Workspace Member Governance
@@ -821,7 +821,7 @@ export function WorkspaceSettingsView() {
                             <tr key={member.id} className="hover:bg-[var(--bg-hover)]">
                               <td className="py-3 px-4">
                                 <div className="flex items-center gap-2.5">
-                                  <div className="w-8 h-8 rounded-lg bg-indigo-600/90 text-white flex items-center justify-center text-xs font-semibold shrink-0">
+                                  <div className="w-8 h-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center text-xs font-semibold shrink-0">
                                     {getInitials(member.displayName)}
                                   </div>
                                   <div className="min-w-0">
@@ -830,19 +830,19 @@ export function WorkspaceSettingsView() {
                                         {member.displayName}
                                       </span>
                                       {isSelf && (
-                                        <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-medium">
+                                        <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[var(--accent-primary-soft)] text-primary font-medium">
                                           You
                                         </span>
                                       )}
                                       {member.guestExpiresAt && (
-                                        <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-medium whitespace-nowrap">
+                                        <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[var(--status-warning-soft)] text-warning border border-warning/30 font-medium whitespace-nowrap">
                                           ⏱️ Expires on{" "}
                                           {new Date(member.guestExpiresAt).toLocaleDateString()}
                                         </span>
                                       )}
                                       {member.timeoutUntil &&
                                         new Date(member.timeoutUntil).getTime() > nowMs && (
-                                          <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 font-medium whitespace-nowrap">
+                                          <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-[var(--status-danger-soft)] text-danger border border-danger/30 font-medium whitespace-nowrap">
                                             🔇 Timed Out (until{" "}
                                             {new Date(member.timeoutUntil).toLocaleTimeString([], {
                                               hour: "2-digit",
@@ -868,7 +868,7 @@ export function WorkspaceSettingsView() {
                                     onChange={(e) =>
                                       handleRoleChange(member.id, e.target.value as WorkspaceRole)
                                     }
-                                    className="px-2.5 py-1 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                    className="px-2.5 py-1 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                                   >
                                     {WORKSPACE_ROLES.map((r) => (
                                       <option key={r} value={r}>
@@ -972,7 +972,7 @@ export function WorkspaceSettingsView() {
                                                   setExpiryEditorMemberId(null);
                                                   showToast("Guest expiry updated");
                                                 }}
-                                                className="px-2 py-1 rounded bg-indigo-600 text-white text-xs disabled:opacity-50"
+                                                className="px-2 py-1 rounded bg-primary text-primary-foreground text-xs disabled:opacity-50"
                                               >
                                                 Apply
                                               </button>
@@ -992,7 +992,7 @@ export function WorkspaceSettingsView() {
                                                     setExpiryEditorMemberId(null);
                                                     showToast("Guest expiry cleared");
                                                   }}
-                                                  className="px-2 py-1 rounded text-xs text-rose-500 hover:bg-rose-500/10"
+                                                  className="px-2 py-1 rounded text-xs text-danger hover:bg-[var(--status-danger-soft)]"
                                                 >
                                                   Clear
                                                 </button>
@@ -1064,10 +1064,10 @@ export function WorkspaceSettingsView() {
               )}
 
               {/* Leave Workspace */}
-              <div className="p-4 rounded-xl border border-rose-500/30 bg-rose-500/5 flex flex-wrap items-center justify-between gap-4">
+              <div className="p-4 rounded-[var(--radius-card)] border border-danger/30 bg-[var(--status-danger-soft)] flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1">
                   <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-primary)]">
-                    <ShieldAlert className="h-4 w-4 text-rose-500" />
+                    <ShieldAlert className="h-4 w-4 text-danger" />
                     Leave workspace
                   </div>
                   <p className="text-xs text-[var(--text-muted)]">
@@ -1106,16 +1106,16 @@ export function WorkspaceSettingsView() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <form
                   onSubmit={handleSendEmailInvite}
-                  className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-5 space-y-4 shadow-sm"
+                  className="bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] p-5 space-y-4 shadow-sm"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Mail className="h-4 w-4 text-indigo-500" aria-hidden="true" />
-                      <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+                      <Mail className="h-4 w-4 text-primary" aria-hidden="true" />
+                      <h2 className="font-display text-[17px] font-semibold text-[var(--text-primary)]">
                         Invite by Email
                       </h2>
                     </div>
-                    <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-mono text-[10.5px]">
+                    <span className="px-2 py-0.5 rounded bg-forest-soft text-forest border border-forest/30 font-mono text-[10.5px]">
                       SMTP Dispatcher
                     </span>
                   </div>
@@ -1220,10 +1220,10 @@ export function WorkspaceSettingsView() {
               {createdInviteLink && (
                 <div
                   role="status"
-                  className="p-4 rounded-xl border border-indigo-500/40 bg-indigo-500/10 space-y-2"
+                  className="p-4 rounded-xl border border-primary/40 bg-[var(--accent-primary-soft)] space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-300">
+                    <span className="text-xs font-semibold text-primary">
                       Invite created — copy it now, it won&apos;t be shown again.
                     </span>
                     <Button
@@ -1282,10 +1282,10 @@ export function WorkspaceSettingsView() {
                               <span
                                 className={`px-2 py-0.5 rounded font-mono font-medium ${
                                   isActive
-                                    ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300"
+                                    ? "bg-[var(--accent-primary-soft)] text-primary"
                                     : isAccepted
-                                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                                      : "bg-rose-500/15 text-rose-600 dark:text-rose-300"
+                                      ? "bg-forest-soft text-forest"
+                                      : "bg-[var(--status-danger-soft)] text-danger"
                                 }`}
                               >
                                 {isAccepted
@@ -1329,12 +1329,12 @@ export function WorkspaceSettingsView() {
               {/* GitHub Card */}
               <div
                 data-testid="integration-github"
-                className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-5 space-y-4 shadow-sm"
+                className="bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] p-5 space-y-4 shadow-sm"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-700 flex items-center justify-center shrink-0">
-                      <GitBranch className="h-5 w-5 text-indigo-400" />
+                    <div className="w-10 h-10 rounded-xl bg-subtle border border-[var(--border-hairline)] flex items-center justify-center shrink-0">
+                      <GitBranch className="h-5 w-5 text-primary" />
                     </div>
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1346,7 +1346,7 @@ export function WorkspaceSettingsView() {
                             Not configured on server
                           </span>
                         ) : githubStatusQuery.data?.connected ? (
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-medium">
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-forest-soft border border-forest/30 text-forest font-medium">
                             Connected as @{githubStatusQuery.data.externalUsername}
                           </span>
                         ) : githubStatusQuery.isSuccess ? (
@@ -1433,7 +1433,7 @@ export function WorkspaceSettingsView() {
                           value={feedRepo}
                           onChange={(e) => setFeedRepo(e.target.value)}
                           placeholder="facebook/react"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                         />
                       </label>
 
@@ -1446,7 +1446,7 @@ export function WorkspaceSettingsView() {
                           aria-label="Target channel for GitHub feed"
                           value={effectiveFeedChannelId}
                           onChange={(e) => setFeedChannelId(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                         >
                           {joinedChannels.map((ch) => (
                             <option key={ch.id} value={ch.id}>
@@ -1473,15 +1473,12 @@ export function WorkspaceSettingsView() {
                   )}
 
                   {feedSuccessMessage && (
-                    <p
-                      role="status"
-                      className="text-xs text-emerald-700 dark:text-emerald-300 font-medium"
-                    >
+                    <p role="status" className="text-xs text-forest font-medium">
                       {feedSuccessMessage}
                     </p>
                   )}
                   {feedErrorMessage && (
-                    <p role="alert" className="text-xs text-rose-500">
+                    <p role="alert" className="text-xs text-danger">
                       {feedErrorMessage}
                     </p>
                   )}
@@ -1491,12 +1488,12 @@ export function WorkspaceSettingsView() {
               {/* Google Calendar Card */}
               <div
                 data-testid="integration-google-calendar"
-                className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-5 flex flex-col justify-between gap-4 shadow-sm"
+                className="bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] p-5 flex flex-col justify-between gap-4 shadow-sm"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-start gap-3 max-w-xl">
-                    <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center shrink-0">
-                      <Calendar className="h-5 w-5 text-indigo-500 dark:text-indigo-400" />
+                    <div className="w-10 h-10 rounded-xl bg-[var(--accent-primary-soft)] border border-primary/30 flex items-center justify-center shrink-0">
+                      <Calendar className="h-5 w-5 text-primary" />
                     </div>
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1508,7 +1505,7 @@ export function WorkspaceSettingsView() {
                             Not configured on server
                           </span>
                         ) : googleStatusQuery.data?.connected ? (
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-medium">
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-forest-soft border border-forest/30 text-forest font-medium">
                             Connected as {googleStatusQuery.data.accountEmail ?? "Google account"}
                           </span>
                         ) : googleStatusQuery.isSuccess ? (
@@ -1570,12 +1567,12 @@ export function WorkspaceSettingsView() {
               {/* Google Drive Link Previews Card */}
               <div
                 data-testid="integration-google-drive"
-                className="lg:col-span-2 bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-5 space-y-4 shadow-sm"
+                className="lg:col-span-2 bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] p-5 space-y-4 shadow-sm"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center shrink-0">
-                      <HardDrive className="h-5 w-5 text-blue-500 dark:text-blue-400" />
+                    <div className="w-10 h-10 rounded-xl bg-[var(--status-info-soft)] border border-info/30 flex items-center justify-center shrink-0">
+                      <HardDrive className="h-5 w-5 text-info" />
                     </div>
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1583,11 +1580,11 @@ export function WorkspaceSettingsView() {
                           Google Drive Link Previews
                         </span>
                         {gdriveStatusQuery.data?.configured ? (
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-medium">
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-forest-soft border border-forest/30 text-forest font-medium">
                             API Key Configured
                           </span>
                         ) : (
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-600 dark:text-indigo-300 font-medium">
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent-primary-soft)] border border-primary/30 text-primary font-medium">
                             OpenGraph Public Fallback
                           </span>
                         )}
@@ -1609,8 +1606,8 @@ export function WorkspaceSettingsView() {
                     Configuration Instructions
                   </p>
                   <p>
-                    Set <code className="font-mono text-indigo-400">GOOGLE_DRIVE_API_KEY</code> on
-                    the API &amp; worker runtime to enrich Drive metadata, thumbnails, and icons via
+                    Set <code className="font-mono text-primary">GOOGLE_DRIVE_API_KEY</code> on the
+                    API &amp; worker runtime to enrich Drive metadata, thumbnails, and icons via
                     Google Drive API v3. Without an API key, publicly shared Google Docs/Drive links
                     still unfurl via SSRF-safe OpenGraph fallback.
                   </p>
@@ -1644,10 +1641,10 @@ export function WorkspaceSettingsView() {
           {activeTab === "data-management" && canManageInvites && (
             <div className="space-y-6">
               {workspaceId && <WorkspaceImporterCard workspaceId={workspaceId} />}
-              <section className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] p-6 space-y-4">
+              <section className="rounded-[var(--radius-card)] bg-surface border border-[var(--border-hairline)] p-6 shadow-sm space-y-4">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                    <h2 className="font-display text-lg font-semibold text-[var(--text-primary)]">
                       Workspace Data Export
                     </h2>
                     <p className="text-xs text-[var(--text-secondary)] mt-1">
@@ -1693,7 +1690,7 @@ export function WorkspaceSettingsView() {
                           : ""}
                       </p>
                       {workspaceExportQuery.data.errorMessage && (
-                        <p className="text-rose-500">{workspaceExportQuery.data.errorMessage}</p>
+                        <p className="text-danger">{workspaceExportQuery.data.errorMessage}</p>
                       )}
                     </div>
 
@@ -1702,7 +1699,7 @@ export function WorkspaceSettingsView() {
                         <a
                           href={workspaceExportQuery.data.downloadUrl}
                           download
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-colors"
                         >
                           <Download className="h-3.5 w-3.5" />
                           Download Archive

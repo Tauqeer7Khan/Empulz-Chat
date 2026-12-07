@@ -9,6 +9,7 @@ import {
 } from "../../lib/governance-api";
 import { listRoles, workspaceKeys } from "../../lib/workspace-api";
 import { Button } from "../ui/button";
+import { SETTINGS_CARD_CLASS, SETTINGS_INPUT_CLASS } from "./settings-styles";
 
 export interface DomainRulesCardProps {
   workspaceId: string;
@@ -89,13 +90,13 @@ export function DomainRulesCard({ workspaceId }: DomainRulesCardProps) {
   return (
     <section
       aria-label="Email domain auto-join rules"
-      className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-5 space-y-4 shadow-sm"
+      className={`${SETTINGS_CARD_CLASS} space-y-4`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Globe className="h-4 w-4 text-indigo-500" aria-hidden="true" />
-            <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+            <Globe className="h-4 w-4 text-primary" aria-hidden="true" />
+            <h2 className="font-display text-[17px] font-semibold text-[var(--text-primary)]">
               Email Domain Auto-Join
             </h2>
           </div>
@@ -119,7 +120,7 @@ export function DomainRulesCard({ workspaceId }: DomainRulesCardProps) {
             value={domainInput}
             onChange={(e) => setDomainInput(e.target.value)}
             placeholder="mycompany.com"
-            className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className={SETTINGS_INPUT_CLASS}
           />
         </div>
 
@@ -134,7 +135,7 @@ export function DomainRulesCard({ workspaceId }: DomainRulesCardProps) {
             id="domain-rule-role"
             value={defaultRoleId}
             onChange={(e) => setDefaultRoleId(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className={SETTINGS_INPUT_CLASS}
           >
             <option value="">Standard member</option>
             {roles.map((r) => (
@@ -169,7 +170,7 @@ export function DomainRulesCard({ workspaceId }: DomainRulesCardProps) {
       </form>
 
       {errorMessage && (
-        <p role="alert" className="text-xs text-rose-500">
+        <p role="alert" className="text-xs text-danger">
           {errorMessage}
         </p>
       )}
@@ -210,7 +211,7 @@ export function DomainRulesCard({ workspaceId }: DomainRulesCardProps) {
                   }
                   className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
                     rule.autoJoinEnabled
-                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                      ? "bg-forest-soft text-forest border-forest/30"
                       : "bg-[var(--bg-elevated)] text-[var(--text-muted)] border-[var(--border-hairline)]"
                   }`}
                 >
@@ -238,7 +239,7 @@ export function DomainRulesCard({ workspaceId }: DomainRulesCardProps) {
                     aria-label={`Delete domain rule ${rule.domain}`}
                     onClick={() => setConfirmDeleteId(rule.id)}
                   >
-                    <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                    <Trash2 className="h-3.5 w-3.5 text-danger" />
                   </Button>
                 )}
               </div>

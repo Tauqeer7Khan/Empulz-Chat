@@ -110,13 +110,13 @@ export function WebhooksSettingsTab({ workspaceId, channels }: WebhooksSettingsT
 
   return (
     <section aria-label="Incoming Webhooks" className="space-y-4">
-      <div className="p-5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-4">
+      <div className="p-5 rounded-[var(--radius-card)] bg-surface border border-[var(--border-hairline)] shadow-sm flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-start gap-3">
-          <div className="h-9 w-9 rounded-lg bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center text-indigo-400 shrink-0">
+          <div className="h-9 w-9 rounded-lg bg-[var(--accent-primary-soft)] border border-primary/25 flex items-center justify-center text-primary shrink-0">
             <Webhook className="h-4 w-4" />
           </div>
           <div>
-            <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+            <h2 className="font-display text-[17px] font-semibold text-[var(--text-primary)]">
               Incoming Webhooks ({webhooks.length})
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
@@ -140,7 +140,7 @@ export function WebhooksSettingsTab({ workspaceId, channels }: WebhooksSettingsT
         </Button>
       </div>
 
-      <div className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] overflow-hidden">
+      <div className="rounded-[var(--radius-card)] bg-surface border border-[var(--border-hairline)] overflow-hidden shadow-sm">
         {webhooksQuery.isLoading ? (
           <div className="p-8 text-center text-sm text-[var(--text-muted)]">
             Loading webhooks...
@@ -162,7 +162,7 @@ export function WebhooksSettingsTab({ workspaceId, channels }: WebhooksSettingsT
                     <span className="text-sm font-semibold text-[var(--text-primary)]">
                       {wh.name}
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/20 font-mono text-[11px] text-indigo-400">
+                    <span className="px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] border border-primary/20 font-mono text-[11px] text-primary">
                       #{channelNameById.get(wh.channelId) ?? "channel"}
                     </span>
                     <span className="px-2 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-muted)]">
@@ -185,7 +185,7 @@ export function WebhooksSettingsTab({ workspaceId, channels }: WebhooksSettingsT
                     onClick={() => toggleMutation.mutate({ id: wh.id, isActive: !wh.isActive })}
                     className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold border cursor-pointer transition-colors ${
                       wh.isActive
-                        ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-400"
+                        ? "bg-forest-soft border-forest/30 text-forest"
                         : "bg-[var(--bg-canvas)] border-[var(--border-hairline)] text-[var(--text-muted)]"
                     }`}
                   >
@@ -199,7 +199,7 @@ export function WebhooksSettingsTab({ workspaceId, channels }: WebhooksSettingsT
                     aria-label={`Delete ${wh.name}`}
                     disabled={deleteMutation.isPending}
                     onClick={() => deleteMutation.mutate(wh.id)}
-                    className="text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 h-8 px-2"
+                    className="text-danger hover:opacity-80 hover:bg-[var(--status-danger-soft)] h-8 px-2"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
@@ -315,7 +315,7 @@ export function WebhooksSettingsTab({ workspaceId, channels }: WebhooksSettingsT
 
           {createdTokenModal && (
             <div className="space-y-4">
-              <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-600 dark:text-amber-300 font-medium">
+              <div className="p-3 rounded-lg bg-[var(--status-warning-soft)] border border-warning/30 text-xs text-warning font-medium">
                 Copy this webhook URL now. You won&apos;t be able to see it again!
               </div>
 

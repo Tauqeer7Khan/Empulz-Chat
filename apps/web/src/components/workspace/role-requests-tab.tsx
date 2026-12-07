@@ -150,7 +150,7 @@ export function RoleRequestsTab({ workspaceId }: RoleRequestsTabProps) {
               type="checkbox"
               checked={roleMentionable}
               onChange={(e) => setRoleMentionable(e.target.checked)}
-              className="rounded border-[var(--border-subtle)] text-indigo-600"
+              className="rounded border-[var(--border-subtle)] text-primary"
             />
             <span>Mentionable (@role)</span>
           </label>
@@ -189,11 +189,11 @@ export function RoleRequestsTab({ workspaceId }: RoleRequestsTabProps) {
       </div>
 
       {/* Pending Role Requests Moderation Queue */}
-      <div className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] overflow-hidden">
+      <div className="rounded-[var(--radius-card)] bg-surface border border-[var(--border-hairline)] overflow-hidden shadow-sm">
         <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <ShieldCheck className="h-4 w-4 text-indigo-400" />
-            <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
+            <ShieldCheck className="h-4 w-4 text-primary" />
+            <h3 className="font-display text-[17px] font-semibold text-[var(--text-primary)]">
               Pending Role Requests ({pendingRequests.length})
             </h3>
           </div>
@@ -218,7 +218,7 @@ export function RoleRequestsTab({ workspaceId }: RoleRequestsTabProps) {
                   className="p-4 flex flex-wrap items-center justify-between gap-4 hover:bg-[var(--bg-hover)]/40 transition-colors"
                 >
                   <div className="flex items-start gap-3 min-w-0">
-                    <div className="h-9 w-9 rounded-full bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 flex items-center justify-center text-xs font-bold shrink-0">
+                    <div className="h-9 w-9 rounded-full bg-[var(--accent-primary-soft)] border border-primary/30 text-primary flex items-center justify-center text-xs font-bold shrink-0">
                       {getInitials(req.userDisplayName)}
                     </div>
                     <div className="min-w-0 space-y-1">
@@ -257,7 +257,7 @@ export function RoleRequestsTab({ workspaceId }: RoleRequestsTabProps) {
                       onClick={() =>
                         reviewMutation.mutate({ requestId: req.id, action: "approve" })
                       }
-                      className="bg-emerald-600 hover:bg-emerald-500 text-white gap-1.5 h-8 text-xs"
+                      className="bg-forest hover:opacity-90 text-primary-foreground gap-1.5 h-8 text-xs"
                     >
                       {isBusy ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -272,7 +272,7 @@ export function RoleRequestsTab({ workspaceId }: RoleRequestsTabProps) {
                       variant="outline"
                       disabled={isBusy}
                       onClick={() => reviewMutation.mutate({ requestId: req.id, action: "reject" })}
-                      className="border-rose-500/40 text-rose-500 hover:bg-rose-500/10 gap-1.5 h-8 text-xs"
+                      className="border-danger/40 text-danger hover:bg-[var(--status-danger-soft)] gap-1.5 h-8 text-xs"
                     >
                       {isBusy ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
