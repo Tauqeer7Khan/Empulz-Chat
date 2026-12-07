@@ -12,7 +12,7 @@ import {
   createSafeStorageKey,
   getDefaultStorageDir,
 } from "../storage/storage-service.js";
-import { LOGIN_DEMO_EMAIL_DOMAIN, LOGIN_DEMO_PERSONAS } from "./personas.js";
+import { LOGIN_DEMO_EMAIL_DOMAIN, LOGIN_DEMO_OWNER } from "./personas.js";
 import { generateArchitectureDiagramPng } from "./png-diagram.js";
 
 export const LOGIN_DEMO_WORKSPACES = [
@@ -40,38 +40,11 @@ const DEVON_EMAIL = `devon${LOGIN_DEMO_EMAIL_DOMAIN}`;
 const DEMO_USERS = [
   {
     id: "01936d00-0000-7000-8000-00000000000a",
-    email: LOGIN_DEMO_PERSONAS[0]!.email,
-    displayName: LOGIN_DEMO_PERSONAS[0]!.displayName,
+    email: LOGIN_DEMO_OWNER.email,
+    displayName: LOGIN_DEMO_OWNER.displayName,
     baseRole: "owner" as const,
     statusEmoji: "⚡",
     statusText: "Shipping Empulz Core",
-    statusSource: "manual" as const,
-  },
-  {
-    id: "01936d00-0000-7000-8000-00000000000b",
-    email: LOGIN_DEMO_PERSONAS[1]!.email,
-    displayName: LOGIN_DEMO_PERSONAS[1]!.displayName,
-    baseRole: "admin" as const,
-    statusEmoji: "📅",
-    statusText: "Architecture review",
-    statusSource: "calendar" as const,
-  },
-  {
-    id: "01936d00-0000-7000-8000-00000000000c",
-    email: LOGIN_DEMO_PERSONAS[2]!.email,
-    displayName: LOGIN_DEMO_PERSONAS[2]!.displayName,
-    baseRole: "member" as const,
-    statusEmoji: "🛡️",
-    statusText: "Triaging #incident-response",
-    statusSource: "manual" as const,
-  },
-  {
-    id: "01936d00-0000-7000-8000-00000000000d",
-    email: LOGIN_DEMO_PERSONAS[3]!.email,
-    displayName: LOGIN_DEMO_PERSONAS[3]!.displayName,
-    baseRole: "member" as const,
-    statusEmoji: "🎧",
-    statusText: "Deep focus",
     statusSource: "manual" as const,
   },
   {
@@ -229,7 +202,7 @@ export async function runLoginDemoSeed(options: LoginDemoSeedOptions = {}): Prom
 
     await client.query("BEGIN");
 
-    // 1. Upsert the 5 demo users (@empulz-demo.invalid)
+    // 1. Upsert the Test Login owner + workspace colleague (@empulz-demo.invalid)
     const userIdsByEmail = new Map<string, string>();
     for (const demoUser of DEMO_USERS) {
       const res = await client.query<{ id: string }>(
@@ -246,13 +219,13 @@ export async function runLoginDemoSeed(options: LoginDemoSeedOptions = {}): Prom
       userIdsByEmail.set(demoUser.email, res.rows[0]!.id);
     }
 
-    const alexId = userIdsByEmail.get(LOGIN_DEMO_PERSONAS[0]!.email)!;
-    const elenaId = userIdsByEmail.get(LOGIN_DEMO_PERSONAS[1]!.email)!;
-    const marcusId = userIdsByEmail.get(LOGIN_DEMO_PERSONAS[2]!.email)!;
-    const priyaId = userIdsByEmail.get(LOGIN_DEMO_PERSONAS[3]!.email)!;
+    const alexId = userIdsByEmail.get(LOGIN_DEMO_OWNER.email)!;
     const devonId = userIdsByEmail.get(DEVON_EMAIL)!;
-    const allFourPersonaIds = [alexId, elenaId, marcusId, priyaId];
-    const allFiveUserIds = [...allFourPersonaIds, devonId];
+    const elenaId = devonId;
+    const marcusId = devonId;
+    const priyaId = devonId;
+    const allFourPersonaIds = [alexId, devonId];
+    const allFiveUserIds = [alexId, devonId];
 
     // Helper for workspace/member/role setup inside RLS tenant context
     const upsertWorkspaceWithRoles = async (
@@ -272,7 +245,8 @@ export async function runLoginDemoSeed(options: LoginDemoSeedOptions = {}): Prom
 
       for (const m of memberSubset) {
         const uid = userIdsByEmail.get(m.email)!;
-        const statusExpires = m.statusSource === "calendar" ? new Date(now + 45 * 60_000) : null;
+        const statusExpires =
+          (m.statusSource as string) === "calendar" ? new Date(now + 45 * 60_000) : null;
         await client.query(
           `INSERT INTO workspace_members (
              workspace_id, user_id, role, custom_status_text, custom_status_emoji, custom_status_source, custom_status_expires_at
@@ -585,24 +559,6 @@ export async function runLoginDemoSeed(options: LoginDemoSeedOptions = {}): Prom
       createdBy: alexId,
       dmHash: makeDmHash(alexId, elenaId),
     });
-    const dmAlexPriyaId = await upsertChannel({
-      id: makeUuid(1, 121),
-      workspaceId: empulzWsId,
-      type: "dm",
-      name: null,
-      topic: null,
-      createdBy: priyaId,
-      dmHash: makeDmHash(alexId, priyaId),
-    });
-    const dmElenaMarcusId = await upsertChannel({
-      id: makeUuid(1, 122),
-      workspaceId: empulzWsId,
-      type: "dm",
-      name: null,
-      topic: null,
-      createdBy: elenaId,
-      dmHash: makeDmHash(elenaId, marcusId),
-    });
     const groupDmId = await upsertChannel({
       id: makeUuid(1, 123),
       workspaceId: empulzWsId,
@@ -626,8 +582,6 @@ export async function runLoginDemoSeed(options: LoginDemoSeedOptions = {}): Prom
     await ensureMembers(empulzWsId, secOpsId, [alexId, elenaId]);
     await ensureMembers(empulzWsId, archivedLegacyId, allFourPersonaIds);
     await ensureMembers(empulzWsId, dmAlexElenaId, [alexId, elenaId]);
-    await ensureMembers(empulzWsId, dmAlexPriyaId, [alexId, priyaId]);
-    await ensureMembers(empulzWsId, dmElenaMarcusId, [elenaId, marcusId]);
     await ensureMembers(empulzWsId, groupDmId, allFourPersonaIds);
 
     // Messages in #engineering (strictly chronological UUIDs & timestamps)
@@ -949,26 +903,6 @@ export async function runLoginDemoSeed(options: LoginDemoSeedOptions = {}): Prom
       body: "Hey Alex — ready to review the Postgres migration plan whenever you have a minute.",
       createdAt: today(20),
     });
-    const dmApLatestId = await upsertMessage({
-      id: makeUuid(1, 1091),
-      workspaceId: empulzWsId,
-      channelId: dmAlexPriyaId,
-      authorId: priyaId,
-      clientMsgId: makeUuid(1, 2091),
-      kind: "user",
-      body: "Sent over the PR link in #engineering!",
-      createdAt: today(18),
-    });
-    const dmEmLatestId = await upsertMessage({
-      id: makeUuid(1, 1092),
-      workspaceId: empulzWsId,
-      channelId: dmElenaMarcusId,
-      authorId: marcusId,
-      clientMsgId: makeUuid(1, 2092),
-      kind: "user",
-      body: "Slow mode threshold on #rust-gateway is holding steady at 15s.",
-      createdAt: today(12),
-    });
     const groupDmLatestId = await upsertMessage({
       id: makeUuid(1, 1093),
       workspaceId: empulzWsId,
@@ -1032,8 +966,6 @@ export async function runLoginDemoSeed(options: LoginDemoSeedOptions = {}): Prom
       [secOpsId, secOpsLatestId, yesterday(2)],
       [archivedLegacyId, archivedLatestId, yesterday(4)],
       [dmAlexElenaId, dmAeLatestId, today(20)],
-      [dmAlexPriyaId, dmApLatestId, today(18)],
-      [dmElenaMarcusId, dmEmLatestId, today(12)],
       [groupDmId, groupDmLatestId, today(8)],
     ];
     for (const [chId, lastMsgId, lastAt] of empulzReadChannels) {

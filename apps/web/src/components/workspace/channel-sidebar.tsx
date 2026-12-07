@@ -1198,24 +1198,27 @@ export function ChannelSidebar({
               <button
                 type="button"
                 aria-label="Toggle microphone"
+                aria-disabled="true"
                 title="Voice and video calls coming soon"
-                className="w-7 h-7 rounded-lg text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
+                className="w-7 h-7 rounded-lg text-[var(--text-secondary)] opacity-50 cursor-not-allowed flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
                 <Mic className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 aria-label="Toggle headphones"
+                aria-disabled="true"
                 title="Voice and video calls coming soon"
-                className="w-7 h-7 rounded-lg text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
+                className="w-7 h-7 rounded-lg text-[var(--text-secondary)] opacity-50 cursor-not-allowed flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
                 <Headphones className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 aria-label="Mute all notifications"
+                aria-disabled="true"
                 title="Voice and video calls coming soon"
-                className="w-7 h-7 rounded-lg text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
+                className="w-7 h-7 rounded-lg text-[var(--text-secondary)] opacity-50 cursor-not-allowed flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
                 <Bell className="w-3.5 h-3.5" aria-hidden="true" />
               </button>

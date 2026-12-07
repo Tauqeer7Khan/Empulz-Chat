@@ -1,4 +1,3 @@
-import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -7,12 +6,7 @@ import { LoginDemoPanel } from "./LoginDemoPanel";
 
 const STATUS_PAYLOAD = {
   enabled: true,
-  roles: [
-    { key: "owner", label: "CEO", description: "Workspace owner" },
-    { key: "admin", label: "Admin", description: "Workspace administrator" },
-    { key: "moderator", label: "Moderator", description: "Channel moderator" },
-    { key: "member", label: "Member", description: "Workspace member" },
-  ],
+  account: { label: "Test Login", description: "For testing only" },
 };
 
 function renderWithRouter(initialEntry = "/login") {
@@ -53,11 +47,10 @@ describe("LoginDemoPanel", () => {
         expect.objectContaining({ method: "GET" }),
       );
     });
-    expect(screen.queryByText(/or 1-click role demo/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /sign in as/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("test-login-button")).not.toBeInTheDocument();
   });
 
-  it("renders all 4 role buttons and concept project footer when enabled", async () => {
+  it("renders a single Test Login button and caption when enabled", async () => {
     global.fetch = vi.fn().mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -67,17 +60,11 @@ describe("LoginDemoPanel", () => {
 
     renderWithRouter();
 
-    expect(await screen.findByText(/or 1-click role demo/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /sign in as ceo/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /sign in as admin/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /sign in as moderator/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /sign in as member/i })).toBeInTheDocument();
-    expect(
-      screen.getByText("Concept project built by Tauqeer Khan for Empulz"),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("test-login-button")).toHaveTextContent("Test Login");
+    expect(screen.getByText("For testing only")).toBeInTheDocument();
   });
 
-  it("submits selected role, shows busy disabled state, sets auth, and navigates using next param", async () => {
+  it("submits Test Login, shows busy disabled state, sets auth, and navigates using next param", async () => {
     let resolveLogin: (val: unknown) => void;
     const pendingLogin = new Promise((resolve) => {
       resolveLogin = resolve;
@@ -95,20 +82,16 @@ describe("LoginDemoPanel", () => {
 
     renderWithRouter("/login?next=/w/ws-demo");
 
-    const modBtn = await screen.findByRole("button", { name: /sign in as moderator/i });
-    const ownerBtn = screen.getByRole("button", { name: /sign in as ceo/i });
+    const btn = await screen.findByTestId("test-login-button");
+    fireEvent.click(btn);
 
-    fireEvent.click(modBtn);
-
-    expect(modBtn).toBeDisabled();
-    expect(modBtn).toHaveAttribute("aria-busy", "true");
-    expect(ownerBtn).toBeDisabled();
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute("aria-busy", "true");
 
     expect(global.fetch).toHaveBeenLastCalledWith(
       "/api/v1/login-demo/login",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ role: "moderator" }),
       }),
     );
 
@@ -119,9 +102,9 @@ describe("LoginDemoPanel", () => {
       json: async () => ({
         accessToken: "demo-jwt-123",
         user: {
-          id: "01936d00-0000-7000-8000-00000000000c",
-          email: "moderator@empulz-demo.invalid",
-          displayName: "Marcus Vance",
+          id: "01936d00-0000-7000-8000-00000000000a",
+          email: "owner@empulz-demo.invalid",
+          displayName: "Alex Mercer",
           avatarUrl: null,
           emailVerified: true,
         },
@@ -131,7 +114,7 @@ describe("LoginDemoPanel", () => {
     expect(await screen.findByText("Workspace Target")).toBeInTheDocument();
     expect(useAuthStore.getState().status).toBe("authed");
     expect(useAuthStore.getState().accessToken).toBe("demo-jwt-123");
-    expect(useAuthStore.getState().user?.displayName).toBe("Marcus Vance");
+    expect(useAuthStore.getState().user?.displayName).toBe("Alex Mercer");
   });
 
   it("shows seeded hint when API returns LOGIN_DEMO_NOT_SEEDED", async () => {
@@ -158,11 +141,11 @@ describe("LoginDemoPanel", () => {
 
     renderWithRouter();
 
-    const adminBtn = await screen.findByRole("button", { name: /sign in as admin/i });
-    fireEvent.click(adminBtn);
+    const btn = await screen.findByTestId("test-login-button");
+    fireEvent.click(btn);
 
     expect(
-      await screen.findByText("Login Demo is not seeded yet. Run pnpm login-demo:seed."),
+      await screen.findByText("Test Login is not seeded yet. Run pnpm login-demo:seed."),
     ).toBeInTheDocument();
   });
 
@@ -193,8 +176,8 @@ describe("LoginDemoPanel", () => {
 
     renderWithRouter();
 
-    const ownerBtn = await screen.findByRole("button", { name: /sign in as ceo/i });
-    fireEvent.click(ownerBtn);
+    const btn = await screen.findByTestId("test-login-button");
+    fireEvent.click(btn);
 
     expect(await screen.findByText("Too many attempts, try again shortly.")).toBeInTheDocument();
   });

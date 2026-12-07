@@ -1,17 +1,14 @@
 import { apiClient } from "../lib/api-client";
 import type { AuthUser } from "../stores/auth";
 
-export type LoginDemoRoleKey = "owner" | "admin" | "moderator" | "member";
-
-export interface LoginDemoRoleSummary {
-  key: LoginDemoRoleKey;
+export interface LoginDemoAccountSummary {
   label: string;
   description: string;
 }
 
 export interface LoginDemoStatusResponse {
   enabled: true;
-  roles: LoginDemoRoleSummary[];
+  account: LoginDemoAccountSummary;
 }
 
 export interface LoginDemoLoginResponse {
@@ -27,7 +24,7 @@ export async function fetchLoginDemoStatus(
       method: "GET",
       signal,
     });
-    if (data && data.enabled === true && Array.isArray(data.roles)) {
+    if (data && data.enabled === true && data.account) {
       return data;
     }
     return null;
@@ -36,9 +33,8 @@ export async function fetchLoginDemoStatus(
   }
 }
 
-export async function loginWithDemoRole(role: LoginDemoRoleKey): Promise<LoginDemoLoginResponse> {
+export async function loginWithDemoAccount(): Promise<LoginDemoLoginResponse> {
   return apiClient<LoginDemoLoginResponse>("/login-demo/login", {
     method: "POST",
-    body: JSON.stringify({ role }),
   });
 }
