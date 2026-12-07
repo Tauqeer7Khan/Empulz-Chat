@@ -3,6 +3,7 @@ import type { PoolClient } from "pg";
 
 import type {
   AttachmentDto,
+  MessageBlock,
   MessageUnfurlDto,
   ParsedMentionDto,
   SpecialMention,
@@ -86,6 +87,16 @@ export async function appendChannelEvent(
   return seq;
 }
 
+export interface ForwardedFromDto {
+  messageId: string;
+  channelId: string;
+  channelName: string;
+  authorId: string;
+  authorName: string;
+  originalSnippet: string;
+  createdAt: string;
+}
+
 export interface PublicMessageDto {
   id: string;
   channelId: string;
@@ -96,6 +107,7 @@ export interface PublicMessageDto {
   };
   kind: "user" | "system" | "poll";
   body: string | null;
+  blocks?: MessageBlock[] | null;
   parentId?: string | null;
   replyCount?: number;
   lastReplyAt?: Date | string | null;
@@ -105,6 +117,11 @@ export interface PublicMessageDto {
   createdAt: Date | string;
   editedAt: Date | string | null;
   deletedAt: Date | string | null;
+  ephemeralExpiresAt?: Date | string | null;
+  isOneTimeView?: boolean;
+  oneTimeViewedAt?: Date | string | null;
+  forwardedFromMessageId?: string | null;
+  forwardedFrom?: ForwardedFromDto | null;
   reactions: Array<{ emoji: string; count: number; reactedByMe: boolean }>;
   mentions: string[];
   specialMentions?: SpecialMention[];

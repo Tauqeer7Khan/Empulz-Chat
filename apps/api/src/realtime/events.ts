@@ -14,6 +14,7 @@ export type WorkspaceEventType =
   | "typing.started"
   | "presence.changed"
   | "member.status_updated"
+  | "member.timeout_updated"
   | "workspace.member_added"
   | "channel.created"
   | "channel.updated"
@@ -27,7 +28,9 @@ export type WorkspaceEventType =
   | "category.deleted"
   | "role_request.created"
   | "role_request.reviewed"
-  | "poll.updated";
+  | "poll.updated"
+  | "canvas.updated"
+  | "channel.brief_updated";
 
 export interface WorkspaceEvent<T = unknown> {
   v: 1;
@@ -67,6 +70,12 @@ export type ControlMembershipEvent =
       userId: string;
       channelId: string;
       allowed: boolean;
+    }
+  | {
+      type: "member.timeout_updated";
+      workspaceId: string;
+      userId: string;
+      timeoutUntil: string | null;
     };
 
 export interface ControlSessionEvent {
@@ -82,6 +91,16 @@ export interface WsReminderDueControlEvent {
   channelId: string;
   messageId: string;
   reminderId: string;
+}
+
+export interface WsKeywordAlertControlEvent {
+  type: "notification.keyword_alert";
+  workspaceId: string;
+  userId: string;
+  channelId: string;
+  messageId: string;
+  keyword: string;
+  silent?: boolean;
 }
 
 export interface WsCalendarReminderControlEvent {
@@ -108,6 +127,7 @@ export interface WsCalendarDigestControlEvent {
 export type ControlUserEvent =
   | WsReadUpdatedFrame
   | WsReminderDueControlEvent
+  | WsKeywordAlertControlEvent
   | WsCalendarReminderControlEvent
   | WsCalendarDigestControlEvent;
 

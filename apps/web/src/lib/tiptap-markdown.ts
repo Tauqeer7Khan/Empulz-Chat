@@ -34,6 +34,11 @@ function serializeInlineMarks(node: JSONContent): string {
 
 function serializeBlock(node: JSONContent): string {
   switch (node.type) {
+    case "heading": {
+      const level = Math.min(3, Math.max(1, Number(node.attrs?.level ?? 1)));
+      const text = (node.content ?? []).map(serializeInlineMarks).join("");
+      return `${"#".repeat(level)} ${text}`;
+    }
     case "paragraph":
       return (node.content ?? []).map(serializeInlineMarks).join("");
     case "codeBlock": {
@@ -131,6 +136,19 @@ export function parseMarkdownToTipTapContent(markdown: string): JSONContent {
         ...(lang ? { attrs: { language: lang } } : {}),
         content: codeLines.length > 0 ? [{ type: "text", text: codeLines.join("\n") }] : [],
       });
+      continue;
+    }
+
+    if (/^#{1,3}\s/.test(line)) {
+      const levelMatch = line.match(/^(#{1,3})\s+(.*)$/);
+      const level = levelMatch ? levelMatch[1]!.length : 1;
+      const body = levelMatch ? levelMatch[2]! : line;
+      blocks.push({
+        type: "heading",
+        attrs: { level },
+        content: parseInlineMarkdown(body),
+      });
+      i += 1;
       continue;
     }
 

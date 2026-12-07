@@ -38,6 +38,7 @@ import {
   workspaceUserParamSchema,
 } from "../openapi.js";
 import { recordTenantAuditLog } from "./audit.js";
+import { isEmailAllowedByWorkspaceAllowlist } from "./allowlist.js";
 import { channelEvents } from "../realtime/channel-events.js";
 import {
   CTRL_MEMBERSHIP_CHANNEL,
@@ -334,6 +335,10 @@ export const workspaceRoutes: FastifyPluginAsync<{
                u.display_name,
                u.avatar_url,
                m.role,
+               m.is_guest,
+               m.guest_expires_at,
+               COALESCE(m.timeout_until, m.timed_out_until) AS timeout_until,
+               m.timeout_reason,
                m.joined_at,
                m.custom_status_text,
                m.custom_status_emoji,
@@ -370,6 +375,10 @@ export const workspaceRoutes: FastifyPluginAsync<{
             display_name: string;
             avatar_url: string | null;
             role: string;
+            is_guest: boolean;
+            guest_expires_at: Date | null;
+            timeout_until: Date | null;
+            timeout_reason: string | null;
             joined_at: Date;
             custom_status_text: string | null;
             custom_status_emoji: string | null;
@@ -380,6 +389,10 @@ export const workspaceRoutes: FastifyPluginAsync<{
             displayName: r.display_name,
             avatarUrl: r.avatar_url,
             role: r.role,
+            isGuest: r.is_guest,
+            guestExpiresAt: r.guest_expires_at,
+            timeoutUntil: r.timeout_until,
+            timeoutReason: r.timeout_reason,
             joinedAt: r.joined_at,
             customRoles: Array.isArray(r.custom_roles) ? r.custom_roles : [],
             customStatusText: r.custom_status_text,
@@ -520,6 +533,15 @@ export const workspaceRoutes: FastifyPluginAsync<{
               return { error: "ALREADY_MEMBER" as const };
             }
 
+            const allowlisted = await isEmailAllowedByWorkspaceAllowlist(
+              client,
+              workspaceId,
+              emailBody.email,
+            );
+            if (!allowlisted) {
+              return { error: "INVITE_EMAIL_NOT_ALLOWLISTED" as const };
+            }
+
             const ctxRes = await client.query<{ workspace_name: string; inviter_name: string }>(
               `SELECT w.name AS workspace_name, u.display_name AS inviter_name
                FROM workspaces w
@@ -585,6 +607,15 @@ export const workspaceRoutes: FastifyPluginAsync<{
         );
 
         if ("error" in txResult) {
+          if (txResult.error === "INVITE_EMAIL_NOT_ALLOWLISTED") {
+            return reply.status(403).send({
+              error: {
+                code: "INVITE_EMAIL_NOT_ALLOWLISTED",
+                message: "Email is not on the workspace invite allowlist",
+                requestId: request.id,
+              },
+            });
+          }
           if (txResult.error === "ALREADY_MEMBER") {
             return reply.status(400).send({
               error: {
@@ -897,6 +928,18 @@ export const workspaceRoutes: FastifyPluginAsync<{
             return { status: "ok" as const, workspaceId: lookup.workspace_id, alreadyMember: true };
           }
 
+          const redeemUserRes = await client.query<{ email: string }>(
+            `SELECT email FROM users WHERE id = $1 AND deleted_at IS NULL`,
+            [principal.userId],
+          );
+          const redeemEmail = redeemUserRes.rows[0]?.email;
+          if (
+            !redeemEmail ||
+            !(await isEmailAllowedByWorkspaceAllowlist(client, lookup.workspace_id, redeemEmail))
+          ) {
+            return { error: "INVITE_EMAIL_NOT_ALLOWLISTED" as const };
+          }
+
           // Insert new member
           await client.query(
             `INSERT INTO workspace_members (workspace_id, user_id, role, joined_at)
@@ -970,6 +1013,16 @@ export const workspaceRoutes: FastifyPluginAsync<{
           };
         },
       );
+
+      if ("error" in result && result.error === "INVITE_EMAIL_NOT_ALLOWLISTED") {
+        return reply.status(403).send({
+          error: {
+            code: "INVITE_EMAIL_NOT_ALLOWLISTED",
+            message: "Email is not on the workspace invite allowlist",
+            requestId: request.id,
+          },
+        });
+      }
 
       if ("error" in result && result.error === "NOT_FOUND") {
         return reply.status(404).send({
@@ -1209,6 +1262,15 @@ export const workspaceRoutes: FastifyPluginAsync<{
             return { error: "ALREADY_MEMBER" as const };
           }
 
+          const allowlisted = await isEmailAllowedByWorkspaceAllowlist(
+            client,
+            invite.workspace_id,
+            userRow.email,
+          );
+          if (!allowlisted) {
+            return { error: "INVITE_EMAIL_NOT_ALLOWLISTED" as const };
+          }
+
           const assignedRole = invite.role === "admin" ? "admin" : "member";
           await client.query(
             `INSERT INTO workspace_members (workspace_id, user_id, role, joined_at)
@@ -1311,6 +1373,15 @@ export const workspaceRoutes: FastifyPluginAsync<{
             error: {
               code: "ALREADY_MEMBER",
               message: "You are already a member of this workspace",
+              requestId: request.id,
+            },
+          });
+        }
+        if (txResult.error === "INVITE_EMAIL_NOT_ALLOWLISTED") {
+          return reply.status(403).send({
+            error: {
+              code: "INVITE_EMAIL_NOT_ALLOWLISTED",
+              message: "Email is not on the workspace invite allowlist",
               requestId: request.id,
             },
           });

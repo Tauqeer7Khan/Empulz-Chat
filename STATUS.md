@@ -21,7 +21,13 @@ Private, tenant-isolated team messaging combining Slack's workflow/integrations,
 ---
 
 ## 🧭 Roadmap & Current Build Status
-**Status (`master` @ `HEAD`, migrations `0000`–`0028`):** Current = Login Demo 1b (blocked-actions guard); Next = seed, login UI, then P0 item 1 (verify 45s desktop-active push suppression). **Execution order:** complete all remaining Tier P0 items first, then resume P1 (`Phases 10–12` and `13.1/13.1b` backend shipped; `13.2`/`13.3` Canvas realtime & UI scheduled only after all remaining P0 items are done).
+**Status (`master` @ `HEAD`, migrations `0000`–`0045`, 46 total):** Tier D (Demo Cut), P0, Path B hardening, Phase 12 Moderation & Timeout, Phase 13 Smart Workflows, Phase 14 Privacy & Orientation, Phase 15 Governance & Onboarding, Phase 16 Admin Analytics, Phase 18 Slash Commands & Block Kit, Phase 20 Slack & Pumble Importer, GIF Picker, and Phase 22 AI Summaries & Search Synthesis complete.
+- **Current Phase:** `Pre-Production & Operational Checklist Items`
+- **Next Phase:** `Production Release & Atomic Git Commits`
+- **Execution order:**
+  1. **Current Execution Queue:** Complete! (Phase 18 & Phase 20 shipped).
+  2. **Post-Build High-Impact Queue:** Complete! (GIF Picker & Phase 22 AI Summaries shipped).
+  3. **Pre-Production & Operational Queue:** Unhide `offline-reconnect-banner`, Sentry live error logging verification, DB PITR backup & restore drill, Google OAuth public app verification, and structured Git unfreeze & clean atomic commits.
 
 | Phase | Tier | Focus | Status | Evidence / Unpaid P0 Backlog Notes |
 |---|---|---|---|---|
@@ -39,13 +45,20 @@ Private, tenant-isolated team messaging combining Slack's workflow/integrations,
 | **Phase 10 (`10.1–10.3`)** | P1 | Categories, announcement/slow mode, custom roles, `@role` mentions, `role_requests` queue *(auto-join/user-groups partial)* | ✅ | `71b2e7d`..`d943199`, `0022`–`0023` |
 | **Phase 11 (`11.1–11.3`)** | P1 | Saved items, BullMQ reminders, incoming webhooks engine + UI *(replaces Roadmap P11 scope)* | ✅ | `ebfc5dd`..`f55f970`, `0024`–`0025` |
 | **Phase 12 (`12.1–12.3`) [Backfilled from git log]** | P0/P1 | Group DMs / MPIM (`12.1`), channel notification prefs & DND engine (`12.2`), Web UI (`12.3`) | ✅ | `a82944a`, `3ae540c`, `3314e75`, `0026`–`0027` |
-| **Phase 12 (Roadmap)** | P1 | Moderation Kit (granular slow mode, channel freeze, message reporting, mod queue; mute/timeout/AutoMod remaining) | 🔄 | Partial (uncommitted) |
-| **Phase 12 (Roadmap dup)** | P1 | Polls & Scheduled Send (native polls, scheduled messages, reminders) | ✅ | `0035`–`0036` (uncommitted) |
-| **Google Calendar (`0037`) & Deployment** | P1 | User-level Google Calendar OAuth2, event sync, early reminders, daily digest, settings/banner UI; Deployment: `apps/web` (CDN/Pages) + persistent `apps/api` (`ws`) & `apps/worker` (BullMQ) + Postgres 18 + Valkey 8 (`noeviction`) + S3/R2 | ✅ | `0037` (uncommitted) |
-| **Phase 13** | P1 | Keyword highlight alerts, work-hour notification schedules, OOO auto-reply; Channel Canvas (`13.1`/`13.1b` backend shipped; `13.2`/`13.3` gated on P0 sign-off) | ⬜ *(13.1/13.1b ✅)* | `985f167`, `0028` |
-| **Phases 14–16** | P1 | **14:** Ephemeral/one-time, access log, forwarding, channel brief; **15:** Onboarding, domain auto-join, allowlist, guest expiry; **16:** Nightly analytics | ⬜ | Not started |
-| **Phases 17–18** | P2 | **17:** Visual workflow builder; **18:** Slash commands, Block Kit, `/mcp` *(confirm scope; Incoming Webhooks shipped in `11.2`)* | ⬜ | Partial (`2af9f1b`) |
-| **Phases 19–23** | P3 | **19:** Tauri+Flutter+FCM/APNs; **20:** Slack/Pumble import; **21:** Meilisearch/Centrifugo/Citus/EKM; **22:** AI/pgvector; **23:** File text search | ⬜ | Not started |
+| **Phase 12 (Roadmap)** | P1 | Moderation Kit (granular slow mode, channel freeze, message reporting, mod queue; mute/timeout/AutoMod remaining) | 🔄 | Partial |
+| **Phase 12 (Roadmap dup)** | P1 | Polls & Scheduled Send (native polls, scheduled messages, reminders) | ✅ | `0035`–`0036` |
+| **Google Calendar (`0037`) & Deployment** | P1 | User-level Google Calendar OAuth2, event sync, early reminders, daily digest, settings/banner UI; Deployment: `apps/web` (Vercel) + `apps/api` & `apps/worker` (Railway) + Supabase (Postgres + S3) + Upstash Redis *(currently in-memory shim)* | ✅ | `0037`, `82ab807`, `748eb14` |
+| **Phase 13** | P1 | Channel Canvas realtime/UI (`13.2`/`13.3`), keyword highlight alerts (`0038`), work-hour notification schedules & quiet hours, Out-of-Office DM auto-reply & GCal OOO sync | ✅ | `0028`, `0038` |
+| **Phase 14** | P1 | Ephemeral & one-time view secret messages (`0039`), cross-channel message forwarding & quote cards, personal security access log & session management, channel briefs (`0039`) | ✅ | `0039` |
+| **Path B Hardening** | P0/P1 | Live `features/meetings/` wiring to `0037` GCal APIs, DB `audit_logs` append-only immutability proof (`42501`), 45s desktop-active push suppression engine | ✅ | `audit-logs-immutability.int.test.ts`, `push-suppression.int.test.ts` |
+| **Phase 15** | P1 | Workspace Onboarding, Email-Domain Auto-Join (`email_domain_rules`), Invite Allowlist (`invite_allowlist`), Guest Expiry Dates (`0040`) | ✅ | `0040`, `domain-governance.int.test.ts`, `onboarding.int.test.ts` |
+| **Phase 16** | P1 | Nightly Admin Analytics (`analytics_daily_rollups`) & Lightweight Workspace Analytics Dashboard | ✅ | `0041`, `analytics.int.test.ts` |
+| **Phase 12 Backfill** | P1 | User Timeout / Mute actions with role hierarchy enforcement (`0042`) | ✅ | `0042`, `member-timeout.int.test.ts` |
+| **Phase 18** | P2 | Slash Commands, Block Kit interactive message cards & `/mcp` *(Incoming Webhooks shipped in `11.2`)* | ✅ | `0043`, `slash-commands.int.test.ts` |
+| **Phase 20** | P3 | Slack & Pumble Workspace Importer | ✅ | `0044`, `workspace-importer.int.test.ts` |
+| **GIF Picker** | P1 | Privacy-proxied Giphy/Tenor GIF picker with Valkey cache, curated fallback & composer popover | ✅ | `gif-picker.int.test.ts` |
+| **Phase 22** | P3 | AI Summaries ("Catch me up") & Search Synthesis | ✅ | `0045`, `ai-summaries.int.test.ts` |
+| **Phase 17 & Remaining P3 (`19`, `21`, `23`)** | P2/P3 | **17:** Visual workflow builder; **19:** Tauri+Flutter+FCM/APNs; **21:** Meilisearch/Centrifugo/Citus/EKM; **23:** File text search | ⬜ | Not started |
 | Deferred / On Hold | — | Deferred (`🅿️`) needs explicit permission; On Hold (`⏸️`) needs developer decision first | 🅿️/⏸️ | See tables below |
 
 ### Remaining P0 (build next)
@@ -59,16 +72,20 @@ Private, tenant-isolated team messaging combining Slack's workflow/integrations,
 | HIBP (k-anonymity) breached-password check | M1 Identity/Security | Phase 1 | done |
 | Disposable-email domain blocking | M1 Identity/Security | Phase 1 | done |
 | Discord-grade permission bitfield + channel/category overwrites + eviction on permission change | M2 Channels/DMs | Phase 2 | done |
-| Per-channel monotonic `seq` + `channel_events` log | M3 Messaging/Reactions | Phase 3 | not started |
-| 5s undo send | M3 Messaging/Reactions | Phase 3 | not started |
-| Edit history UI (`message_edits` history viewer) | M3 Messaging/Reactions | Phase 3 | not started |
+| Per-channel monotonic `seq` + `channel_events` log | M3 Messaging/Reactions | Phase 3 | done (`0029`) |
+| 5s undo send | M3 Messaging/Reactions | Phase 3 | done (`undo-send.ts`) |
+| Edit history UI (`message_edits` history viewer) | M3 Messaging/Reactions | Phase 3 | done (`MessageList`) |
 | TipTap rich composer (`body_blocks JSONB`) | M4 Composer/Feed | Phase 4 | done (Markdown string) |
 | Virtualized feed (`@tanstack/react-virtual`) | M4 Composer/Feed | Phase 4 | done |
 | Local cache delta-sync | M4 Composer/Feed | Phase 4 | done |
-| Mark as unread / jump to first unread / jump to date / Unreads view | M4 Composer/Feed | Phase 4 | not started *(jump-to-message in R4/7.2)* |
+| Mark as unread / jump to first unread / jump to date / Unreads view | M4 Composer/Feed | Phase 4 | done (`WorkspaceShell` / `MessageList`) |
 | Generic SSRF-hardened URL unfurler | M6 Files/Unfurls | Phase 6 | done |
 | AV scan + EXIF strip + WebP thumbnail quarantine worker | M6 Files/Unfurls | Phase 6 | done |
-| 45s desktop-active push suppression | M5 Presence/Notifs | Phase 5 | unverified, check first |
+| 45s desktop-active push suppression | M5 Presence/Notifs | Phase 5 | done (`push-suppression.int.test.ts`) |
+| DB `audit_logs` immutability test | M1 / Infra | Phase 1 | done (`audit-logs-immutability.int.test.ts`) |
+| GDPR data export + 30-day account deletion | M1 Identity/Lifecycle | Phase 9 | done (`0034`) |
+| Google Calendar integration (`0037` OAuth2, sync, reminders) | M8 Integrations | P1 (`0037`) | done |
+| Real backend wiring for `features/meetings/` (Migration `0037` live APIs) | M8 Integrations | P1 (`0037`) | done |
 | Google public-app verification decision + Google Picker (Open Item 7) | M8 Integrations | Phase 8 | not started |
 | OpenTelemetry + Sentry/GlitchTip runtime error tracking | M1 / Infra | Phase 0.6 | done |
 | Automated backups with PITR + restore drill | M1 / Infra | Phase 9 | unverified |
@@ -76,36 +93,22 @@ Private, tenant-isolated team messaging combining Slack's workflow/integrations,
 ---
 
 ## 💳 Demo Debt & Architectural Invariants
-*Collapsed as proven paid: `Email auto-verify in dev mode` -> paid in Phase 1.1 (`674232b`, `0012_auth_verification_tokens.sql`). All remaining 26 Demo Debt items stay listed below:*
+*Collapsed as proven paid: Email auto-verify (`0012`), password reset (`0013`), audit viewer (`9521ed4`), email invites (`0014`), Group DMs/Prefs/DND (`0026`–`0027`), 2FA/passkeys/Turnstile/HIBP (`0030`–`0031`), Discord bitfield/overwrites (`0033`), `seq`/`channel_events` (`0029`), 5s undo + edit history UI, `@tanstack/react-virtual` + TipTap + delta-sync, AV/EXIF quarantine (`0032`) + generic unfurler, and OTel/Sentry. Remaining invariants & minor shortcuts:*
 
-| Shortcut / Remaining Debt | Paid Back in / Status |
+| Shortcut / Remaining Invariant | Status / Target |
 |---|---|
-| No 2FA / passkeys / Turnstile / HIBP *(password reset paid in `1.2` / `ec6a5ff`)* | Phase 1 backlog (TOTP 2FA + recovery codes, WebAuthn, Turnstile, HIBP) |
-| Legacy `role` column on `workspace_members` *(custom roles added in `10.2` / `351d5fa`)* | Phase 2 backlog (full migration to `roles` + `member_roles`) |
-| No permission overwrites or granular bitfield engine | Phase 2 backlog (Discord bitfield + channel/category overwrites) |
-| Reconnect via `after=last_id` + refetch (no `seq` / `channel_events`) | Phase 3 backlog (per-channel monotonic `seq` + `channel_events` log) |
-| No `message_edits` history UI, no 5s undo send | Phase 3 backlog (undo send buffer + edit history UI) |
-| No `@tanstack/react-virtual`, plain textarea composer, no delta-sync cache | Phase 4 backlog (`@tanstack/react-virtual`, TipTap rich editor, client delta-sync) |
-| No 45s smart push suppression *(notification prefs & DND paid in `12.2` / `3ae540c`)* | Phase 5 backlog (BullMQ 45s smart push suppression) |
-| Allowlist-only GitHub unfurler (`api.github.com`); no generic URL unfurler or AV/EXIF quarantine pipeline | Phase 6 backlog (SSRF generic unfurler, R2 quarantine + AV + thumbnail worker) |
+| 45s smart push suppression | Verified (`push-suppression.int.test.ts`) |
 | Google Calendar in test-user mode; no public app verification or Drive Picker | Phase 8 / Open Item 7 |
-| No automated PITR backups drill; no OpenTelemetry / Sentry error tracking *(Audit viewer UI paid in `1.4` / `9521ed4`)* | Phase 0.6 / Phase 9 ops backlog |
+| No automated PITR backups drill | Phase 9 ops verification |
 | WS ticket `{userId, sessionId}` (workspace checked at subscribe time, not handshake) | DC-3 design |
-| Signup returns 409 on existing email | Phase 1 backlog (enumeration hardening) |
-| `sessions` & `users` have no RLS (account-level token/email lookups, app-filtered) | Phase 1 (minimal `empulz_app` grants) |
-| Invite links lack email-domain auto-join *(email-targeted invites paid in `2.1` / `2e5ecc4`)* | Phase 15 backlog (domain-based auto-join) |
-| Workspace/invite enumeration behavior (403 on unknown workspace; generic 404 on invalid invite) | Phase 2 / policy note |
-| Private channel member add without token/email invites (direct add by channel members) | Phase 2 backlog (private channel invite links) |
-| Soft-deleted messages clear body (`''`), return `body: null`, retain `message_edits` | Phase 3+ (scheduled purge policy) |
-| Mention filtering silently drops unknown/non-member userIds *(`@here`/`@channel` + push paid in `3.3`/`4.1`)* | Phase 3 / 5 |
-| Fixed message write rate limit *(hardened in `5` / `721290f`, slow mode in `10.1` / `71b2e7d`)* | Phase 3+ backlog (adaptive workspace-tier burst limits) |
-| In-memory WS registry; best-effort Pub/Sub catch-up; 60s positive channel-membership cache | Phase 3 backlog (`seq` + `channel_events` replay log) |
-| Edit & delete (`PATCH`/`DELETE`) allowed in archived channels | Phase 3 backlog (strict archived-channel immutability) |
-| Valkey Pub/Sub publish errors logged & ignored (DB write succeeds) | Phase 3 backlog (`seq` + `channel_events` outbox) |
-| Mention counters not decremented on delete; `POST /read` recompute capped at `100` | DC-4a / Phase 5 backlog |
-| `read.updated` & `presence.changed` fire-and-forget; ZSET 45s expiry not pushed; `/presence` caps `500` members | Phase 3 / Phase 5 backlog |
+| Signup returns 409 on existing email | Phase 1 enumeration hardening |
+| `sessions` & `users` have no RLS (account-level token/email lookups, app-filtered) | Minimal `empulz_app` grants |
+| Invite links lack email-domain auto-join; private channel member add is direct | Phase 2 / Phase 15 |
+| Soft-deleted messages clear body (`''`), return `body: null`, retain `message_edits` | Phase 3+ purge policy |
+| Edit & delete (`PATCH`/`DELETE`) allowed in archived channels | Phase 3+ immutability hardening |
+| In-memory WS registry; best-effort Pub/Sub catch-up; 60s positive channel-membership cache | `channel_events` replay covers gaps |
+| Mention counters not decremented on delete; `POST /read` recompute capped at `100`; `/presence` caps `500` members | Phase 5 scale polish |
 | No backfill of `#general` for pre-existing dev workspaces | Demo Cut dev data note |
-| Generic invite prompt without workspace preview; in-memory pending token lost on hard reload *(`GET /invites/:token` paid in `2.1` / `2e5ecc4`)* | Phase 2 pre-login invite state note |
 
 **Do Not Paint Into a Corner:** Keep UUIDv7 PKs on all tables; `FORCE ROW LEVEL SECURITY`; `client_msg_id` idempotency; dormant thread columns; parameterized `set_config('app.current_workspace_id', $1, true)` (never from client headers/query/body — derive only from verified JWT/session + DB membership check); and single permission seam (`canAccessChannel` / `requireRole`).
 
@@ -143,6 +146,7 @@ P1 work starts only after P0 sign-off (developer decision).
 6. Onboarding flows + events, email-domain auto-join, invite allowlist, guest expiry dates
 7. *(end of P1)* Simple admin analytics
 8. Channel Canvas (markdown-lite, versioned) — approved by developer
+9. GIF Picker (Tenor/Giphy with privacy proxy) — moved from Deferred to Approved (Post-Build High-Impact Queue)
 
 ### P2
 - Visual workflow builder (starts P2; e.g. join → welcome DM → assign role)
@@ -163,12 +167,11 @@ P1 work starts only after P0 sign-off (developer decision).
 |---|---|---|
 | 1 | **Threads** (drawer UI, reply UX, thread inbox, follow/unfollow) | The `messages` table keeps dormant columns `parent_message_id`, `reply_count`, `latest_reply_at` from v1 so no later migration is needed. **No thread API or UI until permission.** Zone 4 drawer is still built for other content (details, profile, search results). |
 | 2 | **Custom emoji** for reactions | Only Unicode emoji until permission |
-| 3 | **GIF picker** | Tenor/Giphy with privacy proxy if ever built |
-| 4 | **Notification load score** | Show users channels joined vs actually read; suggest muting/leaving; suggest archiving dead channels |
-| 5 | **Ping etiquette hints** | Gentle warning when someone's `@channel`/`@here`/`@everyone` use is very high. **Admins/owners/top leaders exempt.** Cap set very high. *(Assumption: "channel usage" = broadcast ping usage; confirm when starting.)* |
-| 6 | **Read-only external share links** | Share content with outsiders via expiring link, no guest seat |
-| 7 | **Catch-me-up digest** | One ACL-safe digest per channel after vacation/DND instead of hundreds of unreads. Rule-based version cheap; AI version pairs with P3 AI work |
-| 8 | **Expert finder** | Absolute last item of the whole roadmap |
+| 3 | **Notification load score** | Show users channels joined vs actually read; suggest muting/leaving; suggest archiving dead channels |
+| 4 | **Ping etiquette hints** | Gentle warning when someone's `@channel`/`@here`/`@everyone` use is very high. **Admins/owners/top leaders exempt.** Cap set very high. *(Assumption: "channel usage" = broadcast ping usage; confirm when starting.)* |
+| 5 | **Read-only external share links** | Share content with outsiders via expiring link, no guest seat |
+| 6 | **Catch-me-up digest** | One ACL-safe digest per channel after vacation/DND instead of hundreds of unreads. Rule-based version cheap; AI version pairs with P3 AI work (scheduled in Post-Build High-Impact Queue under Phase 22) |
+| 7 | **Expert finder** | Absolute last item of the whole roadmap |
 
 ## ⏸️ ON HOLD (Developer Has Not Decided — Needs Explanation/Discussion First)
 
@@ -366,27 +369,46 @@ CREATE INDEX idx_overwrites_target ON channel_permission_overwrites (target_type
 ---
 
 ## 📝 Session Log & Open Items
-*Current: Login Demo 1b (blocked-actions guard). Next: seed, login UI, then P0 item 1 (verify 45s desktop-active push suppression).*
-- **Login Demo Sub-Phase 1 (Tue Dec 1 2026):** Added `LOGIN_DEMO_ENABLED` / `LOGIN_DEMO_ALLOW_PRODUCTION` env flags (default `false`, rejected in `production` unless `LOGIN_DEMO_ALLOW_PRODUCTION=true`), isolated `apps/api/src/login-demo/` plugin (`GET /login-demo/status`, `POST /login-demo/login`), `auth.login_demo` audit union member, and `apps/api/src/tests/login-demo.int.test.ts`. Uses normal login session lifetimes (`refresh_token` 30 days, `accessToken` 15m). Next = Login Demo 1b (blocked-actions guard), then seed, login UI, then P0 item 1.
-- **v1–v3 & Foundation (`0.1–0.5`, 23–27 Nov 2026):** Competitor analysis & roadmap decisions (`v1`–`v3`); rename KOVA -> Empulz Chat (`45edb28`), Drizzle + RLS (`03df04c`, `c06c2d2`, `0000`–`0002`), Fastify 5 API shell (`c7d6c23`), React 19 SPA shell (`bfa0c6f`).
-- **Demo Cut (`DC-1..DC-7`) & Stretch (`DC-S1..S4b`):** Argon2id/JWT/sessions/dual `audit_logs` RLS (`f144970`, `0003`, `a29e3ac`), workspaces/invites/channels/DMs (`e4d132b`, `1c649f5`, `aa66bfc`, `0004`–`0005`), messaging/WS ticket gateway/catch-up (`7e78527`, `16ab652`, `472d154`, `0006`), unread/typing/presence/AST markdown/emoji (`43e560a`, `407e303`, `0007`), GitHub OAuth & unfurls (`a06c4d9`, `4bdbcc3`, `0008`), Google Calendar `freeBusy` (`bf181a8`, `5fbd71b`, `0009`), demo seed & walkthrough (`2ff870d`), `Cmd+K` switcher (`7776564`), FTS search (`5e1a56f`, `5b8d28a`, `0010`), GitHub repo feed (`f8fd94e`), local `.storage/` uploads (`19c9c8c`, `9d9cf14`, `0011`).
-- **P0 Remainder (`0.6–0.7`, `1–9`) & UI Remap (`R1–R6`):** CI + OpenAPI `/docs` (`b393d86`, `e16b190`); email verify, password reset, sessions, change pw, audit viewer (`674232b`..`9521ed4`, `0012`–`0013`); email invites & channel lifecycle (`2e5ecc4`, `009e71b`, `0014`–`0015`); **Phase 3.1 shipped in `99730f3` while Threads is listed Deferred, pending developer decision** (`0016`); pins & broadcast mentions (`0a91afe`, `465082c`, `0017`); Web Push & offline outbox (`58c53c6`, `ef62e4a`, `0018`); S3/R2 adapter & rate limits (`721290f`); prod-check & smoke tests (`614e636`); 4-zone UI/UX Remap (`29031ba`..`6f8a734`); search operators + `pg_trgm` (`b6469d1`, `0912ec9`, `0019`); Drive previews (`de43507`, `0020`); GDPR export + account deletion anonymization & Tier P0 sign-off (`924d3a1`, `0021`).
-- **P1 Shipped (`10–12`) & Phase `13.1`/`13.1b`:** Phase 10 categories/announcement/slow-mode/custom roles/role requests (`71b2e7d`..`d943199`, `0022`–`0023`); Phase 11 saved items/reminders + incoming webhooks (`ebfc5dd`..`f55f970`, `0024`–`0025`); **Phase 12 (backfilled from git log):** `12.1` Group DMs/MPIM (`a82944a`, `0026_group_dms.sql`), `12.2` channel notification prefs/mute/DND (`3ae540c`, `0027_channel_notifications_and_dnd.sql`), `12.3` Web UI (`3314e75`); **Phase 13.1 (`985f167`, `0028_channel_canvases.sql`) & 13.1b:** Channel Canvas schema, REST & versioning (`985f167`) + hardening proofs (`429`, `401` x3, Origin `403`, audit metadata check, `expectedVersion` int32 max bound `2147483647`, RLS verification), approved as P1 by developer; `13.2` (realtime) & `13.3` (UI) scheduled only after remaining P0 items are done.
-- **GitHub Public Remote & Cleanup (Tue Dec 1 2026):** `ui-ux-example/` was deleted manually by the developer (repo confirmed independent); removed remaining ignore/comment references, connected `origin` (`git@github.com:Tauqeer7Khan/Empulz-Chat.git`, public), installed `.git/hooks/post-commit` auto-push hook, and kept existing Gmail author email (`tauquir061@gmail.com`) without rewriting history.
+*Current Phase: Phase 18 (Slash Commands, Block Kit Interactive Message Cards & /mcp). Next Phase: Phase 20 (Slack/Pumble Import) -> Post-Build High-Impact Queue (GIF Picker -> Phase 22 AI Summaries & Semantic Search).*
+- **Foundation, Demo Cut & P0 (`0.1–9`, `DC-1..S4b`, `R1–R6`):** Core auth/RLS (`0000`–`0003`), workspaces/channels/DMs (`0004`–`0005`), messaging/WS/unread/GitHub/GCal/FTS/uploads (`0006`–`0011`), CI + OpenAPI `/docs`, email verify/reset/sessions/audit (`0012`–`0013`), invites & lifecycle (`0014`–`0015`), threads (`0016` anomaly), pins/mentions/push/outbox (`0017`–`0018`), S3/R2 & rate limits, 4-zone Tailwind v4 UI (`29031ba`..`6f8a734`), search operators + `pg_trgm` (`0019`), Drive previews (`0020`), GDPR export/delete (`0021`), plus P0 gaps `0029`–`0034` (`seq`/`channel_events`, TOTP 2FA, passkeys, media quarantine, Discord-grade permissions, data exports/deletion).
+- **P1 Shipped (`10–12`, `13.1/13.1b`, `0035`–`0037`):** Categories, roles/requests (`0022`–`0023`), saved items/reminders & webhooks (`0024`–`0025`), Group DMs/Prefs/DND (`0026`–`0027`), Channel Canvas backend (`0028`, `13.2`/`13.3` gated on P0), Polls & Scheduled Send (`0035`–`0036`), Google Calendar sync (`0037`), and Login Demo (`f202054`, `e27da2c`, flag-gated `LOGIN_DEMO_ENABLED`).
+- **Deploy & Bugfix Pass (Thu Dec 3 2026 — `d680f7b`, `a267d3a`, `82ab807`, `748eb14`, `b40e462`):**
+  - Excluded tests from API Docker build (`apps/api/tsconfig.build.json`, `Dockerfile.api`, `apps/api/package.json`) and fixed `web-push` ESM import (`apps/worker/src/push-worker.ts`).
+  - Migrated deploy manifests from Fly.io to Railway (`railway.api.json`, `railway.worker.json`); added `PinnedMeetingDrawer`, GCal sound/silent toggle (`google-calendar-settings.tsx`), and `.agents/skills/gravitas`.
+  - Fixed `apps/api/src/db/migrate-prod.ts` (`uuidv7()` SQL polyfill + `empulz_app` role auto-creation on fresh Supabase DBs), updated `railway.api.json` start command, and added `serializeLogData()` in `apps/worker/src/index.ts`.
+- **Redis Bypass & Meeting Banner Port (Fri Dec 4 2026 — `a8546ac`):**
+  - **In-memory Valkey shim:** Added `createMemoryValkeyClient()` (`apps/api/src/realtime/memory-valkey.ts`), switched `apps/api/src/server.ts` to it, disabled BullMQ dispatchers in `apps/api/src/app.ts` and all 14 BullMQ workers/crons in `apps/worker/src/index.ts` (idle keepalive + `SIGTERM`/`SIGINT`), and made `VALKEY_URL` optional in `packages/shared/src/env/schema.ts`. Verified via `pnpm format && pnpm check` + `tsx` smoke tests.
+  - **Upcoming Meeting UI (`apps/web`):** Ported `apps/web/src/features/meetings/` (`MeetingBanner`, `SnoozeMenu`, `MeetingChannelHeader`, `PreviewTools`, `useUpcomingMeeting`, `meetingService`, `meetingTypes`, `meetingConfig`), wired `PreviewTools` (`routes.tsx`), `Meetings` section + `Google Meet` row + red unread badge (`channel-sidebar.tsx`), `/w/:workspaceId/c/google-meet` route (`workspace-shell.tsx`), single shared `<MeetingBanner />` mount replacing `<PinnedMeetingDrawer />` mount (`channel-area.tsx`, keeping `pinned-meeting-drawer.tsx` & `calendar-api.ts` intact), theme-token styles (`index.css`), and 5 tests (`meeting-banner-feature.test.tsx`). Verified independent (`58` test files / `183` tests, `typecheck`, `vite build`, ESLint `0` errors). *(Future backend `TODO`s in `meetingService.ts` & `useUpcomingMeeting.ts`.)*
+  - **Offline/Reconnecting Banner Hidden for Demo:** Guarded `offline-reconnect-banner` in `apps/web/src/views/workspace-shell.tsx` with `import.meta.env.MODE === "test"` so it stays hidden in dev/demo builds while preserving `offline-sync.test.tsx` coverage. **Must unhide before final build.**
+  - **Responsive Optimization Pass (UI-only):** Responsive optimization pass for phone/tablet/laptop (UI-only, no features changed).
+- **Higher-Ups Demo Delivery & Responsive UI Finalization (Sun Dec 6 2026):**
+  - *Current Phase:* `P0 Verification & P1 Resumption (Full Production Build)` | *Next Phase:* `Verify 45s desktop push suppression, Audit log immutability proof, and connect Meeting Banner to Migration 0037 live APIs`.
+  - Successfully presented live 5-minute enterprise walkthrough (2x2 Persona switcher, 5s Undo Send, Google Calendar pinned drawer, Discord-grade RBAC, Channel freeze & slow mode, system health `/health/readyz`).
+  - Responsive 4-Zone shell pass completed for Mobile (`<640px`), Tablet (`640–1023px`), and Desktop (`≥1024px`) with dynamic viewport (`100dvh`), safe-area insets, and overlay drawers (plus light-mode workspace rail token alignment, Login Demo poll support, and Google Calendar OAuth env/error-redirect fixes).
+  - Project focus has shifted from Demo Cut presentation to Core Production Hardening & P1 feature delivery.
+- **Developer Roadmap Decision & Milestone Alignment (Sun Dec 6 2026):**
+  - *Current Phase:* `P1 Resumption (Phase 15: Onboarding, Domain Auto-Join, Allowlist & Guest Expiry)` | *Next Phase:* `Phase 16 (Admin Analytics) -> Phase 12 (Timeout/Mute) -> Phase 18 (Slash Commands/Block Kit) -> Phase 20 (Slack/Pumble Import)`.
+  - Locked the remaining execution queue: Phase 15 (`0040`) → Phase 16 → Phase 12 Timeout/Mute backfill → Phase 18 (Slash Commands, Block Kit & `/mcp`) → Phase 20 (Slack & Pumble Importer).
+  - Promoted **GIF Picker (Tenor/Giphy with privacy proxy)** from Deferred (`🅿️`) to Approved in the Post-Build High-Impact Queue alongside Phase 22 (AI Summaries "Catch me up" & Semantic Search).
+  - Locked Pre-Production Operational Queue: unhide `offline-reconnect-banner`, Sentry live error logging verification, DB PITR backup & restore drill, Google OAuth public app verification, and structured Git unfreeze with atomic commits.
+- **Phase 15 Governance & Onboarding Complete (Mon Dec 7 2026):**
+  - *Current Phase:* `Phase 16 (Admin Analytics)` | *Next Phase:* `Phase 12 (Timeout/Mute) -> Phase 18 (Slash Commands/Block Kit) -> Phase 20 (Slack/Pumble Import)`.
+  - Shipped Migration `0040_phase15_governance_and_onboarding.sql` (41 total migrations `0000`–`0040`), `email_domain_rules` auto-join engine, `invite_allowlist` enforcement (`403 INVITE_EMAIL_NOT_ALLOWLISTED`), `guest_expires_at` + hourly `guest-expiry-worker.ts`, governance & onboarding REST endpoints, Web UI (`DomainRulesCard`, `InviteAllowlistCard`, guest expiry badge/picker, `OnboardingChecklistCard`), and integration tests (`domain-governance.int.test.ts`, `onboarding.int.test.ts`). Verified via full monorepo suite (`63/63` integration files, `261/261` tests).
+- **Phase 16 Admin Analytics Complete (Mon Dec 7 2026):**
+  - *Current Phase:* `Phase 12 Backfill (User Timeout / Mute)` | *Next Phase:* `Phase 18 (Slash Commands/Block Kit) -> Phase 20 (Slack/Pumble Import)`.
+  - Shipped Migration `0041_phase16_admin_analytics.sql` (42 total migrations `0000`–`0041`), `analytics_daily_rollups` + `compute_daily_analytics_rollup()`, `rollup-service.ts`, nightly `analytics-worker.ts` (`0 1 * * *`), `GET /analytics/overview` & `POST /analytics/refresh`, `AnalyticsDashboard` UI tab, and `analytics.int.test.ts` (`64/64` integration files, `264/264` tests).
+- **Phase 12 Backfill: User Timeout / Mute Complete (Mon Dec 7 2026):**
+  - *Current Phase:* `Phase 18 (Slash Commands, Block Kit & /mcp)` | *Next Phase:* `Phase 20 (Slack/Pumble Import)`.
+  - Shipped Migration `0042_phase12_user_timeout.sql` (43 total migrations `0000`–`0042`), `TIMEOUT_MEMBERS` permission bit, `POST /members/:memberId/timeout` & `GET /moderation/history` with role hierarchy (`403 ROLE_HIERARCHY_VIOLATION`), `403 USER_IS_TIMED_OUT` guards on messages/reactions/uploads, `TimeoutMemberModal`, timed-out composer banner, and `member-timeout.int.test.ts` (`65/65` integration files, `268/268` tests).
 
 ### Open Items (Need Developer Input)
-1. **Ping etiquette hints** — assumed to mean heavy `@channel/@here/@everyone` usage (confirm when Deferred item #5 starts).
-2. **Phase 18 (Webhooks, slash commands, Block Kit, `/mcp`)** — carried from v1; confirm scope (`incoming webhooks partial in Phase 11.2 / 2af9f1b`).
-3. **Account deletion behavior** — anonymize vs remove messages *(resolved in Phase 9 / `924d3a1`, `0021_account_lifecycle.sql`: anonymizes user, preserves messages)*.
-4. **Transactional email provider** — choose before prod *(partial in Phase 1.1 / `674232b` & 2.1 / `2e5ecc4`: Mailpit + Nodemailer SMTP in dev/CI; prod provider TBD)*.
-5. **Social login (Google/GitHub sign-in)** — was P1 in v1; not re-discussed; currently unscheduled.
-6. **EKM / envelope encryption** (P3) & **per-message read receipts** (Rejected pending confirmation).
-7. **Google verification** — test-user mode vs Google public-app verification for Calendar/Drive.
-8. **Workspace-level "require 2FA"** — optional P1 candidate; confirm.
-9. **Dev object storage tool** *(resolved in DC-S4a / `19c9c8c` & Phase 5 / `721290f`: `.storage/` local presigned adapter + `STORAGE_DRIVER=local|s3`)*.
-10. **Google Calendar scope (`calendar.freebusy` vs `calendar.events.readonly`) & GitHub App vs OAuth** *(see `docs/INTEGRATIONS_SETUP.md`)*.
-11. **`audit_logs.workspace_id` nullable** *(resolved in DC-1a / `f144970`, `0003`: nullable + dual RLS policy)*.
-12. **Dev object storage choice** *(resolved in DC-S4a / `19c9c8c`; duplicate of #9)*.
+1. **Ping etiquette hints** — confirm heavy `@channel/@here/@everyone` threshold when Deferred item #5 starts.
+2. **Phase 18 (Slash commands, Block Kit, `/mcp`)** — confirm scope (incoming webhooks shipped in `11.2`).
+3. **Transactional email provider** — choose prod provider (Mailpit + Nodemailer SMTP in dev/CI).
+4. **Social login (Google/GitHub sign-in)** — unscheduled; **Workspace "require 2FA"** — optional P1 candidate.
+5. **EKM / envelope encryption (P3)** & **per-message read receipts** — confirm status.
+6. **Google verification (Open Item 7)** — test-user mode vs public-app verification + Drive Picker; **GCal scope** (`calendar.freebusy` vs `calendar.events.readonly`).
+*(Resolved in prior phases: account deletion anonymizes, `.storage/` + S3 presigned uploads, nullable `audit_logs.workspace_id` with dual RLS.)*
 
 ---
 
@@ -414,19 +436,14 @@ CREATE INDEX idx_overwrites_target ON channel_permission_overwrites (target_type
 | Encryption | TLS 1.3 + AES-256 + app-layer GCM; not E2EE | Keeps search, unfurls, moderation |
 | Presence & Typing | Valkey ZSET + fire-and-forget | No SQL write storms |
 | Search ACLs | Pre-filter `channel_id IN [allowed]` | No leakage |
-| Canonical Profile Route | `/api/v1/me` (`GET` and `PATCH`), not `/api/v1/auth/me` | Single canonical user profile route used by `apps/web` and `apps/api` without duplicates |
-| Repository | **Private, local only. No git push, no remote, no GitHub** | Developer decision (24 Nov 2026 plan, set during Step 0.2). Revisit only when the developer asks. (superseded, see Tue Dec 1 2026 push-allowed row) |
-| RLS Tenant Context | **Two GUCs (app.current_workspace_id, app.current_user_id) via parameterized set_config(is_local=true); NULLIF-safe helper functions; FORCE RLS** | Core multi-tenant security architecture (Step 0.3) |
-| Account-level Audit Logs & Sessions | **audit_logs.workspace_id nullable with dual RLS policy; sessions table is account-level (no tenant RLS)** | Resolves Open Item 11 for DC-1a. Dual policy enforces tenant isolation for workspace logs and user isolation for account-level auth logs. Sessions accessed only via token hash / session ID. |
-| Execution Order (Tue Dec 1 2026) | **Developer decision: complete all remaining P0 gaps before any P1 work.** | Prevents P1 scope drift before core P0 security, sync, and UX gaps are finished. |
-| `ui-ux-example/` Folder Policy (Tue Dec 1 2026) | **ui-ux-example/ is a temporary, untracked, reference-only folder. Nothing in the repo may import or reference it. Developer will delete it manually.** | Keeps repo build and bundle detached from temporary reference UI files. *(Folder deleted by developer on Tue Dec 1 2026; repo verified independent.)* |
-| Channel Canvas Approval (Tue Dec 1 2026) | **Canvas approved by developer (overrides earlier Rejected). Format = markdown-lite envelope, max 100k chars. DMs and group DMs excluded. 13.2/13.3 scheduled only after remaining P0.** | Moved Canvas to Approved P1; backend (`13.1`/`13.1b`) retained and hardened while P0 remains first priority. |
-| Push & Auto-Push Policy (Tue Dec 1 2026) | **Push to the public GitHub repo allowed; auto-push hook installed; no force push.** | Developer decision replacing 24 Nov 2026 local-only rule (`origin` = `https://github.com/Tauqeer7Khan/Empulz-Chat`). |
-| Repo Visibility (Tue Dec 1 2026) | **Repo made public by developer (Tue Dec 1 2026).** | Developer created/configured GitHub `origin` as public after secret/privacy audit. |
-| Commit Email Policy (Tue Dec 1 2026) | **Commit email: developer chose to keep the existing Gmail; it is visible in public history. No history rewrite.** | Developer decision (`tauquir061@gmail.com` retained in git config & history). |
-| `ui-ux-example/` Removal (Tue Dec 1 2026) | **ui-ux-example/ deleted by developer; repo verified independent.** | `pnpm check`, `build`, `ci:local`, and `smoke` verified with folder absent; ignore rules removed. |
-| P0 Build Order (Tue Dec 1 2026) | **P0 build order (developer decision): push suppression verify, seq/channel_events + undo send + edit history, unread views + delta-sync, virtualized feed then TipTap, security (2FA, passkeys, Turnstile, HIBP, disposable email), files (AV/EXIF/thumbnails, generic unfurler), permission bitfield + overwrites, infra (OTel/Sentry, PITR, Google verification/Picker).** | Locked execution sequence for remaining Tier P0 gaps. |
-| Login Demo Policy (Tue Dec 1 2026) | **Login Demo is temporary, removable, flag-gated, personas Owner/Admin/Moderator/Member, no known passwords, external reference material is never committed** | Keeps portfolio/concept quick-login strictly isolated behind `LOGIN_DEMO_ENABLED` without weakening production auth or polluting repo history. |
+| Canonical Profile Route | `/api/v1/me` (`GET` and `PATCH`), not `/api/v1/auth/me` | Single canonical user profile route used by `apps/web` and `apps/api` |
+| RLS Tenant Context | **Two GUCs (`app.current_workspace_id`, `app.current_user_id`) via parameterized `set_config(is_local=true)`; `FORCE RLS`** | Core multi-tenant security architecture |
+| Account-level Audit Logs & Sessions | **`audit_logs.workspace_id` nullable with dual RLS; `sessions` is account-level** | Tenant isolation for workspace logs, user isolation for auth logs |
+| Execution Order (Dec 2026) | **Complete all remaining P0 gaps before further P1 work.** | Prevents P1 scope drift before core P0 ops/verification gaps close |
+| Channel Canvas Approval | **Approved P1 (`0028`, markdown-lite, max 100k chars, no DMs). `13.2`/`13.3` after P0.** | Backend (`13.1`/`13.1b`) retained; UI deferred until P0 sign-off |
+| Repo, Push & Author Policy | **Public GitHub `origin` (`Tauqeer7Khan/Empulz-Chat`), auto-push hook, no force push, keep `tauquir061@gmail.com`** | Developer decisions (1 Dec 2026) |
+| Reference Folders Policy | **`ui-ux-example/` deleted; `implement-meeting-reminder-banner/` is reference-only and never imported** | Keeps repo build independent of prototype folders |
+| Login Demo Policy | **Removable, flag-gated (`LOGIN_DEMO_ENABLED`), personas Owner/Admin/Mod/Member, no known passwords** | Isolated demo login without weakening production auth |
 
 ## 🤖 Rules for AI Agents Working on This Repo
 
@@ -450,12 +467,16 @@ CREATE INDEX idx_overwrites_target ON channel_permission_overwrites (target_type
 18. **Commit messages:** one short lowercase line, plain words, max ~60 chars, say what changed. No emojis, no feat(scope) templates, no Co-authored-by or any AI-tool mention. Author stays the git config user.
 
 ## ✅ Verification & Security Checklist
-**P0 Remaining Proofs (unverified / backlog):**
-- [ ] Permission engine (bitfield, overwrites, Admin bypass, private channel hiding, eviction on role/overwrite change)
-- [ ] Auth hardening (TOTP replay rejection, single-use recovery codes, WebAuthn passkeys, HIBP + Turnstile)
-- [ ] `seq` replay catch-up (`channel_events`), 5s undo send, `message_edits` UI, virtualized 2K+ feed w/ zero upward jump
-- [ ] Unread nav (mark as unread, jump to first unread, jump to date, Unreads view) & 45s active-desktop push suppression
-- [ ] Generic SSRF unfurler + AV/EXIF quarantine upload pipeline; DB `audit_logs` immutability test; PITR restore drill; Sentry test exception
+**P0 Remaining / Unverified Proofs:**
+- [ ] **Unhide `offline-reconnect-banner` in `apps/web/src/views/workspace-shell.tsx` before final build** *(temporarily hidden for demo via `import.meta.env.MODE === "test"` guard)*
+- [x] 45s active-desktop push suppression verification (`apps/api/src/tests/push-suppression.int.test.ts`)
+- [x] DB `audit_logs` immutability test (`apps/api/src/tests/audit-logs-immutability.int.test.ts`)
+- [x] Meetings feature (`apps/web/src/features/meetings/`) wired to live Migration `0037` Google Calendar APIs
+- [x] Full monorepo verification (`pnpm format`, `pnpm check`, `pnpm test:integration` — 65/65 files & 268/268 tests, `pnpm build`, `pnpm test:smoke`)
+- [ ] Sentry live error logging verification
+- [ ] Database PITR backup & restore drill
+- [ ] Google OAuth public app verification (+ Drive Picker decision)
+- [ ] Structured Git unfreeze & clean atomic commits creation
 
 **P1 Additions:**
 - [ ] Moderation hierarchy enforcement; one-time message purge + index/notif exclusion; broadcast confirm + rate limit; anonymous polls leak zero voter IDs
@@ -473,7 +494,7 @@ CREATE INDEX idx_overwrites_target ON channel_permission_overwrites (target_type
 
 ## 📅 Google Calendar Integration — COMPLETE
 - **Status:** ✅ **COMPLETE** (Migration `0037_google_calendar_integrations.sql`, 38 total migrations `0000`–`0037`)
-- **Capabilities:** Encrypted OAuth2 refresh/access token storage (`AES-256-GCM`), incremental Google Calendar v3 event sync, conference link extraction (Meet/Zoom/Teams), BullMQ early meeting reminders (`calendar_early_reminders`) with configurable lead time & sound/silent toggle, daily schedule digest DMs (`calendar_daily_digest`), Settings UI, and collapsible `PinnedMeetingDrawer` in chat with Join/Mute/Remind 5m Before actions, Web Audio chime (`playMeetingChime`), and 10-minute auto-dismissal.
+- **Capabilities:** Encrypted OAuth2 refresh/access token storage (`AES-256-GCM`), incremental Google Calendar v3 event sync, conference link extraction (Meet/Zoom/Teams), BullMQ early meeting reminders (`calendar_early_reminders`) with configurable lead time & sound/silent toggle, daily schedule digest DMs (`calendar_daily_digest`), Settings UI, and collapsible `PinnedMeetingDrawer` (`apps/web/src/components/workspace/pinned-meeting-drawer.tsx`) with Join/Mute/Remind 5m Before actions, Web Audio chime (`playMeetingChime`), and 10-minute auto-dismissal *(currently unmounted in `ChannelArea` in favor of `MeetingBanner` for easy revert; `pinned-meeting-drawer.tsx` and `calendar-api.ts` remain intact)*.
 
 ## 🚀 Deployment Architecture Guide (Vercel + Railway + Supabase + Upstash)
 
@@ -482,7 +503,7 @@ CREATE INDEX idx_overwrites_target ON channel_permission_overwrites (target_type
 - **API & WebSocket Server (`empulz-api`):** Deployed on **Railway** (`railway.api.json` + `Dockerfile.api`) binding `0.0.0.0:${PORT:-3000}`, with `/health/readyz` healthcheck, `COOKIE_CROSS_DOMAIN=true`, and `TRUST_PROXY=true` (default in production).
 - **Background Worker (`empulz-worker`):** Deployed on **Railway** (`railway.worker.json` + `Dockerfile.worker`) with no public HTTP ports, running BullMQ processors with low-overhead polling (`drainDelay: 5` seconds, `stalledInterval: 60000` ms).
 - **PostgreSQL & Object Storage:** **Supabase** PostgreSQL (Pooler for `DATABASE_URL`, Direct Port 5432 / Session mode for `DATABASE_MIGRATION_URL`) + **Supabase Storage S3** (`https://<project-ref>.supabase.co/storage/v1/s3`, `forcePathStyle: true`).
-- **Redis / Valkey & Queues:** **Upstash Redis** (`rediss://...` with automatic `tls: { rejectUnauthorized: false }` in `packages/shared/src/redis.ts`).
+- **Redis / Valkey & Queues:** **Upstash Redis** (`rediss://...` with automatic `tls: { rejectUnauthorized: false }` in `packages/shared/src/redis.ts`). *(Temporarily bypassed in runtime via `createMemoryValkeyClient()` in `apps/api/src/realtime/memory-valkey.ts` and idle worker mode in `apps/worker/src/index.ts` after Upstash free-tier 500k request limit was reached.)*
 
 ### Deployment Steps (Railway + Vercel)
 1. **Database Migrations:** Run `pnpm --filter @empulz/api db:migrate:prod` with `DATABASE_MIGRATION_URL` pointing to Supabase direct/session PostgreSQL (automatically runs in `Dockerfile.api` startup when `DATABASE_MIGRATION_URL` is set).

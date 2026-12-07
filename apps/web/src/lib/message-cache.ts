@@ -1,5 +1,6 @@
 import type {
   AttachmentDto,
+  MessageBlock,
   MessageUnfurlDto,
   ParsedMentionDto,
   PollDto,
@@ -15,6 +16,16 @@ export interface ReactionDto {
 }
 
 export type { AttachmentDto, MessageUnfurlDto, ParsedMentionDto, SpecialMention };
+
+export interface ForwardedFromDto {
+  messageId: string;
+  channelId: string;
+  channelName: string;
+  authorId: string;
+  authorName: string;
+  originalSnippet: string;
+  createdAt: string;
+}
 
 export interface MessageDto {
   id: string;
@@ -37,6 +48,12 @@ export interface MessageDto {
   createdAt: string;
   editedAt: string | null;
   deletedAt: string | null;
+  ephemeralExpiresAt?: string | null;
+  isOneTimeView?: boolean;
+  oneTimeViewedAt?: string | null;
+  forwardedFromMessageId?: string | null;
+  forwardedFrom?: ForwardedFromDto | null;
+  blocks?: MessageBlock[] | null;
   reactions: ReactionDto[];
   mentions: string[];
   specialMentions?: SpecialMention[];

@@ -30,6 +30,7 @@ import {
   z,
 } from "@empulz/shared";
 import type { AppDependencies } from "../app.js";
+import { autoJoinWorkspacesForEmail } from "../workspaces/domain-auto-join.js";
 import {
   activeSessionsResponseSchema,
   apiErrorSchema,
@@ -356,6 +357,20 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
 
       setRefreshCookie(reply, rawRefreshToken);
 
+      if (user.email_verified_at) {
+        try {
+          await autoJoinWorkspacesForEmail({
+            pool: db as unknown as Pool,
+            valkey: deps.valkey as unknown as Redis,
+            userId: user.id,
+            email: user.email,
+            isEmailVerified: true,
+          });
+        } catch (err) {
+          request.log.warn({ err, userId: user.id }, "Domain auto-join check failed on login");
+        }
+      }
+
       if (!user.email_verified_at) {
         await issueAndEnqueueVerification({
           id: user.id,
@@ -566,6 +581,20 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
       );
 
       setRefreshCookie(reply, rawRefreshToken);
+
+      if (user.email_verified_at) {
+        try {
+          await autoJoinWorkspacesForEmail({
+            pool: db as unknown as Pool,
+            valkey: deps.valkey as unknown as Redis,
+            userId: user.id,
+            email: user.email,
+            isEmailVerified: true,
+          });
+        } catch (err) {
+          request.log.warn({ err, userId: user.id }, "Domain auto-join check failed on login");
+        }
+      }
 
       await recordAccountAuditLog(db, {
         action: "auth.login_success",
@@ -1053,16 +1082,35 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
         });
       }
 
-      await db.query(
+      const verifiedUserRes = await db.query(
         `UPDATE users
          SET email_verified_at = COALESCE(email_verified_at, now())
-         WHERE id = $1 AND deleted_at IS NULL`,
+         WHERE id = $1 AND deleted_at IS NULL
+         RETURNING email`,
         [tokenRow.user_id],
       );
+      const verifiedEmail = (verifiedUserRes.rows?.[0] as { email: string } | undefined)?.email;
 
       await db.query("DELETE FROM email_verification_tokens WHERE user_id = $1", [
         tokenRow.user_id,
       ]);
+
+      if (verifiedEmail) {
+        try {
+          await autoJoinWorkspacesForEmail({
+            pool: db as unknown as Pool,
+            valkey: deps.valkey as unknown as Redis,
+            userId: tokenRow.user_id,
+            email: verifiedEmail,
+            isEmailVerified: true,
+          });
+        } catch (err) {
+          request.log.warn(
+            { err, userId: tokenRow.user_id },
+            "Domain auto-join check failed on email verification",
+          );
+        }
+      }
 
       await recordAccountAuditLog(db, {
         action: "auth.email_verified",
@@ -2241,6 +2289,20 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
 
       setRefreshCookie(reply, rawRefreshToken);
 
+      if (user.email_verified_at) {
+        try {
+          await autoJoinWorkspacesForEmail({
+            pool: db as unknown as Pool,
+            valkey: deps.valkey as unknown as Redis,
+            userId: user.id,
+            email: user.email,
+            isEmailVerified: true,
+          });
+        } catch (err) {
+          request.log.warn({ err, userId: user.id }, "Domain auto-join check failed on login");
+        }
+      }
+
       await recordAccountAuditLog(db, {
         action: "auth.mfa_verified",
         actorId: user.id,
@@ -2728,6 +2790,20 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
         config.JWT_ACCESS_SECRET,
       );
       setRefreshCookie(reply, rawRefreshToken);
+
+      if (user.email_verified_at) {
+        try {
+          await autoJoinWorkspacesForEmail({
+            pool: db as unknown as Pool,
+            valkey: deps.valkey as unknown as Redis,
+            userId: user.id,
+            email: user.email,
+            isEmailVerified: true,
+          });
+        } catch (err) {
+          request.log.warn({ err, userId: user.id }, "Domain auto-join check failed on login");
+        }
+      }
 
       await recordAccountAuditLog(db, {
         action: "auth.passkey_login",

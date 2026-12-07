@@ -6,6 +6,7 @@ import {
   ArchiveRestore,
   Bookmark,
   Check,
+  FileText,
   Hash,
   Loader2,
   Lock,
@@ -19,6 +20,7 @@ import {
   Pin,
   Search,
   Shield,
+  Sparkles,
   UserPlus,
   Users,
   Volume2,
@@ -27,6 +29,9 @@ import {
 import { hasRole, type WorkspaceRole } from "@empulz/shared";
 import { ChannelNotificationPopover } from "./channel-notification-popover";
 import { ChannelPermissionsModal } from "./channel-permissions-modal";
+import { ChannelBriefCard } from "./channel-brief-card";
+import { CatchMeUpModal } from "../ai/catch-me-up-modal";
+import { OnboardingChecklistCard } from "./onboarding-checklist-card";
 // import { PinnedMeetingDrawer } from "./pinned-meeting-drawer";
 import { MeetingBanner } from "../../features/meetings/MeetingBanner";
 import { MeetingChannelHeader } from "../../features/meetings/MeetingChannelHeader";
@@ -137,9 +142,13 @@ export function ChannelArea({
   const togglePins = useUiStore((s) => s.togglePins);
   const savedItemsOpen = useUiStore((s) => s.savedItemsOpen);
   const toggleSavedItems = useUiStore((s) => s.toggleSavedItems);
+  const canvasOpen = useUiStore((s) => s.canvasOpen);
+  const toggleCanvas = useUiStore((s) => s.toggleCanvas);
   const openThread = useUiStore((s) => s.openThread);
   const searchOpen = useUiStore((s) => s.searchOpen);
   const setSearchOpen = useUiStore((s) => s.setSearchOpen);
+  const triggerJumpHighlight = useUiStore((s) => s.triggerJumpHighlight);
+  const [catchMeUpOpen, setCatchMeUpOpen] = useState(false);
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const showToast = useUiStore((s) => s.showToast);
@@ -471,6 +480,7 @@ export function ChannelArea({
     mentions: string[],
     attachmentIds?: string[],
     attachments?: CachedMessage["attachments"],
+    options?: { ephemeralTtlSeconds?: 60 | 3600 | 86400 | 604800; isOneTimeView?: boolean },
   ) => {
     holdMessageForUndo({
       workspaceId,
@@ -481,6 +491,8 @@ export function ChannelArea({
       mentions,
       attachmentIds,
       attachments,
+      ...(options?.ephemeralTtlSeconds ? { ephemeralTtlSeconds: options.ephemeralTtlSeconds } : {}),
+      ...(options?.isOneTimeView ? { isOneTimeView: true } : {}),
       onRestoreDraft: (draft) => {
         draftRestoreSeqRef.current += 1;
         setRestoredDraft({
@@ -782,6 +794,23 @@ export function ChannelArea({
                 {displayName}
               </h1>
 
+              {isDm &&
+                !isGroupDm &&
+                channel.otherUser?.id &&
+                (() => {
+                  const peer = membersQuery.data?.find((m) => m.id === channel.otherUser?.id);
+                  if (!peer?.customStatusEmoji) return null;
+                  return (
+                    <span
+                      title={peer.customStatusText ?? "Status"}
+                      aria-label={peer.customStatusText ?? "Status"}
+                      className="text-sm shrink-0"
+                    >
+                      {peer.customStatusEmoji}
+                    </span>
+                  );
+                })()}
+
               {isGroupDm && (
                 <>
                   <button
@@ -975,6 +1004,36 @@ export function ChannelArea({
                     </span>
                   )}
                 </Button>
+
+                {!isDm && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    data-testid="channel-catch-me-up-button"
+                    onClick={() => setCatchMeUpOpen(true)}
+                    className="gap-1.5 text-xs"
+                    aria-label="Catch me up"
+                    title="Summarize channel activity"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
+                    <span className="hidden xl:inline">Catch me up</span>
+                  </Button>
+                )}
+
+                {!isDm && (
+                  <Button
+                    variant={canvasOpen ? "primary" : "outline"}
+                    size="sm"
+                    data-testid="channel-canvas-button"
+                    onClick={toggleCanvas}
+                    className="gap-1.5 text-xs"
+                    aria-label={canvasOpen ? "Close canvas" : "Canvas"}
+                    aria-pressed={canvasOpen}
+                  >
+                    <FileText className="h-3.5 w-3.5 text-indigo-400" />
+                    <span className="hidden xl:inline">Canvas</span>
+                  </Button>
+                )}
 
                 <Button
                   variant={searchOpen ? "primary" : "outline"}
@@ -1188,6 +1247,18 @@ export function ChannelArea({
             </>
           ) : (
             <>
+              {!isDm && !isVirtualMeetingChannel && (
+                <>
+                  <OnboardingChecklistCard workspaceId={workspaceId} />
+                  <ChannelBriefCard
+                    key={`brief-${channel.id}`}
+                    workspaceId={workspaceId}
+                    channelId={channel.id}
+                    channelName={channel.name}
+                    canManage={canManage}
+                  />
+                </>
+              )}
               <MessageList
                 key={`list-${channel.id}`}
                 workspaceId={workspaceId}
@@ -1288,6 +1359,7 @@ export function ChannelArea({
               <MessageComposer
                 key={`composer-${channel.id}`}
                 workspaceId={workspaceId}
+                channelId={channel.id}
                 channelName={displayName}
                 isArchived={isArchived}
                 canUnarchive={canArchive}
@@ -1296,6 +1368,9 @@ export function ChannelArea({
                 canPostInAnnouncement={isAdminOrOwner}
                 isFrozen={Boolean(!isDm && channel.isFrozen)}
                 canPostInFrozen={isAdminOrOwner}
+                timeoutUntil={
+                  membersQuery.data?.find((m) => m.id === currentUserId)?.timeoutUntil ?? null
+                }
                 slowModeSeconds={!isDm ? (channel.slowModeSeconds ?? 0) : 0}
                 isSlowModeExempt={isAdminOrOwner}
                 isMember={channel.isMember}
@@ -1429,6 +1504,14 @@ export function ChannelArea({
           </div>
         </DialogContent>
       </Dialog>
+      <CatchMeUpModal
+        open={catchMeUpOpen}
+        onOpenChange={setCatchMeUpOpen}
+        workspaceId={workspaceId}
+        channelId={channel.id}
+        channelName={displayName}
+        onJumpToMessage={(messageId) => triggerJumpHighlight(messageId)}
+      />
     </main>
   );
 }

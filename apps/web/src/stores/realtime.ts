@@ -31,11 +31,18 @@ import { useUiStore } from "./ui";
 export const TYPING_EXPIRE_MS = 4_500;
 const READ_DEBOUNCE_MS = 250;
 
+export interface CanvasRealtimeEvent {
+  version: number;
+  lastEditedByUserId: string;
+  updatedAt: string;
+}
+
 export interface RealtimeStoreState {
   status: RealtimeStatus;
   reconnectSeq: number;
   typingByChannel: Record<string, string[]>;
   presenceByWorkspace: Record<string, Record<string, boolean>>;
+  canvasEventsByChannel: Record<string, CanvasRealtimeEvent>;
 }
 
 export const useRealtimeStore = create<RealtimeStoreState>(() => ({
@@ -43,6 +50,7 @@ export const useRealtimeStore = create<RealtimeStoreState>(() => ({
   reconnectSeq: 0,
   typingByChannel: {},
   presenceByWorkspace: {},
+  canvasEventsByChannel: {},
 }));
 
 type NavigatorFn = (to: string, options?: { replace?: boolean }) => void;
@@ -583,6 +591,36 @@ export function handleRealtimeFrame(frame: RealtimeIncomingFrame): void {
         );
       });
       useUiStore.getState().showToast("You were removed from the channel", "error");
+    }
+    return;
+  }
+
+  if (frame.type === "notification.keyword_alert") {
+    const payload = frame.data as { keyword?: string } | undefined;
+    if (payload?.keyword) {
+      useUiStore.getState().showToast(`Keyword alert: "${payload.keyword}"`);
+    }
+    return;
+  }
+
+  if (frame.type === "canvas.updated" && frame.workspaceId && frame.channelId) {
+    const raw = (frame.data ?? frame) as {
+      version?: number;
+      lastEditedByUserId?: string;
+      updatedAt?: string;
+    };
+    if (typeof raw.version === "number") {
+      const key = `${frame.workspaceId}:${frame.channelId}`;
+      useRealtimeStore.setState((s) => ({
+        canvasEventsByChannel: {
+          ...s.canvasEventsByChannel,
+          [key]: {
+            version: raw.version!,
+            lastEditedByUserId: raw.lastEditedByUserId ?? "",
+            updatedAt: raw.updatedAt ?? new Date().toISOString(),
+          },
+        },
+      }));
     }
     return;
   }

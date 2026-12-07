@@ -24,10 +24,14 @@ import {
   WS_PROTOCOL_VERSION,
   z,
   type AttachmentDto,
+  type MessageBlock,
   type MessageUnfurlDto,
   type ParsedMentionDto,
 } from "@empulz/shared";
 import type { AppDependencies } from "../app.js";
+import { isUserInQuietHours } from "../authz/quiet-hours.js";
+import { matchMessageKeywords } from "./keyword-alerts.js";
+import { maybeSendOooAutoReply } from "./ooo-auto-reply.js";
 import { createRequireAuth } from "../auth/middleware.js";
 import { createRateLimiter, type ValkeyRateLimitClient } from "../auth/rate-limiter.js";
 import { isChannelFrozen } from "../channels/moderation-store.js";
@@ -37,12 +41,14 @@ import {
   canAccessChannel,
   canModifyMessage,
   hasRole,
+  replyIfTimedOut,
   resolveMemberChannelPermissions,
   type ChannelAccessResult,
 } from "../authz/index.js";
 import { extractGitHubTargets } from "../integrations/github-unfurl.js";
 import { extractGenericUrls } from "../integrations/generic-unfurl.js";
 import { extractGoogleDriveTargets } from "../integrations/gdrive-unfurl.js";
+import { decryptOAuthToken, encryptOAuthToken } from "../integrations/google/crypto.js";
 import { withTenantContext } from "../security/rls-context.js";
 import { recordTenantAuditLog } from "../workspaces/audit.js";
 import {
@@ -54,6 +60,7 @@ import { getWorkspaceOnlineUsers } from "../realtime/presence.js";
 import {
   allocateChannelSeq,
   appendChannelEvent,
+  type ForwardedFromDto,
   type MessageDto,
   type PublicMessageDto,
 } from "../realtime/channel-events.js";
@@ -96,6 +103,7 @@ interface HydratedMessageRow {
   client_msg_id: string;
   kind: "user" | "system" | "poll";
   body: string;
+  blocks?: MessageBlock[] | null;
   parent_id: string | null;
   reply_count: number;
   last_reply_at: Date | null;
@@ -104,6 +112,11 @@ interface HydratedMessageRow {
   pinned_by_name: string | null;
   edited_at: Date | null;
   deleted_at: Date | null;
+  ephemeral_expires_at: Date | null;
+  is_one_time_view: boolean;
+  one_time_viewed_at: Date | null;
+  forwarded_from_message_id?: string | null;
+  metadata?: { forwardedFrom?: ForwardedFromDto } | null;
   created_at: Date;
   author_display_name: string;
   reactions: Array<{ emoji: string; count: number; reactedByMe: boolean }> | null;
@@ -222,7 +235,7 @@ const MESSAGE_LATERAL_JOINS = `
   ) atch ON TRUE
 `;
 
-function toPublicDto(row: HydratedMessageRow): PublicMessageDto {
+export function toPublicDto(row: HydratedMessageRow): PublicMessageDto {
   const specialMentions = row.deleted_at ? [] : extractSpecialMentions(row.body);
   const userMentions = row.deleted_at || !Array.isArray(row.user_mentions) ? [] : row.user_mentions;
   const parsedMentions: ParsedMentionDto[] = [
@@ -238,6 +251,7 @@ function toPublicDto(row: HydratedMessageRow): PublicMessageDto {
     author: { displayName: row.author_display_name },
     kind: row.kind,
     body: row.deleted_at ? null : row.body,
+    blocks: row.deleted_at ? null : (row.blocks ?? null),
     parentId: row.parent_id ?? null,
     replyCount: Number(row.reply_count ?? 0),
     lastReplyAt: row.last_reply_at ?? null,
@@ -247,6 +261,11 @@ function toPublicDto(row: HydratedMessageRow): PublicMessageDto {
     createdAt: row.created_at,
     editedAt: row.edited_at,
     deletedAt: row.deleted_at,
+    ephemeralExpiresAt: row.ephemeral_expires_at ?? null,
+    isOneTimeView: Boolean(row.is_one_time_view),
+    oneTimeViewedAt: row.one_time_viewed_at ?? null,
+    forwardedFromMessageId: row.forwarded_from_message_id ?? null,
+    forwardedFrom: row.metadata?.forwardedFrom ?? null,
     reactions: Array.isArray(row.reactions) ? row.reactions : [],
     mentions: Array.isArray(row.mentions) ? row.mentions : [],
     specialMentions,
@@ -264,7 +283,7 @@ function toViewerDto(row: HydratedMessageRow, viewerUserId: string): MessageDto 
   return dto;
 }
 
-async function fetchHydratedMessageById(
+export async function fetchHydratedMessageById(
   client: PoolClient,
   channelId: string,
   messageId: string,
@@ -280,6 +299,7 @@ async function fetchHydratedMessageById(
         m.client_msg_id,
         m.kind,
         m.body,
+        m.blocks,
         m.parent_id,
         m.reply_count,
         m.last_reply_at,
@@ -287,6 +307,11 @@ async function fetchHydratedMessageById(
         m.pinned_by,
         m.edited_at,
         m.deleted_at,
+        m.ephemeral_expires_at,
+        m.is_one_time_view,
+        m.one_time_viewed_at,
+        m.forwarded_from_message_id,
+        m.metadata,
         m.created_at
       FROM messages m
       WHERE m.channel_id = $1 AND m.id = $2
@@ -299,6 +324,7 @@ async function fetchHydratedMessageById(
       p.client_msg_id,
       p.kind,
       p.body,
+      p.blocks,
       p.parent_id,
       p.reply_count,
       p.last_reply_at,
@@ -307,6 +333,11 @@ async function fetchHydratedMessageById(
       pin_u.display_name AS pinned_by_name,
       p.edited_at,
       p.deleted_at,
+      p.ephemeral_expires_at,
+      p.is_one_time_view,
+      p.one_time_viewed_at,
+      p.forwarded_from_message_id,
+      p.metadata,
       p.created_at,
       u.display_name AS author_display_name,
       COALESCE(r.reactions, '[]'::json) AS reactions,
@@ -400,6 +431,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       preHandler: [requireAuth, requireWorkspaceMember, sendMessageRateLimiter],
     },
     async (request, reply) => {
+      if (replyIfTimedOut(request, reply)) return;
       const { workspaceId, role: workspaceRole } = request.membership!;
       const principal = request.principal!;
       const channelId = parseUuidParam((request.params as { channelId?: string }).channelId);
@@ -526,6 +558,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           const isNew = existingIdemRes.rows.length === 0;
           let messageId: string;
           let parentMeta: { replyCount: number; lastReplyAt: Date } | null = null;
+          let dmRecipientId: string | null = null;
           let pushMeta: {
             candidateUserIds: string[];
             channelType: string;
@@ -533,10 +566,20 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           } | null = null;
 
           if (isNew) {
+            const isOneTimeView = Boolean(body.isOneTimeView);
+            const encryptedSecretPayload = isOneTimeView ? encryptOAuthToken(body.body) : null;
+            const persistedBody = isOneTimeView ? "" : body.body;
+            const ephemeralExpiresAt = body.ephemeralTtlSeconds
+              ? new Date(Date.now() + body.ephemeralTtlSeconds * 1000)
+              : null;
+
             const seq = await allocateChannelSeq(client, channelId);
             const insertRes = await client.query<{ id: string; created_at: Date }>(
-              `INSERT INTO messages (workspace_id, channel_id, seq, author_id, client_msg_id, kind, body, parent_id)
-               VALUES ($1, $2, $3, $4, $5, 'user', $6, $7)
+              `INSERT INTO messages (
+                 workspace_id, channel_id, seq, author_id, client_msg_id, kind, body, parent_id,
+                 ephemeral_expires_at, is_one_time_view, encrypted_secret_payload
+               )
+               VALUES ($1, $2, $3, $4, $5, 'user', $6, $7, $8, $9, $10)
                RETURNING id, created_at`,
               [
                 workspaceId,
@@ -544,8 +587,11 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                 seq,
                 principal.userId,
                 body.clientMsgId,
-                body.body,
+                persistedBody,
                 body.parentId ?? null,
+                ephemeralExpiresAt,
+                isOneTimeView,
+                encryptedSecretPayload,
               ],
             );
             messageId = insertRes.rows[0]!.id;
@@ -666,6 +712,9 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
                  WHERE channel_id = $1 AND user_id <> $2`,
                 [channelId, principal.userId],
               );
+              if (dmMembersRes.rows.length === 1) {
+                dmRecipientId = dmMembersRes.rows[0]!.user_id;
+              }
               for (const row of dmMembersRes.rows) {
                 pushCandidateSet.add(row.user_id);
               }
@@ -780,7 +829,14 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             principal.userId,
           );
 
-          return { isNew, hydrated: hydrated!, parentMeta, pushMeta, slowModeSeconds };
+          return {
+            isNew,
+            hydrated: hydrated!,
+            parentMeta,
+            pushMeta,
+            slowModeSeconds,
+            dmRecipientId: isNew ? dmRecipientId : null,
+          };
         },
       );
 
@@ -899,7 +955,50 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           );
         }
 
-        if (result.hydrated.kind === "user" && deps.unfurlDispatcher) {
+        if (result.hydrated.kind === "user" && result.dmRecipientId) {
+          try {
+            await maybeSendOooAutoReply({
+              pool,
+              valkey,
+              workspaceId,
+              channelId,
+              senderId: principal.userId,
+              recipientId: result.dmRecipientId,
+              logger: request.log,
+            });
+          } catch (err) {
+            request.log.warn(
+              { err, messageId: result.hydrated.id },
+              "Failed to evaluate OOO auto-reply",
+            );
+          }
+        }
+
+        if (result.hydrated.kind === "user" && !result.hydrated.is_one_time_view) {
+          try {
+            await matchMessageKeywords({
+              pool,
+              valkey,
+              workspaceId,
+              channelId,
+              senderId: principal.userId,
+              messageId: result.hydrated.id,
+              plainText: body.body,
+              logger: request.log,
+            });
+          } catch (err) {
+            request.log.warn(
+              { err, messageId: result.hydrated.id },
+              "Failed to evaluate keyword alerts",
+            );
+          }
+        }
+
+        if (
+          result.hydrated.kind === "user" &&
+          !result.hydrated.is_one_time_view &&
+          deps.unfurlDispatcher
+        ) {
           const targets = extractGitHubTargets(body.body);
           if (targets.length > 0) {
             try {
@@ -964,6 +1063,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
 
         if (
           result.hydrated.kind === "user" &&
+          !result.hydrated.is_one_time_view &&
           deps.pushDispatcher &&
           result.pushMeta &&
           result.pushMeta.candidateUserIds.length > 0
@@ -979,7 +1079,17 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               }
             }
 
-            if (candidateIds.length > 0) {
+            const quietChecks = await Promise.all(
+              candidateIds.map(async (userId) => ({
+                userId,
+                inQuietHours: await isUserInQuietHours(pool, userId),
+              })),
+            );
+            const activePushUserIds = quietChecks
+              .filter((entry) => !entry.inQuietHours)
+              .map((entry) => entry.userId);
+
+            if (activePushUserIds.length > 0) {
               const trimmedBody = body.body.trim();
               const excerpt =
                 trimmedBody.length > 140 ? `${trimmedBody.slice(0, 137)}...` : trimmedBody;
@@ -990,7 +1100,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               const deepLinkUrl = `/w/${workspaceId}/c/${channelId}`;
 
               await Promise.all(
-                candidateIds.map((userId) =>
+                activePushUserIds.map((userId) =>
                   deps.pushDispatcher!.enqueue(
                     {
                       type: "send_push",
@@ -1084,11 +1194,16 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             pageCte = `
               WITH p AS (
                 SELECT m.id, m.channel_id, m.seq, m.author_id, m.client_msg_id, m.kind, m.body,
+                       m.blocks,
                        m.parent_id, m.reply_count, m.last_reply_at,
                        m.pinned_at, m.pinned_by,
-                       m.edited_at, m.deleted_at, m.created_at
+                       m.edited_at, m.deleted_at,
+                       m.ephemeral_expires_at, m.is_one_time_view, m.one_time_viewed_at,
+                       m.forwarded_from_message_id, m.metadata,
+                       m.created_at
                 FROM messages m
                 WHERE m.channel_id = $1 AND m.parent_id IS NULL AND m.id > $2::uuid
+                  AND (m.ephemeral_expires_at IS NULL OR m.ephemeral_expires_at > NOW())
                 ORDER BY m.id ASC
                 LIMIT $3
               )
@@ -1099,11 +1214,16 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             pageCte = `
               WITH p AS (
                 SELECT m.id, m.channel_id, m.seq, m.author_id, m.client_msg_id, m.kind, m.body,
+                       m.blocks,
                        m.parent_id, m.reply_count, m.last_reply_at,
                        m.pinned_at, m.pinned_by,
-                       m.edited_at, m.deleted_at, m.created_at
+                       m.edited_at, m.deleted_at,
+                       m.ephemeral_expires_at, m.is_one_time_view, m.one_time_viewed_at,
+                       m.forwarded_from_message_id, m.metadata,
+                       m.created_at
                 FROM messages m
                 WHERE m.channel_id = $1 AND m.parent_id IS NULL AND m.id < $2::uuid
+                  AND (m.ephemeral_expires_at IS NULL OR m.ephemeral_expires_at > NOW())
                 ORDER BY m.id DESC
                 LIMIT $3
               )
@@ -1114,11 +1234,16 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             pageCte = `
               WITH p AS (
                 SELECT m.id, m.channel_id, m.seq, m.author_id, m.client_msg_id, m.kind, m.body,
+                       m.blocks,
                        m.parent_id, m.reply_count, m.last_reply_at,
                        m.pinned_at, m.pinned_by,
-                       m.edited_at, m.deleted_at, m.created_at
+                       m.edited_at, m.deleted_at,
+                       m.ephemeral_expires_at, m.is_one_time_view, m.one_time_viewed_at,
+                       m.forwarded_from_message_id, m.metadata,
+                       m.created_at
                 FROM messages m
                 WHERE m.channel_id = $1 AND m.parent_id IS NULL
+                  AND (m.ephemeral_expires_at IS NULL OR m.ephemeral_expires_at > NOW())
                 ORDER BY m.id DESC
                 LIMIT $2
               )
@@ -1138,6 +1263,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               p.client_msg_id,
               p.kind,
               p.body,
+              p.blocks,
               p.parent_id,
               p.reply_count,
               p.last_reply_at,
@@ -1146,6 +1272,11 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               pin_u.display_name AS pinned_by_name,
               p.edited_at,
               p.deleted_at,
+              p.ephemeral_expires_at,
+              p.is_one_time_view,
+              p.one_time_viewed_at,
+              p.forwarded_from_message_id,
+              p.metadata,
               p.created_at,
               u.display_name AS author_display_name,
               COALESCE(r.reactions, '[]'::json) AS reactions,
@@ -1255,6 +1386,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             ? `
               WITH p AS (
                 SELECT m.id, m.channel_id, m.seq, m.author_id, m.client_msg_id, m.kind, m.body,
+                       m.blocks,
                        m.parent_id, m.reply_count, m.last_reply_at,
                        m.pinned_at, m.pinned_by,
                        m.edited_at, m.deleted_at, m.created_at
@@ -1267,6 +1399,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
             : `
               WITH p AS (
                 SELECT m.id, m.channel_id, m.seq, m.author_id, m.client_msg_id, m.kind, m.body,
+                       m.blocks,
                        m.parent_id, m.reply_count, m.last_reply_at,
                        m.pinned_at, m.pinned_by,
                        m.edited_at, m.deleted_at, m.created_at
@@ -1291,6 +1424,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               p.client_msg_id,
               p.kind,
               p.body,
+              p.blocks,
               p.parent_id,
               p.reply_count,
               p.last_reply_at,
@@ -1646,6 +1780,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       preHandler: [requireAuth, requireWorkspaceMember],
     },
     async (request, reply) => {
+      if (replyIfTimedOut(request, reply)) return;
       const { workspaceId, role: workspaceRole } = request.membership!;
       const principal = request.principal!;
       const p = request.params as { channelId?: string; messageId?: string; emoji?: string };
@@ -1796,6 +1931,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       preHandler: [requireAuth, requireWorkspaceMember],
     },
     async (request, reply) => {
+      if (replyIfTimedOut(request, reply)) return;
       const { workspaceId, role: workspaceRole } = request.membership!;
       const principal = request.principal!;
       const p = request.params as { channelId?: string; messageId?: string; emoji?: string };
@@ -2343,6 +2479,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
           const sql = `
             WITH p AS (
               SELECT m.id, m.channel_id, m.seq, m.author_id, m.client_msg_id, m.kind, m.body,
+                     m.blocks,
                      m.parent_id, m.reply_count, m.last_reply_at,
                      m.pinned_at, m.pinned_by,
                      m.edited_at, m.deleted_at, m.created_at
@@ -2361,6 +2498,7 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
               p.client_msg_id,
               p.kind,
               p.body,
+              p.blocks,
               p.parent_id,
               p.reply_count,
               p.last_reply_at,
@@ -3081,6 +3219,353 @@ export const messageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       const nextCursor = hasMore && last ? `${last.occurredAt}|${last.id}` : null;
 
       return reply.status(200).send({ items, nextCursor, hasMore });
+    },
+  );
+
+  // POST /workspaces/:workspaceId/messages/:messageId/reveal-secret
+  const revealSecretParamSchema = z.object({
+    workspaceId: z.string().uuid(),
+    messageId: z.string().uuid(),
+  });
+  fastify.post(
+    "/workspaces/:workspaceId/messages/:messageId/reveal-secret",
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "Reveal and destroy a one-time view secret message",
+        bearerAuth: true,
+        params: revealSecretParamSchema,
+        response: {
+          200: z.object({ secretContent: z.string() }),
+        },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
+    async (request, reply) => {
+      const { workspaceId, role: workspaceRole } = request.membership!;
+      const principal = request.principal!;
+      const { messageId } = revealSecretParamSchema.parse(request.params);
+
+      const outcome = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const msgRes = await client.query<{
+            id: string;
+            channel_id: string;
+            is_one_time_view: boolean;
+            one_time_viewed_at: Date | null;
+            encrypted_secret_payload: string | null;
+            deleted_at: Date | null;
+          }>(
+            `SELECT id, channel_id, is_one_time_view, one_time_viewed_at, encrypted_secret_payload, deleted_at
+             FROM messages
+             WHERE id = $1 AND workspace_id = $2
+             FOR UPDATE`,
+            [messageId, workspaceId],
+          );
+
+          const msg = msgRes.rows[0];
+          if (!msg) {
+            return { error: "NOT_FOUND" as const };
+          }
+
+          const access = await canAccessChannel(
+            client,
+            { userId: principal.userId, workspaceRole },
+            msg.channel_id,
+            "read",
+          );
+          if (!access.allowed) {
+            return { denial: access.reason ?? "NOT_FOUND" };
+          }
+
+          if (!msg.is_one_time_view) {
+            return { error: "NOT_SECRET" as const };
+          }
+
+          if (msg.deleted_at || msg.one_time_viewed_at !== null || !msg.encrypted_secret_payload) {
+            return { error: "GONE" as const };
+          }
+
+          const secretContent = decryptOAuthToken(msg.encrypted_secret_payload);
+
+          await client.query(
+            `UPDATE messages
+             SET one_time_viewed_at = now(),
+                 encrypted_secret_payload = NULL,
+                 body = ''
+             WHERE id = $1 AND workspace_id = $2`,
+            [messageId, workspaceId],
+          );
+
+          const hydrated = await fetchHydratedMessageById(
+            client,
+            msg.channel_id,
+            messageId,
+            principal.userId,
+          );
+
+          return {
+            secretContent,
+            channelId: msg.channel_id,
+            hydrated,
+          };
+        },
+      );
+
+      if ("denial" in outcome) {
+        const mapped = mapChannelAccessDenial(outcome.denial);
+        return reply.status(mapped.status).send({
+          error: { code: mapped.code, message: mapped.message, requestId: request.id },
+        });
+      }
+
+      if ("error" in outcome) {
+        if (outcome.error === "NOT_FOUND") {
+          return reply.status(404).send({
+            error: { code: "NOT_FOUND", message: "Message not found", requestId: request.id },
+          });
+        }
+        if (outcome.error === "NOT_SECRET") {
+          return reply.status(400).send({
+            error: {
+              code: "NOT_A_SECRET_MESSAGE",
+              message: "This message is not a one-time secret message",
+              requestId: request.id,
+            },
+          });
+        }
+        return reply.status(410).send({
+          error: {
+            code: "SECRET_DESTROYED",
+            message: "This secret message has already been viewed and destroyed",
+            requestId: request.id,
+          },
+        });
+      }
+
+      if (outcome.hydrated) {
+        await publishWorkspaceEvent(
+          valkey,
+          {
+            type: "message.updated",
+            workspaceId,
+            channelId: outcome.channelId,
+            data: toPublicDto(outcome.hydrated),
+          },
+          request.log,
+        );
+      }
+
+      return reply.status(200).send({ secretContent: outcome.secretContent });
+    },
+  );
+
+  // POST /workspaces/:workspaceId/messages/:messageId/forward
+  const forwardMessageBodySchema = z
+    .object({
+      targetChannelId: z.string().uuid("Invalid targetChannelId"),
+      comment: z.string().max(4000).optional(),
+    })
+    .strict();
+
+  fastify.post(
+    "/workspaces/:workspaceId/messages/:messageId/forward",
+    {
+      ...openApiDoc({
+        tags: ["Messages"],
+        summary: "Forward a message to another channel",
+        bearerAuth: true,
+        params: revealSecretParamSchema,
+        body: forwardMessageBodySchema,
+        response: {
+          201: z.object({ message: messageDtoSchema }),
+        },
+      }),
+      preHandler: [requireAuth, requireWorkspaceMember],
+    },
+    async (request, reply) => {
+      const { workspaceId, role: workspaceRole } = request.membership!;
+      const principal = request.principal!;
+      const { messageId } = revealSecretParamSchema.parse(request.params);
+      const parsedBody = forwardMessageBodySchema.safeParse(request.body);
+      if (!parsedBody.success) {
+        return reply.status(400).send({
+          error: {
+            code: "VALIDATION_ERROR",
+            message: parsedBody.error.issues[0]?.message ?? "Invalid forward request",
+            requestId: request.id,
+          },
+        });
+      }
+
+      const { targetChannelId, comment = "" } = parsedBody.data;
+
+      const outcome = await withTenantContext(
+        pool,
+        { workspaceId, userId: principal.userId },
+        async (_tx, client) => {
+          const srcRes = await client.query<{
+            id: string;
+            channel_id: string;
+            author_id: string;
+            body: string;
+            deleted_at: Date | null;
+            ephemeral_expires_at: Date | null;
+            is_one_time_view: boolean;
+            created_at: Date;
+            channel_name: string;
+            channel_type: string;
+            author_name: string;
+          }>(
+            `SELECT
+               m.id, m.channel_id, m.author_id, m.body, m.deleted_at,
+               m.ephemeral_expires_at, m.is_one_time_view, m.created_at,
+               c.name AS channel_name, c.type AS channel_type,
+               u.display_name AS author_name
+             FROM messages m
+             JOIN channels c ON c.id = m.channel_id
+             JOIN users u ON u.id = m.author_id
+             WHERE m.id = $1 AND m.workspace_id = $2
+             LIMIT 1`,
+            [messageId, workspaceId],
+          );
+
+          const src = srcRes.rows[0];
+          if (!src || src.deleted_at !== null) {
+            return { error: "NOT_FOUND" as const };
+          }
+
+          const srcAccess = await canAccessChannel(
+            client,
+            { userId: principal.userId, workspaceRole },
+            src.channel_id,
+            "read",
+          );
+          if (!srcAccess.allowed) {
+            return { denial: srcAccess.reason ?? "NOT_FOUND" };
+          }
+
+          if (src.is_one_time_view || src.ephemeral_expires_at !== null) {
+            return { error: "CANNOT_FORWARD_EPHEMERAL" as const };
+          }
+
+          const targetReadAccess = await canAccessChannel(
+            client,
+            { userId: principal.userId, workspaceRole },
+            targetChannelId,
+            "read",
+          );
+          if (!targetReadAccess.allowed) {
+            return { denial: targetReadAccess.reason ?? "NOT_FOUND" };
+          }
+
+          const targetPostAccess = await canAccessChannel(
+            client,
+            { userId: principal.userId, workspaceRole },
+            targetChannelId,
+            "post",
+          );
+          if (!targetPostAccess.allowed) {
+            return { denial: targetPostAccess.reason ?? "FORBIDDEN" };
+          }
+
+          await client.query(`SELECT last_seq FROM channels WHERE id = $1 FOR UPDATE`, [
+            targetChannelId,
+          ]);
+          const seq = await allocateChannelSeq(client, targetChannelId);
+          const clientMsgId = crypto.randomUUID();
+          const forwardedFrom: ForwardedFromDto = {
+            messageId: src.id,
+            channelId: src.channel_id,
+            channelName:
+              src.channel_name || (src.channel_type === "dm" ? "Direct Message" : "channel"),
+            authorId: src.author_id,
+            authorName: src.author_name,
+            originalSnippet: (src.body ?? "").slice(0, 280),
+            createdAt: new Date(src.created_at).toISOString(),
+          };
+
+          const insertRes = await client.query<{ id: string; created_at: Date }>(
+            `INSERT INTO messages (
+               workspace_id, channel_id, seq, author_id, client_msg_id, kind, body, metadata, forwarded_from_message_id
+             )
+             VALUES ($1, $2, $3, $4, $5, 'user', $6, $7::jsonb, $8)
+             RETURNING id, created_at`,
+            [
+              workspaceId,
+              targetChannelId,
+              seq,
+              principal.userId,
+              clientMsgId,
+              comment,
+              JSON.stringify({ forwardedFrom }),
+              src.id,
+            ],
+          );
+          const newId = insertRes.rows[0]!.id;
+          const createdAt = insertRes.rows[0]!.created_at;
+
+          await appendChannelEvent(client, {
+            workspaceId,
+            channelId: targetChannelId,
+            seq,
+            type: "message.created",
+            messageId: newId,
+            actorUserId: principal.userId,
+            payload: { messageId: newId, kind: "user", forwardedFromMessageId: src.id },
+          });
+
+          await advanceChannelLastMessage(client, targetChannelId, newId, createdAt);
+
+          const hydrated = await fetchHydratedMessageById(
+            client,
+            targetChannelId,
+            newId,
+            principal.userId,
+          );
+
+          return { hydrated: hydrated!, targetChannelId };
+        },
+      );
+
+      if ("denial" in outcome) {
+        const mapped = mapChannelAccessDenial(outcome.denial);
+        return reply.status(mapped.status).send({
+          error: { code: mapped.code, message: mapped.message, requestId: request.id },
+        });
+      }
+
+      if ("error" in outcome) {
+        if (outcome.error === "NOT_FOUND") {
+          return reply.status(404).send({
+            error: { code: "NOT_FOUND", message: "Message not found", requestId: request.id },
+          });
+        }
+        return reply.status(400).send({
+          error: {
+            code: "CANNOT_FORWARD_EPHEMERAL",
+            message: "Ephemeral and one-time secret messages cannot be forwarded",
+            requestId: request.id,
+          },
+        });
+      }
+
+      await publishWorkspaceEvent(
+        valkey,
+        {
+          type: "message.created",
+          workspaceId,
+          channelId: outcome.targetChannelId,
+          data: toPublicDto(outcome.hydrated),
+        },
+        request.log,
+      );
+
+      return reply.status(201).send({
+        message: toViewerDto(outcome.hydrated, principal.userId),
+      });
     },
   );
 };

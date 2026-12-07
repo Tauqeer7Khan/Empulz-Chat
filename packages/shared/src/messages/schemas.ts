@@ -303,6 +303,10 @@ export const sendMessageSchema = z
       .array(z.string().uuid("Invalid attachmentId"))
       .max(MAX_ATTACHMENTS_PER_MESSAGE)
       .optional(),
+    ephemeralTtlSeconds: z
+      .union([z.literal(60), z.literal(3600), z.literal(86400), z.literal(604800)])
+      .optional(),
+    isOneTimeView: z.boolean().optional(),
   })
   .strict();
 

@@ -28,6 +28,8 @@ import { AcceptInviteView } from "./views/accept-invite-view";
 import { VerifyEmailView } from "./views/verify-email-view";
 import { WorkspaceShell } from "./views/workspace-shell";
 import { WorkspaceSettingsView } from "./views/workspace-settings-view";
+import { TermsView } from "./views/terms-view";
+import { PrivacyView } from "./views/privacy-view";
 
 function SettingsRedirect() {
   const location = useLocation();
@@ -127,6 +129,18 @@ export function RootLayout() {
                 <Activity className="h-3.5 w-3.5" />
                 System Status
               </span>
+            </Link>
+            <Link
+              to="/termsofconditions"
+              className="hidden md:inline-flex px-2 py-1.5 rounded-md font-medium text-muted hover:text-text hover:bg-surface/40 transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none"
+            >
+              Terms
+            </Link>
+            <Link
+              to="/privacypolicy"
+              className="hidden md:inline-flex px-2 py-1.5 rounded-md font-medium text-muted hover:text-text hover:bg-surface/40 transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none"
+            >
+              Privacy
             </Link>
           </nav>
         </div>
@@ -245,6 +259,8 @@ export function AppRoutes() {
       </Route>
       <Route path="/forgot-password" element={<ForgotPasswordView />} />
       <Route path="/reset-password" element={<ResetPasswordView />} />
+      <Route path="/termsofconditions" element={<TermsView />} />
+      <Route path="/privacypolicy" element={<PrivacyView />} />
 
       {/* Root layout routes */}
       <Route element={<RootLayout />}>

@@ -267,6 +267,62 @@
       "when": 1797247800000,
       "tag": "0037_google_calendar_integrations",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797334200000,
+      "tag": "0038_phase13_smart_workflows",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797420600000,
+      "tag": "0039_phase14_ephemeral_and_privacy",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797507000000,
+      "tag": "0040_phase15_governance_and_onboarding",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797593400000,
+      "tag": "0041_phase16_admin_analytics",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797679800000,
+      "tag": "0042_phase12_user_timeout",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797766200000,
+      "tag": "0043_phase18_slash_commands_and_block_kit",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797852600000,
+      "tag": "0044_phase20_workspace_importer",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797939000000,
+      "tag": "0045_phase22_ai_summaries",
+      "breakpoints": true
     }
   ]
 }

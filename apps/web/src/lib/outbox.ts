@@ -27,6 +27,8 @@ export interface OutboxItem {
   attachmentIds: string[];
   attachments: AttachmentDto[];
   createdAt: string;
+  ephemeralTtlSeconds?: 60 | 3600 | 86400 | 604800;
+  isOneTimeView?: boolean;
   status: OutboxItemStatus;
   retryable: boolean;
   errorMessage?: string;
@@ -44,6 +46,8 @@ export interface EnqueueOutboxInput {
   attachmentIds?: string[];
   attachments?: AttachmentDto[];
   createdAt?: string;
+  ephemeralTtlSeconds?: 60 | 3600 | 86400 | 604800;
+  isOneTimeView?: boolean;
   keepalive?: boolean;
 }
 
@@ -55,6 +59,8 @@ export type OutboxSenderFn = (
     body: string;
     mentions?: string[];
     attachmentIds?: string[];
+    ephemeralTtlSeconds?: 60 | 3600 | 86400 | 604800;
+    isOneTimeView?: boolean;
     keepalive?: boolean;
   },
 ) => Promise<MessageDto>;
@@ -187,6 +193,10 @@ async function attemptSend(
       body: currentItem.body,
       mentions: currentItem.mentions,
       attachmentIds: currentItem.attachmentIds,
+      ...(currentItem.ephemeralTtlSeconds
+        ? { ephemeralTtlSeconds: currentItem.ephemeralTtlSeconds }
+        : {}),
+      ...(currentItem.isOneTimeView ? { isOneTimeView: true } : {}),
       ...(keepalive ? { keepalive: true } : {}),
     });
 
@@ -251,6 +261,8 @@ export async function enqueueOutboxMessage(
     attachmentIds: input.attachmentIds ?? [],
     attachments: input.attachments ?? [],
     createdAt: input.createdAt ?? new Date().toISOString(),
+    ...(input.ephemeralTtlSeconds ? { ephemeralTtlSeconds: input.ephemeralTtlSeconds } : {}),
+    ...(input.isOneTimeView ? { isOneTimeView: true } : {}),
     status: "sending",
     retryable: true,
   };

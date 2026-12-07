@@ -42,6 +42,10 @@ export interface WorkspaceMemberDto {
   displayName: string;
   avatarUrl: string | null;
   role: WorkspaceRole;
+  isGuest?: boolean;
+  guestExpiresAt?: string | null;
+  timeoutUntil?: string | null;
+  timeoutReason?: string | null;
   joinedAt: string;
   email?: string;
   customRoles?: WorkspaceMemberCustomRoleDto[];
@@ -161,6 +165,10 @@ export interface ChannelMemberDto {
   displayName: string;
   email?: string;
   role: WorkspaceRole;
+  isGuest?: boolean;
+  guestExpiresAt?: string | null;
+  timeoutUntil?: string | null;
+  timeoutReason?: string | null;
   joinedAt: string;
   customStatusText?: string | null;
   customStatusEmoji?: string | null;
@@ -312,6 +320,21 @@ export async function updateWorkspaceMemberRole(
 export async function removeWorkspaceMember(workspaceId: string, userId: string): Promise<void> {
   await apiClient<{ status: string }>(`/workspaces/${workspaceId}/members/${userId}`, {
     method: "DELETE",
+  });
+}
+
+export async function timeoutWorkspaceMember(
+  workspaceId: string,
+  memberId: string,
+  input: { durationSeconds: number | null; reason?: string },
+): Promise<{
+  ok: boolean;
+  actionId: string;
+  member: { userId: string; timeoutUntil: string | null; timeoutReason: string | null };
+}> {
+  return apiClient(`/workspaces/${workspaceId}/members/${memberId}/timeout`, {
+    method: "POST",
+    body: JSON.stringify(input),
   });
 }
 

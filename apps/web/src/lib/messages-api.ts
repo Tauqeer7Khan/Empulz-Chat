@@ -7,6 +7,7 @@ import type {
   SearchMessagesResponseDto,
 } from "@empulz/shared";
 import { apiClient } from "./api-client";
+import { HEALTH_BASE_URL } from "./env";
 import {
   applyChannelEvents,
   mergePage,
@@ -71,6 +72,8 @@ export async function postMessage(
     parentId?: string;
     mentions?: string[];
     attachmentIds?: string[];
+    ephemeralTtlSeconds?: 60 | 3600 | 86400 | 604800;
+    isOneTimeView?: boolean;
     keepalive?: boolean;
   },
 ): Promise<MessageDto> {
@@ -80,6 +83,8 @@ export async function postMessage(
     parentId?: string;
     mentions?: string[];
     attachmentIds?: string[];
+    ephemeralTtlSeconds?: 60 | 3600 | 86400 | 604800;
+    isOneTimeView?: boolean;
   } = {
     clientMsgId: input.clientMsgId,
     body: input.body,
@@ -93,6 +98,12 @@ export async function postMessage(
   if (input.attachmentIds && input.attachmentIds.length > 0) {
     payload.attachmentIds = input.attachmentIds;
   }
+  if (input.ephemeralTtlSeconds) {
+    payload.ephemeralTtlSeconds = input.ephemeralTtlSeconds;
+  }
+  if (input.isOneTimeView) {
+    payload.isOneTimeView = true;
+  }
 
   const res = await apiClient<{ message: MessageDto }>(
     `/workspaces/${workspaceId}/channels/${channelId}/messages`,
@@ -100,6 +111,31 @@ export async function postMessage(
       method: "POST",
       body: JSON.stringify(payload),
       ...(input.keepalive ? { keepalive: true } : {}),
+    },
+  );
+  return res.message;
+}
+
+export async function revealSecretMessage(
+  workspaceId: string,
+  messageId: string,
+): Promise<{ secretContent: string }> {
+  return apiClient<{ secretContent: string }>(
+    `/workspaces/${workspaceId}/messages/${messageId}/reveal-secret`,
+    { method: "POST" },
+  );
+}
+
+export async function forwardMessage(
+  workspaceId: string,
+  messageId: string,
+  input: { targetChannelId: string; comment?: string },
+): Promise<MessageDto> {
+  const res = await apiClient<{ message: MessageDto }>(
+    `/workspaces/${workspaceId}/messages/${messageId}/forward`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
     },
   );
   return res.message;
@@ -497,13 +533,18 @@ export async function uploadFileDirect(
   onProgress?: (percent: number) => void,
 ): Promise<void> {
   onProgress?.(0);
-  const res = await fetch(uploadUrl, {
+  const isRelativeApiUpload = uploadUrl.startsWith("/") && !uploadUrl.startsWith("//");
+  const targetUrl =
+    isRelativeApiUpload && HEALTH_BASE_URL !== "/api"
+      ? `${HEALTH_BASE_URL}${uploadUrl}`
+      : uploadUrl;
+  const res = await fetch(targetUrl, {
     method: "PUT",
     headers: {
       "Content-Type": file.type || "application/octet-stream",
     },
     body: file,
-    credentials: "include",
+    credentials: isRelativeApiUpload ? "include" : "omit",
   });
   if (!res.ok) {
     let message = `Upload failed (${res.status})`;

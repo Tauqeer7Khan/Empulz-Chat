@@ -31,6 +31,8 @@ export const workspaceMembers = pgTable(
     dndUntil: timestamp("dnd_until", { withTimezone: true, mode: "date" }),
     joinedAt: timestamp("joined_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     timedOutUntil: timestamp("timed_out_until", { withTimezone: true, mode: "date" }),
+    timeoutUntil: timestamp("timeout_until", { withTimezone: true, mode: "date" }),
+    timeoutReason: text("timeout_reason"),
   },
   (table) => [primaryKey({ columns: [table.workspaceId, table.userId] })],
 );

@@ -10,6 +10,7 @@ import { MEETING_CHANNEL } from "../features/meetings/meetingConfig";
 import { ChannelMembersDrawer } from "../components/workspace/channel-members-drawer";
 import { ThreadDrawer } from "../components/chat/thread-drawer";
 import { PinnedMessagesDrawer } from "../components/chat/pinned-messages-drawer";
+import { ChannelCanvasDrawer } from "../components/workspace/channel-canvas-drawer";
 import { SavedItemsDrawer } from "../components/workspace/drawers/saved-items-drawer";
 import { MessageSearchModal } from "../components/workspace/message-search-modal";
 import { ApiError } from "../lib/api-client";
@@ -55,6 +56,8 @@ export function WorkspaceShell() {
   const setPinsOpen = useUiStore((s) => s.setPinsOpen);
   const savedItemsOpen = useUiStore((s) => s.savedItemsOpen);
   const setSavedItemsOpen = useUiStore((s) => s.setSavedItemsOpen);
+  const canvasOpen = useUiStore((s) => s.canvasOpen);
+  const setCanvasOpen = useUiStore((s) => s.setCanvasOpen);
   const activeThreadParentId = useUiStore((s) => s.activeThreadParentId);
   const closeThread = useUiStore((s) => s.closeThread);
   const searchOpen = useUiStore((s) => s.searchOpen);
@@ -78,6 +81,7 @@ export function WorkspaceShell() {
         setDrawerOpen(false);
         setPinsOpen(false);
         setSavedItemsOpen(false);
+        setCanvasOpen(false);
         closeThread();
         setSearchOpen(false);
         setQuickSwitcherOpen(false);
@@ -91,6 +95,7 @@ export function WorkspaceShell() {
     setDrawerOpen,
     setPinsOpen,
     setSavedItemsOpen,
+    setCanvasOpen,
     closeThread,
     setSearchOpen,
     setQuickSwitcherOpen,
@@ -118,6 +123,7 @@ export function WorkspaceShell() {
       clearWorkspaceCache(prev);
       setDrawerOpen(false);
       setPinsOpen(false);
+      setCanvasOpen(false);
       closeThread();
       setSearchOpen(false);
     }
@@ -125,14 +131,15 @@ export function WorkspaceShell() {
     if (workspaceId) {
       setLastWorkspaceId(workspaceId);
     }
-  }, [workspaceId, setDrawerOpen, setPinsOpen, closeThread, setSearchOpen]);
+  }, [workspaceId, setDrawerOpen, setPinsOpen, setCanvasOpen, closeThread, setSearchOpen]);
 
-  // Close thread & pins drawers when switching channels
+  // Close thread, pins & canvas drawers when switching channels
   useEffect(() => {
     closeThread();
     setPinsOpen(false);
+    setCanvasOpen(false);
     setMainNavFilter("channel");
-  }, [channelId, closeThread, setPinsOpen, setMainNavFilter]);
+  }, [channelId, closeThread, setPinsOpen, setCanvasOpen, setMainNavFilter]);
 
   const workspacesQuery = useQuery({
     queryKey: workspaceKeys.all,
@@ -292,7 +299,8 @@ export function WorkspaceShell() {
   ]);
 
   const hasRightDrawer = Boolean(
-    (drawerOpen || activeThreadParentId || pinsOpen || savedItemsOpen) && activeChannel,
+    (drawerOpen || activeThreadParentId || pinsOpen || savedItemsOpen || canvasOpen) &&
+    activeChannel,
   );
   const isOverlayOpen = mobileSidebarOpen || hasRightDrawer;
 
@@ -343,8 +351,7 @@ export function WorkspaceShell() {
         isOverlayOpen ? "max-lg:overflow-hidden" : ""
       }`}
     >
-      {/* TODO: Remove `import.meta.env.MODE === "test"` guard to unhide offline/reconnecting banner in final build */}
-      {import.meta.env.MODE === "test" && (!isOnline || wsStatus === "reconnecting") && (
+      {(!isOnline || wsStatus === "reconnecting") && (
         <div
           role="status"
           data-testid="offline-reconnect-banner"
@@ -776,6 +783,7 @@ export function WorkspaceShell() {
                 setDrawerOpen(false);
                 setPinsOpen(false);
                 setSavedItemsOpen(false);
+                setCanvasOpen(false);
                 closeThread();
               }}
               className="fixed inset-0 z-30 bg-black/50 lg:hidden cursor-pointer"
@@ -822,6 +830,21 @@ export function WorkspaceShell() {
                   onClose={() => setSavedItemsOpen(false)}
                 />
               )}
+
+              {!drawerOpen &&
+                !activeThreadParentId &&
+                !pinsOpen &&
+                !savedItemsOpen &&
+                canvasOpen && (
+                  <ChannelCanvasDrawer
+                    workspaceId={workspaceId}
+                    channel={activeChannel}
+                    myRole={activeWorkspace.role}
+                    currentUserId={currentUserId}
+                    members={membersQuery.data ?? []}
+                    onClose={() => setCanvasOpen(false)}
+                  />
+                )}
             </div>
           </>
         )}

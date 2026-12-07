@@ -14,6 +14,10 @@ import { TwoFactorCard } from "../components/auth/two-factor-card";
 import { DeleteAccountCard } from "../components/auth/delete-account-card";
 import { PushNotificationsCard } from "../components/auth/push-notifications-card";
 import { GoogleCalendarSettings } from "../components/settings/google-calendar-settings";
+import { NotificationSettingsCard } from "../components/settings/notification-settings-card";
+import { OutOfOfficeCard } from "../components/settings/out-of-office-card";
+import { SecurityAccessLogsCard } from "../components/settings/security-access-logs-card";
+import { WorkingHoursCard } from "../components/settings/working-hours-card";
 
 interface UpdateUserResponse {
   user: AuthUser;
@@ -203,8 +207,9 @@ export function ProfileView() {
           </form>
         </section>
 
-        {/* 2. Active Multi-Device Sessions */}
+        {/* 2. Active Multi-Device Sessions & Security Access Log */}
         <ActiveSessionsCard />
+        <SecurityAccessLogsCard />
 
         {/* 3. Security Password Rotation, Two-Factor Authentication, Passkeys & Web Push */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
@@ -214,8 +219,11 @@ export function ProfileView() {
           <PushNotificationsCard />
         </div>
 
-        {/* 3b. Connected Integrations */}
+        {/* 3b. Connected Integrations, Keyword Alerts, Working Hours & Out of Office */}
         <GoogleCalendarSettings />
+        <NotificationSettingsCard />
+        <WorkingHoursCard />
+        <OutOfOfficeCard />
 
         {/* 4. GDPR Data Export & Danger Zone */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">

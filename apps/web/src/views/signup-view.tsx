@@ -15,6 +15,7 @@ import {
   PasswordStrengthMeter,
   authInputClass,
 } from "../components/auth/auth-shell";
+import { SiteFooter } from "../components/site-footer";
 
 interface SignupResponse {
   accessToken: string;
@@ -224,6 +225,28 @@ export function SignupView() {
               <span>Create Account</span>
             )}
           </button>
+
+          <p className="text-[11px] leading-relaxed text-center text-[var(--text-muted)] pt-1">
+            By creating an account, you agree to our{" "}
+            <Link
+              to="/termsofconditions"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-indigo-500 dark:text-indigo-400 hover:underline"
+            >
+              Terms and Conditions
+            </Link>{" "}
+            and{" "}
+            <Link
+              to="/privacypolicy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-indigo-500 dark:text-indigo-400 hover:underline"
+            >
+              Privacy Policy
+            </Link>
+            .
+          </p>
         </form>
 
         {/* Footer Link */}
@@ -237,6 +260,7 @@ export function SignupView() {
           </Link>
         </div>
       </AuthCard>
+      <SiteFooter className="mt-4 border-t-0" />
     </AuthShell>
   );
 }

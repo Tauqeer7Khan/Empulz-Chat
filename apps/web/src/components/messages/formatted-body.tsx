@@ -7,11 +7,66 @@ import {
   type MentionTarget,
 } from "../../lib/markdown-lite";
 
+export interface HighlightKeyword {
+  keyword: string;
+  isCaseSensitive?: boolean;
+}
+
 interface FormattedBodyProps {
   body: string;
   mentionTargets?: MentionTarget[];
   currentUserId?: string;
   onMentionClick?: (userId: string) => void;
+  highlightKeywords?: HighlightKeyword[];
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function renderTextWithHighlights(
+  text: string,
+  highlightKeywords: HighlightKeyword[] | undefined,
+  keyPrefix: string,
+): React.ReactNode {
+  if (!highlightKeywords || highlightKeywords.length === 0 || !text) {
+    return text;
+  }
+
+  const valid = highlightKeywords.filter((k) => k.keyword.trim().length > 0);
+  if (valid.length === 0) return text;
+
+  const patternParts = valid.map((k) => {
+    const trimmed = k.keyword.trim();
+    const escaped = escapeRegExp(trimmed);
+    const startBoundary = /^\w/.test(trimmed) ? "\\b" : "";
+    const endBoundary = /\w$/.test(trimmed) ? "\\b" : "";
+    return `${startBoundary}${escaped}${endBoundary}`;
+  });
+
+  const combined = new RegExp(`(${patternParts.join("|")})`, "gi");
+  const segments = text.split(combined);
+  if (segments.length <= 1) return text;
+
+  return segments.map((seg, i) => {
+    if (!seg) return null;
+    const matched = valid.some((k) => {
+      const kw = k.keyword.trim();
+      return k.isCaseSensitive ? seg === kw : seg.toLowerCase() === kw.toLowerCase();
+    });
+    if (!matched) {
+      return <React.Fragment key={`${keyPrefix}-t-${i}`}>{seg}</React.Fragment>;
+    }
+    return (
+      <mark
+        key={`${keyPrefix}-kw-${i}`}
+        data-testid="keyword-highlight-mark"
+        className="px-1 py-0.2 rounded bg-amber-400/25 text-amber-800 dark:text-amber-200 border border-amber-400/40 font-medium"
+      >
+        {seg}
+      </mark>
+    );
+  });
 }
 
 function FencedCodeBlock({ language, code }: { language?: string; code: string }) {
@@ -61,12 +116,17 @@ function renderInline(
   currentUserId: string | undefined,
   keyPrefix: string,
   onMentionClick?: (userId: string) => void,
+  highlightKeywords?: HighlightKeyword[],
 ): React.ReactNode[] {
   return nodes.map((node, idx) => {
     const key = `${keyPrefix}-${idx}`;
     switch (node.type) {
       case "text":
-        return <React.Fragment key={key}>{node.value}</React.Fragment>;
+        return (
+          <React.Fragment key={key}>
+            {renderTextWithHighlights(node.value, highlightKeywords, key)}
+          </React.Fragment>
+        );
       case "inline_code":
         return (
           <code
@@ -79,19 +139,19 @@ function renderInline(
       case "bold":
         return (
           <strong key={key} className="font-semibold text-[var(--text-primary)]">
-            {renderInline(node.children, currentUserId, key, onMentionClick)}
+            {renderInline(node.children, currentUserId, key, onMentionClick, highlightKeywords)}
           </strong>
         );
       case "italic":
         return (
           <em key={key} className="italic opacity-90">
-            {renderInline(node.children, currentUserId, key, onMentionClick)}
+            {renderInline(node.children, currentUserId, key, onMentionClick, highlightKeywords)}
           </em>
         );
       case "strike":
         return (
           <del key={key} className="line-through opacity-75">
-            {renderInline(node.children, currentUserId, key, onMentionClick)}
+            {renderInline(node.children, currentUserId, key, onMentionClick, highlightKeywords)}
           </del>
         );
       case "link":
@@ -148,6 +208,7 @@ function renderBlock(
   currentUserId: string | undefined,
   keyPrefix: string,
   onMentionClick?: (userId: string) => void,
+  highlightKeywords?: HighlightKeyword[],
 ): React.ReactNode {
   switch (block.type) {
     case "paragraph":
@@ -156,7 +217,7 @@ function renderBlock(
           key={keyPrefix}
           className="text-[14px] leading-[1.48] text-[var(--text-primary)] whitespace-pre-wrap break-words"
         >
-          {renderInline(block.inlines, currentUserId, keyPrefix, onMentionClick)}
+          {renderInline(block.inlines, currentUserId, keyPrefix, onMentionClick, highlightKeywords)}
         </p>
       );
     case "code_block":
@@ -168,7 +229,13 @@ function renderBlock(
           className="pl-3 py-1 my-1 border-l-2 border-indigo-500/70 bg-indigo-500/[0.04] rounded-r text-[var(--text-secondary)] space-y-1"
         >
           {block.blocks.map((inner, idx) =>
-            renderBlock(inner, currentUserId, `${keyPrefix}-bq-${idx}`, onMentionClick),
+            renderBlock(
+              inner,
+              currentUserId,
+              `${keyPrefix}-bq-${idx}`,
+              onMentionClick,
+              highlightKeywords,
+            ),
           )}
         </blockquote>
       );
@@ -180,6 +247,7 @@ export function FormattedBody({
   mentionTargets,
   currentUserId,
   onMentionClick,
+  highlightKeywords,
 }: FormattedBodyProps) {
   const blocks = useMemo(() => parseMarkdownLite(body, { mentionTargets }), [body, mentionTargets]);
 
@@ -189,7 +257,9 @@ export function FormattedBody({
 
   return (
     <div className="space-y-1">
-      {blocks.map((block, idx) => renderBlock(block, currentUserId, `blk-${idx}`, onMentionClick))}
+      {blocks.map((block, idx) =>
+        renderBlock(block, currentUserId, `blk-${idx}`, onMentionClick, highlightKeywords),
+      )}
     </div>
   );
 }

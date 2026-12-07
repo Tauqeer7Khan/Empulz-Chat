@@ -389,6 +389,16 @@ export const attachmentDtoSchema = z.object({
   createdAt: z.string(),
 });
 
+export const forwardedFromDtoSchema = z.object({
+  messageId: z.string().uuid(),
+  channelId: z.string().uuid(),
+  channelName: z.string(),
+  authorId: z.string().uuid(),
+  authorName: z.string(),
+  originalSnippet: z.string(),
+  createdAt: z.string(),
+});
+
 export const messageDtoSchema = z.object({
   id: z.string().uuid(),
   channelId: z.string().uuid(),
@@ -406,6 +416,11 @@ export const messageDtoSchema = z.object({
   createdAt: z.string(),
   editedAt: z.string().nullable(),
   deletedAt: z.string().nullable(),
+  ephemeralExpiresAt: z.string().nullable().optional(),
+  isOneTimeView: z.boolean().optional(),
+  oneTimeViewedAt: z.string().nullable().optional(),
+  forwardedFromMessageId: z.string().uuid().nullable().optional(),
+  forwardedFrom: forwardedFromDtoSchema.nullable().optional(),
   mentions: z.array(z.string().uuid()).optional(),
   specialMentions: z.array(specialMentionSchema).optional(),
   parsedMentions: z.array(parsedMentionDtoSchema).optional(),

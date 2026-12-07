@@ -25,6 +25,14 @@ import { roleRoutes } from "./roles/routes.js";
 import { channelRoutes } from "./channels/routes.js";
 import { groupDmRoutes } from "./channels/group-dm-routes.js";
 import { canvasRoutes } from "./channels/canvas-routes.js";
+import { channelBriefRoutes } from "./channels/brief-routes.js";
+import { governanceRoutes } from "./workspaces/governance-routes.js";
+import { analyticsRoutes } from "./analytics/routes.js";
+import { workspaceModerationRoutes } from "./workspaces/moderation-routes.js";
+import { aiRoutes } from "./ai/routes.js";
+import { commandRoutes } from "./commands/routes.js";
+import { gifRoutes } from "./gifs/routes.js";
+import { importerRoutes } from "./importer/routes.js";
 import { moderationRoutes } from "./channels/moderation-routes.js";
 import { messageRoutes } from "./messages/routes.js";
 import { pollsRoutes } from "./messages/polls-routes.js";
@@ -42,6 +50,7 @@ import { searchRoutes } from "./search/routes.js";
 import { githubIntegrationRoutes } from "./integrations/github-routes.js";
 import { googleIntegrationRoutes } from "./integrations/google-routes.js";
 import { userGoogleCalendarRoutes } from "./integrations/google/routes.js";
+import { userKeywordAlertRoutes } from "./users/routes.js";
 import { genericUnfurlRoutes } from "./integrations/generic-unfurl-routes.js";
 import { webhookManagementRoutes } from "./integrations/webhooks-routes.js";
 import { publicWebhooksRoutes } from "./integrations/public-webhooks-routes.js";
@@ -685,6 +694,14 @@ export async function buildApp(
   await app.register(channelRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(groupDmRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(canvasRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(channelBriefRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(governanceRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(analyticsRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(workspaceModerationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(aiRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(commandRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(gifRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(importerRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(moderationRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(messageRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(pollsRoutes, { prefix: "/api/v1", deps: effectiveDeps });
@@ -700,6 +717,7 @@ export async function buildApp(
   await app.register(storageRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(pushRoutes, { prefix: "/api/v1", deps: effectiveDeps });
   await app.register(notificationPreferencesRoutes, { prefix: "/api/v1", deps: effectiveDeps });
+  await app.register(userKeywordAlertRoutes, { prefix: "/api/v1", deps: effectiveDeps });
 
   // WebSocket gateway + dedicated per-process Valkey subscriber
   const wsController = createWsGatewayController(

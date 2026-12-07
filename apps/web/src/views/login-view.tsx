@@ -17,6 +17,7 @@ import {
   AuthShell,
   authInputClass,
 } from "../components/auth/auth-shell";
+import { SiteFooter } from "../components/site-footer";
 
 type LoginResponse =
   | {
@@ -398,6 +399,7 @@ export function LoginView() {
           </Link>
         </div>
       </AuthCard>
+      <SiteFooter className="mt-4 border-t-0" />
     </AuthShell>
   );
 }

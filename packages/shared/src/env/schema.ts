@@ -126,6 +126,10 @@ export const serverEnvSchema = z
     OTEL_EXPORTER_OTLP_ENDPOINT: optionalNonEmptyString,
     OTEL_SERVICE_NAME: optionalNonEmptyString,
     SENTRY_DSN: optionalNonEmptyString,
+    GIPHY_API_KEY: optionalNonEmptyString,
+    TENOR_API_KEY: optionalNonEmptyString,
+    OPENAI_API_KEY: optionalNonEmptyString,
+    AI_API_KEY: optionalNonEmptyString,
     STORAGE_DRIVER: z.preprocess(
       (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
       z.enum(["local", "s3"]).optional(),

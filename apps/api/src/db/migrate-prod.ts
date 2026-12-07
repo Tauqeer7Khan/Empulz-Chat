@@ -6,7 +6,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { loadEnvIfPresent } from "./seed.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const EXPECTED_MIGRATION_COUNT = 38;
+export const EXPECTED_MIGRATION_COUNT = 46;
 
 async function ensurePostgresPrerequisites(client: pg.Client): Promise<void> {
   // 1. Polyfill uuidv7() on PostgreSQL < 18 (e.g. Supabase PG 15-17)

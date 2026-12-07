@@ -27,6 +27,8 @@ export interface HeldUndoMessage {
   attachmentIds?: string[];
   attachments?: AttachmentDto[];
   createdAt: string;
+  ephemeralTtlSeconds?: 60 | 3600 | 86400 | 604800;
+  isOneTimeView?: boolean;
   onRestoreDraft?: (draft: HeldDraftPayload) => void;
 }
 
@@ -86,6 +88,8 @@ async function dispatchSequentially(item: HeldUndoMessage, keepalive = false): P
         attachmentIds: item.attachmentIds,
         attachments: item.attachments,
         createdAt: item.createdAt,
+        ...(item.ephemeralTtlSeconds ? { ephemeralTtlSeconds: item.ephemeralTtlSeconds } : {}),
+        ...(item.isOneTimeView ? { isOneTimeView: true } : {}),
         ...(keepalive ? { keepalive: true } : {}),
       });
       if (!ok) {
@@ -128,6 +132,8 @@ export function holdMessageForUndo(input: {
   mentions: string[];
   attachmentIds?: string[];
   attachments?: AttachmentDto[];
+  ephemeralTtlSeconds?: 60 | 3600 | 86400 | 604800;
+  isOneTimeView?: boolean;
   onRestoreDraft?: (draft: HeldDraftPayload) => void;
 }): string {
   const clientMsgId = crypto.randomUUID();
@@ -143,6 +149,8 @@ export function holdMessageForUndo(input: {
     attachmentIds: input.attachmentIds,
     attachments: input.attachments,
     createdAt,
+    ...(input.ephemeralTtlSeconds ? { ephemeralTtlSeconds: input.ephemeralTtlSeconds } : {}),
+    ...(input.isOneTimeView ? { isOneTimeView: true } : {}),
     onRestoreDraft: input.onRestoreDraft,
   };
 

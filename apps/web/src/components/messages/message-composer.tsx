@@ -24,6 +24,7 @@ import {
   Clock,
   FileText,
   Loader2,
+  Lock,
   Paperclip,
   Send,
   Smile,
@@ -31,10 +32,16 @@ import {
 } from "lucide-react";
 import { Button } from "../ui/button";
 import { completeAttachment, presignAttachment, uploadFileDirect } from "../../lib/messages-api";
+import {
+  executeSlashCommand,
+  listWorkspaceCommands,
+  type SlashCommandItemDto,
+} from "../../lib/commands-api";
 import type { WorkspaceMemberDto } from "../../lib/workspace-api";
 import { useRealtimeStore } from "../../stores/realtime";
 import { PresenceDot } from "../workspace/presence-dot";
 import { EmojiPicker } from "./emoji-picker";
+import { GifPickerPopover } from "./gif-picker-popover";
 import { getInitials } from "./message-list";
 import { parseMarkdownToTipTapContent, serializeTipTapToMarkdown } from "../../lib/tiptap-markdown";
 
@@ -53,6 +60,7 @@ const BROADCAST_MENTION_OPTIONS: Array<{
 
 interface MessageComposerProps {
   workspaceId?: string;
+  channelId?: string;
   channelName: string;
   placeholder?: string;
   ariaLabel?: string;
@@ -63,6 +71,7 @@ interface MessageComposerProps {
   canPostInAnnouncement?: boolean;
   isFrozen?: boolean;
   canPostInFrozen?: boolean;
+  timeoutUntil?: string | null;
   slowModeSeconds?: number;
   isSlowModeExempt?: boolean;
   slowModeCooldownUntil?: number | null;
@@ -78,6 +87,10 @@ interface MessageComposerProps {
     mentions: string[],
     attachmentIds?: string[],
     attachments?: AttachmentDto[],
+    options?: {
+      ephemeralTtlSeconds?: 60 | 3600 | 86400 | 604800;
+      isOneTimeView?: boolean;
+    },
   ) => void;
   onCreatePoll?: (input: CreatePollInput) => Promise<void>;
   onScheduleMessage?: (body: string, scheduledFor: string) => Promise<void>;
@@ -242,8 +255,54 @@ function formatTypingSummary(names: string[]): string {
   return "Several people are typing...";
 }
 
+const BUILTIN_SLASH_DEFAULTS: SlashCommandItemDto[] = [
+  {
+    command: "/shrug",
+    description: "Appends ¯\\_(ツ)_/¯ to your message",
+    usageHint: "[message]",
+    isBuiltin: true,
+  },
+  {
+    command: "/tableflip",
+    description: "Appends (╯°□°)╯︵ ┻━┻ to your message",
+    usageHint: "[message]",
+    isBuiltin: true,
+  },
+  {
+    command: "/flip",
+    description: "Flips a coin (Heads or Tails)",
+    usageHint: null,
+    isBuiltin: true,
+  },
+  {
+    command: "/topic",
+    description: "Updates the current channel topic",
+    usageHint: "[new topic]",
+    isBuiltin: true,
+  },
+  {
+    command: "/status",
+    description: "Updates your custom workspace status",
+    usageHint: "[emoji] [status text]",
+    isBuiltin: true,
+  },
+  {
+    command: "/mcp",
+    description: "Compiles channel context into Markdown",
+    usageHint: null,
+    isBuiltin: true,
+  },
+  {
+    command: "/help",
+    description: "Lists available built-in and custom commands",
+    usageHint: null,
+    isBuiltin: true,
+  },
+];
+
 export function MessageComposer({
   workspaceId = "",
+  channelId,
   channelName,
   placeholder,
   ariaLabel,
@@ -254,6 +313,7 @@ export function MessageComposer({
   canPostInAnnouncement = true,
   isFrozen = false,
   canPostInFrozen = false,
+  timeoutUntil = null,
   slowModeSeconds = 0,
   isSlowModeExempt = false,
   slowModeCooldownUntil = null,
@@ -288,6 +348,7 @@ export function MessageComposer({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [emojiSelectedIndex, setEmojiSelectedIndex] = useState(0);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const [gifPickerOpen, setGifPickerOpen] = useState(false);
   const [pickedMentions, setPickedMentions] = useState<
     Array<{ userId: string; displayName: string }>
   >([]);
@@ -295,6 +356,42 @@ export function MessageComposer({
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!timeoutUntil) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [timeoutUntil]);
+  const [privacyPopoverOpen, setPrivacyPopoverOpen] = useState(false);
+  const [slashCommands, setSlashCommands] = useState<SlashCommandItemDto[]>(BUILTIN_SLASH_DEFAULTS);
+  const [slashSelectedIndex, setSlashSelectedIndex] = useState(0);
+  const [slashLookupDismissed, setSlashLookupDismissed] = useState(false);
+  const [ephemeralResponse, setEphemeralResponse] = useState<string | null>(null);
+  const [executingCommand, setExecutingCommand] = useState(false);
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    let cancelled = false;
+    void listWorkspaceCommands(workspaceId)
+      .then((res) => {
+        if (cancelled || !res) return;
+        const builtins = Array.isArray(res.builtins) ? res.builtins : BUILTIN_SLASH_DEFAULTS;
+        const custom = Array.isArray(res.custom)
+          ? res.custom.filter((c) => c.isActive !== false)
+          : [];
+        setSlashCommands([...builtins, ...custom]);
+      })
+      .catch(() => {
+        // fallback to built-in defaults if offline/unmocked
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId]);
+  const [isOneTimeView, setIsOneTimeView] = useState(false);
+  const [ephemeralTtlSeconds, setEphemeralTtlSeconds] = useState<
+    60 | 3600 | 86400 | 604800 | undefined
+  >(undefined);
 
   const keyHandlerStateRef = useRef({
     showMentionsPopup: false,
@@ -303,8 +400,12 @@ export function MessageComposer({
     showEmojiPopup: false,
     emojiOptions: [] as Array<{ name: string; emoji: string }>,
     emojiSelectedIndex: 0,
+    showSlashPopup: false,
+    slashOptions: [] as SlashCommandItemDto[],
+    slashSelectedIndex: 0,
     insertMentionOption: (_opt: MentionOption) => {},
     insertEmojiShortcode: (_item: { name: string; emoji: string }) => {},
+    insertSlashCommand: (_cmd: SlashCommandItemDto) => {},
     handleSubmit: () => {},
     dismissPopups: () => {},
     getBody: (): string => "",
@@ -387,6 +488,34 @@ export function MessageComposer({
               return true;
             }
           }
+          if (st.showSlashPopup) {
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              setSlashSelectedIndex((idx) => (idx + 1) % st.slashOptions.length);
+              return true;
+            }
+            if (event.key === "ArrowUp") {
+              event.preventDefault();
+              setSlashSelectedIndex(
+                (idx) => (idx - 1 + st.slashOptions.length) % st.slashOptions.length,
+              );
+              return true;
+            }
+            if (event.key === "Enter" || event.key === "Tab") {
+              const picked = st.slashOptions[st.slashSelectedIndex] ?? st.slashOptions[0];
+              if (picked) {
+                event.preventDefault();
+                st.insertSlashCommand(picked);
+                return true;
+              }
+            }
+            if (event.key === "Escape") {
+              event.preventDefault();
+              setSlashLookupDismissed(true);
+              return true;
+            }
+          }
+
           if (event.key === "Escape") {
             event.preventDefault();
             setMentionLookupDismissed(true);
@@ -415,9 +544,65 @@ export function MessageComposer({
               return true;
             }
           }
+          if (st.showSlashPopup) {
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              setSlashSelectedIndex((idx) => (idx + 1) % st.slashOptions.length);
+              return true;
+            }
+            if (event.key === "ArrowUp") {
+              event.preventDefault();
+              setSlashSelectedIndex(
+                (idx) => (idx - 1 + st.slashOptions.length) % st.slashOptions.length,
+              );
+              return true;
+            }
+            if (event.key === "Enter" || event.key === "Tab") {
+              const picked = st.slashOptions[st.slashSelectedIndex] ?? st.slashOptions[0];
+              if (picked) {
+                event.preventDefault();
+                st.insertSlashCommand(picked);
+                return true;
+              }
+            }
+            if (event.key === "Escape") {
+              event.preventDefault();
+              setSlashLookupDismissed(true);
+              return true;
+            }
+          }
+
           if (event.key === "Escape") {
             event.preventDefault();
             setEmojiLookupDismissed(true);
+            return true;
+          }
+        }
+
+        if (st.showSlashPopup) {
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            setSlashSelectedIndex((idx) => (idx + 1) % st.slashOptions.length);
+            return true;
+          }
+          if (event.key === "ArrowUp") {
+            event.preventDefault();
+            setSlashSelectedIndex(
+              (idx) => (idx - 1 + st.slashOptions.length) % st.slashOptions.length,
+            );
+            return true;
+          }
+          if (event.key === "Enter" || event.key === "Tab") {
+            const picked = st.slashOptions[st.slashSelectedIndex] ?? st.slashOptions[0];
+            if (picked) {
+              event.preventDefault();
+              st.insertSlashCommand(picked);
+              return true;
+            }
+          }
+          if (event.key === "Escape") {
+            event.preventDefault();
+            setSlashLookupDismissed(true);
             return true;
           }
         }
@@ -570,6 +755,38 @@ export function MessageComposer({
   }, [emojiQuery]);
 
   const showEmojiPopup = !showMentionsPopup && Boolean(emojiQuery && emojiOptions.length > 0);
+
+  const slashOptions = useMemo(() => {
+    if (slashLookupDismissed) return [];
+    const trimmedStart = body.trimStart();
+    if (
+      !trimmedStart.startsWith("/") ||
+      trimmedStart.includes(" ") ||
+      trimmedStart.includes("\n")
+    ) {
+      return [];
+    }
+    const q = trimmedStart.toLowerCase();
+    return slashCommands.filter((c) => c.command.startsWith(q)).slice(0, 10);
+  }, [body, slashCommands, slashLookupDismissed]);
+
+  const showSlashPopup = !showMentionsPopup && !showEmojiPopup && slashOptions.length > 0;
+
+  const insertSlashCommand = (cmd: SlashCommandItemDto) => {
+    const next = `${cmd.command} `;
+    setBody(next);
+    setCursorPos(next.length);
+    setSlashSelectedIndex(0);
+    setSlashLookupDismissed(true);
+    if (editor) {
+      editor
+        .chain()
+        .focus()
+        .setContent(parseMarkdownToTipTapContent(next), { emitUpdate: false })
+        .setTextSelection(Number.MAX_SAFE_INTEGER)
+        .run();
+    }
+  };
   const hasUploadingAttachment = pendingAttachments.some((item) => item.status === "uploading");
 
   const insertEmojiShortcode = (item: { name: string; emoji: string }) => {
@@ -638,9 +855,46 @@ export function MessageComposer({
       !trimmed ||
       trimmed.length > MAX_MESSAGE_BODY_LENGTH ||
       hasUploadingAttachment ||
-      cooldownSeconds > 0
+      cooldownSeconds > 0 ||
+      executingCommand
     )
       return;
+
+    if (trimmed.startsWith("/") && workspaceId && channelId) {
+      const spaceIdx = trimmed.indexOf(" ");
+      const cmdToken = (spaceIdx === -1 ? trimmed : trimmed.slice(0, spaceIdx)).toLowerCase();
+      const argText = spaceIdx === -1 ? "" : trimmed.slice(spaceIdx + 1);
+      const isKnown = slashCommands.some((c) => c.command === cmdToken);
+      if (isKnown) {
+        setExecutingCommand(true);
+        setEphemeralResponse(null);
+        void executeSlashCommand(workspaceId, {
+          channelId,
+          command: cmdToken,
+          text: argText,
+        })
+          .then((res) => {
+            if (res.responseType === "ephemeral") {
+              setEphemeralResponse(res.text);
+            }
+            setBody("");
+            setCursorPos(0);
+            setSlashLookupDismissed(false);
+            if (editor) {
+              editor.commands.clearContent(false);
+            }
+          })
+          .catch((err) => {
+            setAttachmentNotice(
+              err instanceof Error ? err.message : "Failed to execute slash command",
+            );
+          })
+          .finally(() => {
+            setExecutingCommand(false);
+          });
+        return;
+      }
+    }
 
     const validMentions: string[] = [];
     const seen = new Set<string>();
@@ -661,12 +915,29 @@ export function MessageComposer({
       .map((item) => item.attachment);
     const attachmentIds = readyAttachments.map((a) => a.id);
 
-    onSendMessage(
-      trimmed,
-      validMentions,
-      attachmentIds.length > 0 ? attachmentIds : undefined,
-      readyAttachments.length > 0 ? readyAttachments : undefined,
-    );
+    if (isOneTimeView || ephemeralTtlSeconds) {
+      onSendMessage(
+        trimmed,
+        validMentions,
+        attachmentIds.length > 0 ? attachmentIds : undefined,
+        readyAttachments.length > 0 ? readyAttachments : undefined,
+        {
+          ...(ephemeralTtlSeconds ? { ephemeralTtlSeconds } : {}),
+          ...(isOneTimeView ? { isOneTimeView: true } : {}),
+        },
+      );
+    } else {
+      onSendMessage(
+        trimmed,
+        validMentions,
+        attachmentIds.length > 0 ? attachmentIds : undefined,
+        readyAttachments.length > 0 ? readyAttachments : undefined,
+      );
+    }
+
+    setIsOneTimeView(false);
+    setEphemeralTtlSeconds(undefined);
+    setPrivacyPopoverOpen(false);
 
     if (slowModeSeconds > 0 && !isSlowModeExempt) {
       setCooldownSeconds(slowModeSeconds);
@@ -716,12 +987,17 @@ export function MessageComposer({
       showEmojiPopup,
       emojiOptions,
       emojiSelectedIndex,
+      showSlashPopup,
+      slashOptions,
+      slashSelectedIndex,
       insertMentionOption,
       insertEmojiShortcode,
+      insertSlashCommand,
       handleSubmit,
       dismissPopups: () => {
         setMentionLookupDismissed(true);
         setEmojiLookupDismissed(true);
+        setSlashLookupDismissed(true);
         setEmojiPickerOpen(false);
       },
       getBody: () => (editor ? serializeTipTapToMarkdown(editor.getJSON()) : body),
@@ -814,6 +1090,31 @@ export function MessageComposer({
           className="p-3.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[13px] text-[var(--text-secondary)] flex items-center gap-2"
         >
           <span>🔒 This channel is currently frozen by a moderator.</span>
+        </div>
+      </div>
+    );
+  }
+
+  const parsedTimeout = timeoutUntil ? new Date(timeoutUntil) : null;
+  const remainingMs = parsedTimeout ? parsedTimeout.getTime() - nowMs : 0;
+  if (parsedTimeout && remainingMs > 0) {
+    const remainingMinutes = Math.max(1, Math.ceil(remainingMs / 60_000));
+    const remainingLabel =
+      remainingMinutes >= 60
+        ? `${Math.ceil(remainingMinutes / 60)}h remaining`
+        : `${remainingMinutes}m remaining`;
+    return (
+      <div className="px-4 pb-3 pt-1 shrink-0">
+        <div
+          role="status"
+          data-testid="timed-out-composer-banner"
+          className="p-3.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-[13px] text-amber-800 dark:text-amber-200 flex items-center gap-2"
+        >
+          <span>
+            🔇 You are timed out from sending messages and reactions until{" "}
+            {parsedTimeout.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} (
+            {remainingLabel}).
+          </span>
         </div>
       </div>
     );
@@ -1022,6 +1323,63 @@ export function MessageComposer({
         )}
       </div>
 
+      {ephemeralResponse && (
+        <div
+          role="status"
+          data-testid="slash-command-ephemeral"
+          className="mb-2 rounded-xl border border-indigo-500/35 bg-indigo-500/10 p-3 text-xs text-[var(--text-primary)] flex items-start justify-between gap-2"
+        >
+          <div className="whitespace-pre-wrap break-words flex-1">{ephemeralResponse}</div>
+          <button
+            type="button"
+            aria-label="Dismiss command output"
+            onClick={() => setEphemeralResponse(null)}
+            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {showSlashPopup && (
+        <div
+          role="listbox"
+          aria-label="Slash commands"
+          data-testid="slash-commands-popover"
+          className="absolute bottom-full left-2.5 sm:left-4 mb-1.5 w-[calc(100vw-1.25rem)] sm:w-96 max-w-full max-h-60 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl z-30 p-1.5"
+        >
+          {slashOptions.map((cmd, idx) => {
+            const isSelected = idx === slashSelectedIndex;
+            return (
+              <button
+                key={cmd.command}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => insertSlashCommand(cmd)}
+                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                  isSelected
+                    ? "bg-[var(--bg-active)] text-indigo-400 font-medium"
+                    : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-mono font-semibold shrink-0">{cmd.command}</span>
+                  {cmd.usageHint && (
+                    <span className="font-mono text-[11px] text-[var(--text-muted)] shrink-0">
+                      {cmd.usageHint}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11px] text-[var(--text-muted)] truncate">
+                  {cmd.description}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {showMentionsPopup && (
         <div
           role="listbox"
@@ -1112,6 +1470,19 @@ export function MessageComposer({
       {emojiPickerOpen && (
         <div className="absolute bottom-full right-4 mb-2 z-30">
           <EmojiPicker onSelect={insertEmojiAtCursor} onClose={() => setEmojiPickerOpen(false)} />
+        </div>
+      )}
+
+      {gifPickerOpen && workspaceId && (
+        <div className="absolute bottom-full right-4 mb-2 z-30">
+          <GifPickerPopover
+            workspaceId={workspaceId}
+            onSelect={(gif) => {
+              onSendMessage(gif.originalUrl, []);
+              setGifPickerOpen(false);
+            }}
+            onClose={() => setGifPickerOpen(false)}
+          />
         </div>
       )}
 
@@ -1387,6 +1758,78 @@ export function MessageComposer({
                 <span>+ Create Poll</span>
               </Button>
             )}
+            <div className="relative shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                variant={isOneTimeView || ephemeralTtlSeconds ? "secondary" : "ghost"}
+                aria-label="Secret and ephemeral message options"
+                title="Secret & Ephemeral Send"
+                onClick={() => setPrivacyPopoverOpen((o) => !o)}
+                className="min-h-[40px] sm:min-h-0 h-7 px-2 text-xs gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 whitespace-nowrap"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">
+                  {isOneTimeView
+                    ? "One-Time Secret"
+                    : ephemeralTtlSeconds === 3600
+                      ? "1h TTL"
+                      : ephemeralTtlSeconds === 86400
+                        ? "24h TTL"
+                        : ephemeralTtlSeconds === 604800
+                          ? "7d TTL"
+                          : ephemeralTtlSeconds === 60
+                            ? "1m TTL"
+                            : "Privacy"}
+                </span>
+              </Button>
+              {privacyPopoverOpen && (
+                <div className="absolute bottom-9 left-0 z-30 w-72 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3 shadow-lg space-y-2.5 text-xs">
+                  <div className="font-semibold text-[var(--text-primary)]">
+                    Secret &amp; Ephemeral Send
+                  </div>
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isOneTimeView}
+                      onChange={(e) => setIsOneTimeView(e.target.checked)}
+                      className="mt-0.5 h-3.5 w-3.5 rounded text-indigo-600"
+                    />
+                    <span className="text-[var(--text-secondary)]">
+                      🔒 Send as One-Time Secret (burns upon viewing)
+                    </span>
+                  </label>
+                  <div className="space-y-1 pt-1 border-t border-[var(--border-hairline)]">
+                    <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                      ⏳ Ephemeral Timer
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {(
+                        [
+                          { label: "Off", val: undefined },
+                          { label: "1 hour", val: 3600 },
+                          { label: "24 hours", val: 86400 },
+                          { label: "7 days", val: 604800 },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          onClick={() => setEphemeralTtlSeconds(opt.val)}
+                          className={`px-2 py-1 rounded border text-[11px] cursor-pointer ${
+                            ephemeralTtlSeconds === opt.val
+                              ? "bg-indigo-600 text-white border-indigo-600"
+                              : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] border-[var(--border-hairline)]"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -1402,13 +1845,33 @@ export function MessageComposer({
               <AtSign className="h-4 w-4" />
             </Button>
 
+            {workspaceId && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-label="Insert GIF"
+                title="Insert GIF"
+                onClick={() => {
+                  setEmojiPickerOpen(false);
+                  setGifPickerOpen((o) => !o);
+                }}
+                className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 h-7 px-1.5 text-[11px] font-bold tracking-tight shrink-0"
+              >
+                GIF
+              </Button>
+            )}
+
             <Button
               type="button"
               size="icon"
               variant="ghost"
               aria-label="Insert emoji"
               title="Insert emoji"
-              onClick={() => setEmojiPickerOpen((o) => !o)}
+              onClick={() => {
+                setGifPickerOpen(false);
+                setEmojiPickerOpen((o) => !o);
+              }}
               className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 h-7 w-7 shrink-0"
             >
               <Smile className="h-4 w-4" />

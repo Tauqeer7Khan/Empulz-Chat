@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from "react-route
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  BarChart3,
   Calendar,
   Check,
   Copy,
@@ -19,16 +20,24 @@ import {
   Sparkles,
   Trash2,
   Users,
+  VolumeX,
   Webhook,
 } from "lucide-react";
 import { WORKSPACE_ROLES, hasRole, type WorkspaceRole } from "@empulz/shared";
 import { Button } from "../components/ui/button";
 import { AuditLogsTab } from "../components/workspace/audit-logs-tab";
+import { SlashCommandsCard } from "../components/settings/slash-commands-card";
+import { TimeoutMemberModal } from "../components/workspace/timeout-member-modal";
+import { AnalyticsDashboard } from "../components/settings/analytics-dashboard";
+import { WorkspaceImporterCard } from "../components/settings/workspace-importer-card";
+import { DomainRulesCard } from "../components/settings/domain-rules-card";
+import { InviteAllowlistCard } from "../components/settings/invite-allowlist-card";
 import { RoleRequestsTab } from "../components/workspace/role-requests-tab";
 import { WebhooksSettingsTab } from "../components/workspace/settings/webhooks-settings-tab";
 import { WorkspaceRail } from "../components/workspace/workspace-rail";
 import { PresenceDot } from "../components/workspace/presence-dot";
 import { ApiError } from "../lib/api-client";
+import { setMemberGuestExpiry } from "../lib/governance-api";
 import {
   buildInviteUrl,
   clearWorkspaceCache,
@@ -51,6 +60,7 @@ import {
   requestWorkspaceExport,
   revokeWorkspaceInvite,
   sendWorkspaceEmailInvite,
+  timeoutWorkspaceMember,
   updateWorkspaceMemberRole,
   workspaceKeys,
 } from "../lib/workspace-api";
@@ -62,11 +72,13 @@ import { useUiStore } from "../stores/ui";
 type SettingsTab =
   | "overview"
   | "members"
+  | "governance"
   | "invites"
   | "role-requests"
   | "integrations"
   | "webhooks"
   | "data-management"
+  | "analytics"
   | "audit-logs";
 
 function getInitials(name: string): string {
@@ -108,6 +120,17 @@ export function WorkspaceSettingsView() {
     return "members";
   });
   const [actionError, setActionError] = useState<string | null>(null);
+  const [expiryEditorMemberId, setExpiryEditorMemberId] = useState<string | null>(null);
+  const [customExpiryDate, setCustomExpiryDate] = useState("");
+  const [timeoutTargetMember, setTimeoutTargetMember] = useState<{
+    id: string;
+    displayName: string;
+  } | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
   const handledOAuthReturnRef = useRef(false);
   const [isGitHubPending, setIsGitHubPending] = useState(false);
   const [isGooglePending, setIsGooglePending] = useState(false);
@@ -516,6 +539,12 @@ export function WorkspaceSettingsView() {
       visible: true,
     },
     {
+      id: "governance",
+      label: "Access & Governance",
+      icon: <Shield className="h-3.5 w-3.5" aria-hidden="true" />,
+      visible: canManageInvites,
+    },
+    {
       id: "invites",
       label: "Invites & SMTP",
       icon: <Mail className="h-3.5 w-3.5" aria-hidden="true" />,
@@ -541,8 +570,14 @@ export function WorkspaceSettingsView() {
     },
     {
       id: "data-management",
-      label: "Data Management",
+      label: "Data & Import",
       icon: <Download className="h-3.5 w-3.5" aria-hidden="true" />,
+      visible: canManageInvites,
+    },
+    {
+      id: "analytics",
+      label: "Analytics",
+      icon: <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />,
       visible: canManageInvites,
     },
     {
@@ -799,6 +834,23 @@ export function WorkspaceSettingsView() {
                                           You
                                         </span>
                                       )}
+                                      {member.guestExpiresAt && (
+                                        <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-medium whitespace-nowrap">
+                                          ⏱️ Expires on{" "}
+                                          {new Date(member.guestExpiresAt).toLocaleDateString()}
+                                        </span>
+                                      )}
+                                      {member.timeoutUntil &&
+                                        new Date(member.timeoutUntil).getTime() > nowMs && (
+                                          <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 font-medium whitespace-nowrap">
+                                            🔇 Timed Out (until{" "}
+                                            {new Date(member.timeoutUntil).toLocaleTimeString([], {
+                                              hour: "2-digit",
+                                              minute: "2-digit",
+                                            })}
+                                            )
+                                          </span>
+                                        )}
                                     </div>
                                     {member.email && (
                                       <div className="font-mono text-[11.5px] text-[var(--text-muted)] truncate">
@@ -846,19 +898,161 @@ export function WorkspaceSettingsView() {
                                 {new Date(member.joinedAt).toLocaleDateString()}
                               </td>
                               <td className="py-3 px-4 text-right">
-                                {canRemove && (
-                                  <Button
-                                    size="sm"
-                                    variant="danger"
-                                    onClick={() =>
-                                      handleRemoveMember(member.id, member.displayName)
-                                    }
-                                    className="gap-1 text-xs"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                    Remove
-                                  </Button>
-                                )}
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  {canManageInvites && !isSelf && (
+                                    <div className="relative">
+                                      <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        onClick={() => {
+                                          setExpiryEditorMemberId((prev) =>
+                                            prev === member.id ? null : member.id,
+                                          );
+                                          setCustomExpiryDate("");
+                                        }}
+                                        className="text-xs"
+                                      >
+                                        Set Expiration Date
+                                      </Button>
+                                      {expiryEditorMemberId === member.id && (
+                                        <div className="absolute right-0 mt-1.5 z-20 w-56 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-2.5 shadow-lg text-left space-y-1.5">
+                                          <div className="text-[11px] font-mono uppercase text-[var(--text-muted)] px-1">
+                                            Guest expiry
+                                          </div>
+                                          {[7, 30, 90].map((days) => (
+                                            <button
+                                              key={days}
+                                              type="button"
+                                              onClick={async () => {
+                                                if (!workspaceId) return;
+                                                const iso = new Date(
+                                                  Date.now() + days * 86_400_000,
+                                                ).toISOString();
+                                                await setMemberGuestExpiry(
+                                                  workspaceId,
+                                                  member.id,
+                                                  iso,
+                                                );
+                                                await queryClient.invalidateQueries({
+                                                  queryKey: workspaceKeys.members(workspaceId),
+                                                });
+                                                setExpiryEditorMemberId(null);
+                                                showToast(`Guest expiry set to ${days} days`);
+                                              }}
+                                              className="w-full text-left px-2 py-1 rounded text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                                            >
+                                              {days} days
+                                            </button>
+                                          ))}
+                                          <div className="pt-1 border-t border-[var(--border-hairline)] space-y-1">
+                                            <input
+                                              type="date"
+                                              aria-label={`Custom expiration date for ${member.displayName}`}
+                                              value={customExpiryDate}
+                                              onChange={(e) => setCustomExpiryDate(e.target.value)}
+                                              className="w-full px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)]"
+                                            />
+                                            <div className="flex items-center justify-between gap-1">
+                                              <button
+                                                type="button"
+                                                disabled={!customExpiryDate}
+                                                onClick={async () => {
+                                                  if (!workspaceId || !customExpiryDate) return;
+                                                  const iso = new Date(
+                                                    `${customExpiryDate}T23:59:59.000Z`,
+                                                  ).toISOString();
+                                                  await setMemberGuestExpiry(
+                                                    workspaceId,
+                                                    member.id,
+                                                    iso,
+                                                  );
+                                                  await queryClient.invalidateQueries({
+                                                    queryKey: workspaceKeys.members(workspaceId),
+                                                  });
+                                                  setExpiryEditorMemberId(null);
+                                                  showToast("Guest expiry updated");
+                                                }}
+                                                className="px-2 py-1 rounded bg-indigo-600 text-white text-xs disabled:opacity-50"
+                                              >
+                                                Apply
+                                              </button>
+                                              {member.guestExpiresAt && (
+                                                <button
+                                                  type="button"
+                                                  onClick={async () => {
+                                                    if (!workspaceId) return;
+                                                    await setMemberGuestExpiry(
+                                                      workspaceId,
+                                                      member.id,
+                                                      null,
+                                                    );
+                                                    await queryClient.invalidateQueries({
+                                                      queryKey: workspaceKeys.members(workspaceId),
+                                                    });
+                                                    setExpiryEditorMemberId(null);
+                                                    showToast("Guest expiry cleared");
+                                                  }}
+                                                  className="px-2 py-1 rounded text-xs text-rose-500 hover:bg-rose-500/10"
+                                                >
+                                                  Clear
+                                                </button>
+                                              )}
+                                            </div>
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                  {canRemove &&
+                                    (member.timeoutUntil &&
+                                    new Date(member.timeoutUntil).getTime() > nowMs ? (
+                                      <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        onClick={async () => {
+                                          if (!workspaceId) return;
+                                          await timeoutWorkspaceMember(workspaceId, member.id, {
+                                            durationSeconds: null,
+                                          });
+                                          await queryClient.invalidateQueries({
+                                            queryKey: workspaceKeys.members(workspaceId),
+                                          });
+                                          showToast(`Removed timeout for ${member.displayName}`);
+                                        }}
+                                        className="gap-1 text-xs"
+                                      >
+                                        Remove Timeout
+                                      </Button>
+                                    ) : (
+                                      <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        onClick={() =>
+                                          setTimeoutTargetMember({
+                                            id: member.id,
+                                            displayName: member.displayName,
+                                          })
+                                        }
+                                        className="gap-1 text-xs"
+                                      >
+                                        <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                                        Timeout Member
+                                      </Button>
+                                    ))}
+                                  {canRemove && (
+                                    <Button
+                                      size="sm"
+                                      variant="danger"
+                                      onClick={() =>
+                                        handleRemoveMember(member.id, member.displayName)
+                                      }
+                                      className="gap-1 text-xs"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                      Remove
+                                    </Button>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );
@@ -891,6 +1085,19 @@ export function WorkspaceSettingsView() {
                 </Button>
               </div>
             </section>
+          )}
+
+          {/* Access & Governance Tab (Admin+) */}
+          {activeTab === "governance" && canManageInvites && workspaceId && (
+            <section aria-label="Access and governance" className="space-y-6">
+              <DomainRulesCard workspaceId={workspaceId} />
+              <InviteAllowlistCard workspaceId={workspaceId} />
+            </section>
+          )}
+
+          {/* Analytics Tab (Admin+) */}
+          {activeTab === "analytics" && canManageInvites && workspaceId && (
+            <AnalyticsDashboard workspaceId={workspaceId} />
           )}
 
           {/* Invites Tab (Admin+) */}
@@ -1409,6 +1616,10 @@ export function WorkspaceSettingsView() {
                   </p>
                 </div>
               </div>
+
+              {canManageInvites && workspaceId && <SlashCommandsCard workspaceId={workspaceId} />}
+
+              {canManageInvites && workspaceId && <SlashCommandsCard workspaceId={workspaceId} />}
             </section>
           )}
 
@@ -1429,80 +1640,100 @@ export function WorkspaceSettingsView() {
             />
           )}
 
-          {/* Data Management Tab (Admin+) */}
+          {/* Data & Import Tab (Admin+) */}
           {activeTab === "data-management" && canManageInvites && (
-            <section className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] p-6 space-y-4">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h2 className="text-base font-semibold text-[var(--text-primary)]">
-                    Workspace Data Export
-                  </h2>
-                  <p className="text-xs text-[var(--text-secondary)] mt-1">
-                    Export a ZIP archive containing workspace metadata, channels, and channel
-                    messages. Limited to one export per 24 hours; download links expire after 7
-                    days.
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  onClick={handleRequestWorkspaceExport}
-                  disabled={
-                    exportRequesting ||
-                    workspaceExportQuery.data?.status === "pending" ||
-                    workspaceExportQuery.data?.status === "processing"
-                  }
-                >
-                  {exportRequesting ||
-                  workspaceExportQuery.data?.status === "pending" ||
-                  workspaceExportQuery.data?.status === "processing" ? (
-                    <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
-                  ) : (
-                    <Download className="h-4 w-4 mr-1.5" />
-                  )}
-                  Export Workspace Data
-                </Button>
-              </div>
-
-              {workspaceExportQuery.data && (
-                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4 flex items-center justify-between gap-4">
-                  <div className="text-xs space-y-1">
-                    <p className="font-medium text-[var(--text-primary)]">
-                      Status:{" "}
-                      <span className="uppercase tracking-wide">
-                        {workspaceExportQuery.data.status}
-                      </span>
+            <div className="space-y-6">
+              {workspaceId && <WorkspaceImporterCard workspaceId={workspaceId} />}
+              <section className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] p-6 space-y-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                      Workspace Data Export
+                    </h2>
+                    <p className="text-xs text-[var(--text-secondary)] mt-1">
+                      Export a ZIP archive containing workspace metadata, channels, and channel
+                      messages. Limited to one export per 24 hours; download links expire after 7
+                      days.
                     </p>
-                    <p className="text-[var(--text-secondary)]">
-                      Requested: {new Date(workspaceExportQuery.data.createdAt).toLocaleString()}
-                      {workspaceExportQuery.data.fileSizeBytes !== null &&
-                      workspaceExportQuery.data.fileSizeBytes !== undefined
-                        ? ` · ${(workspaceExportQuery.data.fileSizeBytes / 1024).toFixed(1)} KB`
-                        : ""}
-                    </p>
-                    {workspaceExportQuery.data.errorMessage && (
-                      <p className="text-rose-500">{workspaceExportQuery.data.errorMessage}</p>
-                    )}
                   </div>
-
-                  {workspaceExportQuery.data.status === "completed" &&
-                    workspaceExportQuery.data.downloadUrl && (
-                      <a
-                        href={workspaceExportQuery.data.downloadUrl}
-                        download
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        Download Archive
-                      </a>
+                  <Button
+                    type="button"
+                    onClick={handleRequestWorkspaceExport}
+                    disabled={
+                      exportRequesting ||
+                      workspaceExportQuery.data?.status === "pending" ||
+                      workspaceExportQuery.data?.status === "processing"
+                    }
+                  >
+                    {exportRequesting ||
+                    workspaceExportQuery.data?.status === "pending" ||
+                    workspaceExportQuery.data?.status === "processing" ? (
+                      <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                    ) : (
+                      <Download className="h-4 w-4 mr-1.5" />
                     )}
+                    Export Workspace Data
+                  </Button>
                 </div>
-              )}
-            </section>
+
+                {workspaceExportQuery.data && (
+                  <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4 flex items-center justify-between gap-4">
+                    <div className="text-xs space-y-1">
+                      <p className="font-medium text-[var(--text-primary)]">
+                        Status:{" "}
+                        <span className="uppercase tracking-wide">
+                          {workspaceExportQuery.data.status}
+                        </span>
+                      </p>
+                      <p className="text-[var(--text-secondary)]">
+                        Requested: {new Date(workspaceExportQuery.data.createdAt).toLocaleString()}
+                        {workspaceExportQuery.data.fileSizeBytes !== null &&
+                        workspaceExportQuery.data.fileSizeBytes !== undefined
+                          ? ` · ${(workspaceExportQuery.data.fileSizeBytes / 1024).toFixed(1)} KB`
+                          : ""}
+                      </p>
+                      {workspaceExportQuery.data.errorMessage && (
+                        <p className="text-rose-500">{workspaceExportQuery.data.errorMessage}</p>
+                      )}
+                    </div>
+
+                    {workspaceExportQuery.data.status === "completed" &&
+                      workspaceExportQuery.data.downloadUrl && (
+                        <a
+                          href={workspaceExportQuery.data.downloadUrl}
+                          download
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          Download Archive
+                        </a>
+                      )}
+                  </div>
+                )}
+              </section>
+            </div>
           )}
 
           {/* Audit Logs Tab (Admin+) */}
           {activeTab === "audit-logs" && canManageInvites && (
             <AuditLogsTab workspaceId={workspaceId} />
+          )}
+
+          {workspaceId && (
+            <TimeoutMemberModal
+              open={Boolean(timeoutTargetMember)}
+              onOpenChange={(open) => {
+                if (!open) setTimeoutTargetMember(null);
+              }}
+              workspaceId={workspaceId}
+              member={timeoutTargetMember}
+              onSuccess={async () => {
+                await queryClient.invalidateQueries({
+                  queryKey: workspaceKeys.members(workspaceId),
+                });
+                showToast("Member timeout applied");
+              }}
+            />
           )}
         </div>
       </main>

@@ -343,15 +343,28 @@ export class WsRegistry {
               messageId: event.messageId,
             },
           }
-        : {
-            v: WS_PROTOCOL_VERSION,
-            type: "read.updated",
-            userId: event.userId,
-            workspaceId: event.workspaceId,
-            channelId: event.channelId,
-            lastReadMessageId: event.lastReadMessageId,
-            mentionCount: event.mentionCount,
-          };
+        : event.type === "notification.keyword_alert"
+          ? {
+              v: WS_PROTOCOL_VERSION,
+              type: "notification.keyword_alert",
+              workspaceId: event.workspaceId,
+              channelId: event.channelId,
+              ts: new Date().toISOString(),
+              data: {
+                keyword: event.keyword,
+                messageId: event.messageId,
+                ...(event.silent ? { silent: true } : {}),
+              },
+            }
+          : {
+              v: WS_PROTOCOL_VERSION,
+              type: "read.updated",
+              userId: event.userId,
+              workspaceId: event.workspaceId,
+              channelId: event.channelId,
+              lastReadMessageId: event.lastReadMessageId,
+              mentionCount: event.mentionCount,
+            };
 
     for (const entry of sockets) {
       this.sendFrame(entry, frame);

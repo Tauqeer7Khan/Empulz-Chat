@@ -10,6 +10,7 @@ export * from "./permissions/index.js";
 export * from "./channels/schemas.js";
 export * from "./canvas/schemas.js";
 export * from "./messages/schemas.js";
+export * from "./messages/blocks.js";
 export * from "./messages/saved-reminders.js";
 export * from "./search/schemas.js";
 export * from "./search/query-parser.js";

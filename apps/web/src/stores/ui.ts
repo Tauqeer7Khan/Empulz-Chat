@@ -15,6 +15,7 @@ export interface UiState {
   drawerOpen: boolean;
   pinsOpen: boolean;
   savedItemsOpen: boolean;
+  canvasOpen: boolean;
   activeThreadParentId: string | null;
   searchOpen: boolean;
   quickSwitcherOpen: boolean;
@@ -38,6 +39,8 @@ export interface UiState {
   togglePins: () => void;
   setSavedItemsOpen: (open: boolean) => void;
   toggleSavedItems: () => void;
+  setCanvasOpen: (open: boolean) => void;
+  toggleCanvas: () => void;
   openThread: (parentId: string) => void;
   closeThread: () => void;
   setSearchOpen: (open: boolean) => void;
@@ -66,6 +69,7 @@ export const useUiStore = create<UiState>((set) => ({
   drawerOpen: false,
   pinsOpen: false,
   savedItemsOpen: false,
+  canvasOpen: false,
   activeThreadParentId: null,
   searchOpen: false,
   quickSwitcherOpen: false,
@@ -83,6 +87,7 @@ export const useUiStore = create<UiState>((set) => ({
       drawerOpen: open,
       pinsOpen: open ? false : s.pinsOpen,
       savedItemsOpen: open ? false : s.savedItemsOpen,
+      canvasOpen: open ? false : s.canvasOpen,
       activeThreadParentId: open ? null : s.activeThreadParentId,
     })),
   toggleDrawer: () =>
@@ -92,6 +97,7 @@ export const useUiStore = create<UiState>((set) => ({
         drawerOpen: next,
         pinsOpen: next ? false : s.pinsOpen,
         savedItemsOpen: next ? false : s.savedItemsOpen,
+        canvasOpen: next ? false : s.canvasOpen,
         activeThreadParentId: next ? null : s.activeThreadParentId,
       };
     }),
@@ -100,6 +106,7 @@ export const useUiStore = create<UiState>((set) => ({
       pinsOpen: open,
       drawerOpen: open ? false : s.drawerOpen,
       savedItemsOpen: open ? false : s.savedItemsOpen,
+      canvasOpen: open ? false : s.canvasOpen,
       activeThreadParentId: open ? null : s.activeThreadParentId,
     })),
   togglePins: () =>
@@ -109,6 +116,7 @@ export const useUiStore = create<UiState>((set) => ({
         pinsOpen: next,
         drawerOpen: next ? false : s.drawerOpen,
         savedItemsOpen: next ? false : s.savedItemsOpen,
+        canvasOpen: next ? false : s.canvasOpen,
         activeThreadParentId: next ? null : s.activeThreadParentId,
       };
     }),
@@ -117,6 +125,7 @@ export const useUiStore = create<UiState>((set) => ({
       savedItemsOpen: open,
       drawerOpen: open ? false : s.drawerOpen,
       pinsOpen: open ? false : s.pinsOpen,
+      canvasOpen: open ? false : s.canvasOpen,
       activeThreadParentId: open ? null : s.activeThreadParentId,
     })),
   toggleSavedItems: () =>
@@ -126,6 +135,26 @@ export const useUiStore = create<UiState>((set) => ({
         savedItemsOpen: next,
         drawerOpen: next ? false : s.drawerOpen,
         pinsOpen: next ? false : s.pinsOpen,
+        canvasOpen: next ? false : s.canvasOpen,
+        activeThreadParentId: next ? null : s.activeThreadParentId,
+      };
+    }),
+  setCanvasOpen: (open) =>
+    set((s) => ({
+      canvasOpen: open,
+      drawerOpen: open ? false : s.drawerOpen,
+      pinsOpen: open ? false : s.pinsOpen,
+      savedItemsOpen: open ? false : s.savedItemsOpen,
+      activeThreadParentId: open ? null : s.activeThreadParentId,
+    })),
+  toggleCanvas: () =>
+    set((s) => {
+      const next = !s.canvasOpen;
+      return {
+        canvasOpen: next,
+        drawerOpen: next ? false : s.drawerOpen,
+        pinsOpen: next ? false : s.pinsOpen,
+        savedItemsOpen: next ? false : s.savedItemsOpen,
         activeThreadParentId: next ? null : s.activeThreadParentId,
       };
     }),
@@ -135,6 +164,7 @@ export const useUiStore = create<UiState>((set) => ({
       drawerOpen: false,
       pinsOpen: false,
       savedItemsOpen: false,
+      canvasOpen: false,
     }),
   closeThread: () => set({ activeThreadParentId: null }),
   setSearchOpen: (open) => set({ searchOpen: open }),

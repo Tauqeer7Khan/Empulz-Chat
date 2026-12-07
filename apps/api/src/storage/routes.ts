@@ -6,7 +6,7 @@ import type { Redis } from "ioredis";
 import { type AttachmentDto, presignAttachmentSchema, z } from "@empulz/shared";
 import type { AppDependencies } from "../app.js";
 import { createRequireAuth } from "../auth/middleware.js";
-import { createRequireWorkspaceMember } from "../authz/index.js";
+import { createRequireWorkspaceMember, replyIfTimedOut } from "../authz/index.js";
 import { withTenantContext } from "../security/rls-context.js";
 import {
   attachmentDtoSchema,
@@ -81,6 +81,7 @@ export const storageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       preHandler: [requireAuth, requireWorkspaceMember],
     },
     async (request, reply) => {
+      if (replyIfTimedOut(request, reply)) return;
       const { workspaceId } = request.membership!;
       const principal = request.principal!;
       const body = presignAttachmentSchema.parse(request.body);
@@ -145,6 +146,7 @@ export const storageRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asyn
       preHandler: [requireAuth, requireWorkspaceMember],
     },
     async (request, reply) => {
+      if (replyIfTimedOut(request, reply)) return;
       const { workspaceId } = request.membership!;
       const principal = request.principal!;
       const attachmentId = parseUuidParam(

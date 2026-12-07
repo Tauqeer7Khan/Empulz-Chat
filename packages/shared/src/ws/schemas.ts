@@ -167,7 +167,10 @@ export interface WsEventFrame<T = unknown> {
     | "role_request.created"
     | "role_request.reviewed"
     | "notification.reminder_due"
-    | "poll.updated";
+    | "notification.keyword_alert"
+    | "poll.updated"
+    | "canvas.updated"
+    | "channel.brief_updated";
   workspaceId: string;
   channelId?: string;
   ts: string;
@@ -192,6 +195,16 @@ export interface WsChannelAccessUpdatedFrame {
   allowed: boolean;
 }
 
+export interface WsCanvasUpdatedFrame {
+  v: typeof WS_PROTOCOL_VERSION;
+  type: "canvas.updated";
+  workspaceId: string;
+  channelId: string;
+  version: number;
+  lastEditedByUserId: string;
+  updatedAt: string;
+}
+
 export type WsServerFrame =
   | WsAuthedFrame
   | WsSubscribedFrame
@@ -205,4 +218,5 @@ export type WsServerFrame =
   | WsMessageUnfurlFrame
   | WsMemberEvictedFrame
   | WsChannelAccessUpdatedFrame
+  | WsCanvasUpdatedFrame
   | WsEventFrame;

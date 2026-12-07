@@ -9,6 +9,7 @@ declare module "fastify" {
       workspaceId: string;
       userId: string;
       role: WorkspaceRole;
+      timeoutUntil: Date | null;
     };
   }
 }
@@ -61,7 +62,7 @@ export function createRequireWorkspaceMember(db: Pool) {
     // Verify membership in DB under user's context
     const res = await withTenantContext(db, { userId: principal.userId }, async (_tx, client) => {
       return client.query(
-        `SELECT workspace_id, user_id, role
+        `SELECT workspace_id, user_id, role, COALESCE(timeout_until, timed_out_until) AS timeout_until
          FROM workspace_members
          WHERE workspace_id = $1 AND user_id = $2`,
         [workspaceId, principal.userId],
@@ -69,7 +70,8 @@ export function createRequireWorkspaceMember(db: Pool) {
     });
 
     const member = res.rows[0] as
-      { workspace_id: string; user_id: string; role: WorkspaceRole } | undefined;
+      | { workspace_id: string; user_id: string; role: WorkspaceRole; timeout_until: Date | null }
+      | undefined;
 
     if (!member) {
       // Non-member -> same 403 (no existence leak)
@@ -86,6 +88,23 @@ export function createRequireWorkspaceMember(db: Pool) {
       workspaceId: member.workspace_id,
       userId: member.user_id,
       role: member.role,
+      timeoutUntil: member.timeout_until ? new Date(member.timeout_until) : null,
     };
   };
+}
+
+export function replyIfTimedOut(request: FastifyRequest, reply: FastifyReply): boolean {
+  const timeoutUntil = request.membership?.timeoutUntil;
+  if (timeoutUntil && timeoutUntil.getTime() > Date.now()) {
+    void reply.status(403).send({
+      error: {
+        code: "USER_IS_TIMED_OUT",
+        message: "You are currently timed out from sending messages",
+        timeoutUntil: timeoutUntil.toISOString(),
+        requestId: request.id,
+      },
+    });
+    return true;
+  }
+  return false;
 }

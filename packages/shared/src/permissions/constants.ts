@@ -12,6 +12,7 @@ export const Permissions = {
   MENTION_EVERYONE: 1n << 10n,
   MANAGE_THREADS: 1n << 11n,
   USE_VOICE: 1n << 12n,
+  TIMEOUT_MEMBERS: 1n << 13n,
 } as const;
 
 export type PermissionKey = keyof typeof Permissions;
@@ -113,6 +114,12 @@ export const PERMISSION_DESCRIPTORS: readonly PermissionDescriptor[] = [
     label: "Use Voice",
     description: "Join voice/huddle sessions",
     bit: Permissions.USE_VOICE,
+  },
+  {
+    key: "TIMEOUT_MEMBERS",
+    label: "Timeout Members",
+    description: "Temporarily mute or timeout workspace members",
+    bit: Permissions.TIMEOUT_MEMBERS,
   },
 ] as const;
 

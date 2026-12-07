@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   pgTable,
   uuid,
   text,
@@ -12,6 +13,7 @@ import {
   check,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import type { MessageBlock } from "@empulz/shared";
 import { workspaces } from "./workspaces.js";
 import { channels } from "./channels.js";
 import { users } from "./users.js";
@@ -43,6 +45,15 @@ export const messages = pgTable(
     pinnedBy: uuid("pinned_by").references(() => users.id, { onDelete: "set null" }),
     editedAt: timestamp("edited_at", { withTimezone: true, mode: "date" }),
     deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+    ephemeralExpiresAt: timestamp("ephemeral_expires_at", { withTimezone: true, mode: "date" }),
+    isOneTimeView: boolean("is_one_time_view").default(false).notNull(),
+    oneTimeViewedAt: timestamp("one_time_viewed_at", { withTimezone: true, mode: "date" }),
+    encryptedSecretPayload: text("encrypted_secret_payload"),
+    forwardedFromMessageId: uuid("forwarded_from_message_id").references(
+      (): AnyPgColumn => messages.id,
+      { onDelete: "set null" },
+    ),
+    blocks: jsonb("blocks").$type<MessageBlock[] | null>(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
   (table) => [

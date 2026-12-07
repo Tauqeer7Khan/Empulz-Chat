@@ -10,7 +10,9 @@ import {
   Download,
   FileArchive,
   FileText,
+  Forward,
   Loader2,
+  Lock,
   Mail,
   MessageSquare,
   Pencil,
@@ -26,7 +28,10 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { Button } from "../ui/button";
+import { HEALTH_BASE_URL } from "../../lib/env";
 import { PollCard } from "./poll-card";
+import { BlockKitRenderer } from "./blocks/block-kit-renderer";
+import { ForwardMessageModal } from "./forward-message-modal";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import {
   messageKeys,
@@ -36,6 +41,11 @@ import {
 } from "../../lib/message-cache";
 import { listMessageEdits, type MessageEditDto } from "../../lib/messages-api";
 import { queryClient } from "../../lib/query-client";
+import {
+  keywordAlertKeys,
+  listKeywordAlerts,
+  type KeywordAlertDto,
+} from "../../lib/keyword-alerts-api";
 import type { MentionTarget } from "../../lib/markdown-lite";
 import type { WorkspaceMemberDto } from "../../lib/workspace-api";
 import { useRealtimeStore } from "../../stores/realtime";
@@ -118,6 +128,9 @@ function sanitizeAttachmentUrl(rawUrl: string): string | null {
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
   if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    if (trimmed.startsWith("/api/v1/") && HEALTH_BASE_URL !== "/api") {
+      return `${HEALTH_BASE_URL}${trimmed}`;
+    }
     return trimmed;
   }
   try {
@@ -302,6 +315,53 @@ export function MessageList({
   const mentionProfileMember = mentionProfileUserId
     ? (memberById.get(mentionProfileUserId) ?? null)
     : null;
+
+  const [highlightKeywords, setHighlightKeywords] = useState<KeywordAlertDto[]>([]);
+  const [revealedSecrets, setRevealedSecrets] = useState<Record<string, string>>({});
+  const [revealingSecretIds, setRevealingSecretIds] = useState<Record<string, boolean>>({});
+  const [forwardTargetMsg, setForwardTargetMsg] = useState<CachedMessage | null>(null);
+
+  const handleRevealSecret = async (messageId: string) => {
+    if (!workspaceId || revealingSecretIds[messageId]) return;
+    setRevealingSecretIds((prev) => ({ ...prev, [messageId]: true }));
+    try {
+      const { revealSecretMessage } = await import("../../lib/messages-api");
+      const res = await revealSecretMessage(workspaceId, messageId);
+      setRevealedSecrets((prev) => ({ ...prev, [messageId]: res.secretContent }));
+    } catch {
+      setRevealedSecrets((prev) => ({
+        ...prev,
+        [messageId]: "[This secret message has been viewed and destroyed]",
+      }));
+    } finally {
+      setRevealingSecretIds((prev) => ({ ...prev, [messageId]: false }));
+    }
+  };
+
+  useEffect(() => {
+    if (!workspaceId) {
+      setHighlightKeywords([]);
+      return;
+    }
+    const cached = queryClient.getQueryData<KeywordAlertDto[]>(keywordAlertKeys.list(workspaceId));
+    if (Array.isArray(cached)) {
+      setHighlightKeywords(cached);
+    }
+    let cancelled = false;
+    void listKeywordAlerts(workspaceId)
+      .then((items) => {
+        if (!cancelled && Array.isArray(items)) {
+          setHighlightKeywords(items);
+          queryClient.setQueryData(keywordAlertKeys.list(workspaceId), items);
+        }
+      })
+      .catch(() => {
+        // Ignore when offline or unmocked in unit tests
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId]);
 
   const mentionTargets = useMemo<MentionTarget[]>(
     () => members.map((m) => ({ userId: m.id, displayName: m.displayName })),
@@ -809,6 +869,17 @@ export function MessageList({
                               />
                             </button>
                           )}
+                          {workspaceId && !msg.isOneTimeView && !msg.ephemeralExpiresAt && (
+                            <button
+                              type="button"
+                              onClick={() => setForwardTargetMsg(msg)}
+                              aria-label="Forward message"
+                              title="Forward message"
+                              className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            >
+                              <Forward className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                           {onScheduleReminder && (
                             <div className="relative">
                               <button
@@ -1043,6 +1114,21 @@ export function MessageList({
                                   <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
                                     {formatMessageTime(msg.createdAt)}
                                   </span>
+                                  {msg.ephemeralExpiresAt && (
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/25 font-mono text-[10px] text-amber-600 dark:text-amber-300">
+                                      ⏳{" "}
+                                      {(() => {
+                                        const diffMs =
+                                          new Date(msg.ephemeralExpiresAt).getTime() - Date.now();
+                                        if (diffMs <= 0) return "Expiring";
+                                        const mins = Math.ceil(diffMs / 60_000);
+                                        if (mins < 60) return `Expires in ${mins}m`;
+                                        const hrs = Math.ceil(mins / 60);
+                                        if (hrs < 48) return `Expires in ${hrs}h`;
+                                        return `Expires in ${Math.ceil(hrs / 24)}d`;
+                                      })()}
+                                    </span>
+                                  )}
                                   {isPending && (
                                     <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-indigo-400">
                                       <Loader2 className="h-3 w-3 animate-spin" />
@@ -1104,6 +1190,44 @@ export function MessageList({
                                 </Button>
                               </div>
                             </div>
+                          ) : msg.isOneTimeView ? (
+                            <div className="my-1">
+                              {revealedSecrets[msg.id] ? (
+                                <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 space-y-1.5 max-w-xl">
+                                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-300">
+                                    <Lock className="h-3.5 w-3.5" />
+                                    <span>Revealed Secret Message</span>
+                                  </div>
+                                  <p className="text-[13px] text-[var(--text-primary)] whitespace-pre-wrap break-words">
+                                    {revealedSecrets[msg.id]}
+                                  </p>
+                                  <p className="text-[11px] text-[var(--text-muted)]">
+                                    This message has been destroyed from the server.
+                                  </p>
+                                </div>
+                              ) : msg.oneTimeViewedAt ? (
+                                <p className="text-[12.5px] italic text-[var(--text-muted)] py-0.5">
+                                  🔒 [This secret message has been viewed and destroyed]
+                                </p>
+                              ) : (
+                                <div className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-3 py-2 shadow-sm">
+                                  <span className="text-xs font-medium text-indigo-700 dark:text-indigo-200">
+                                    🔒 One-Time Secret Message
+                                  </span>
+                                  <span className="text-[var(--text-muted)]">•</span>
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(revealingSecretIds[msg.id])}
+                                    onClick={() => void handleRevealSecret(msg.id)}
+                                    className="rounded px-2 py-0.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition-colors disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {revealingSecretIds[msg.id]
+                                      ? "Revealing..."
+                                      : "Click to Reveal & Destroy"}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                           ) : msg.kind === "poll" && msg.poll && workspaceId ? (
                             <PollCard
                               poll={msg.poll}
@@ -1132,6 +1256,7 @@ export function MessageList({
                                 mentionTargets={mentionTargets}
                                 currentUserId={currentUserId}
                                 onMentionClick={(uid) => setMentionProfileUserId(uid)}
+                                highlightKeywords={highlightKeywords}
                               />
                               {msg.editedAt &&
                                 (workspaceId &&
@@ -1152,6 +1277,29 @@ export function MessageList({
                                     (edited)
                                   </span>
                                 ))}
+                              {msg.forwardedFrom && (
+                                <div className="mt-1.5 rounded-lg border border-[var(--border-hairline)] border-l-2 border-l-indigo-500 bg-[var(--bg-elevated)]/70 px-3 py-2 text-xs space-y-1 max-w-xl">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (!workspaceId || !msg.forwardedFrom) return;
+                                      window.location.assign(
+                                        `/w/${workspaceId}/c/${msg.forwardedFrom.channelId}?jump=${msg.forwardedFrom.messageId}`,
+                                      );
+                                    }}
+                                    className="flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-indigo-500 hover:underline cursor-pointer text-left"
+                                  >
+                                    <span>
+                                      ↪ Forwarded from #{msg.forwardedFrom.channelName} •{" "}
+                                      {msg.forwardedFrom.authorName} •{" "}
+                                      {formatMessageTime(msg.forwardedFrom.createdAt)}
+                                    </span>
+                                  </button>
+                                  <p className="text-[12.5px] text-[var(--text-secondary)] whitespace-pre-wrap break-words">
+                                    {msg.forwardedFrom.originalSnippet}
+                                  </p>
+                                </div>
+                              )}
                             </div>
                           )}
 
@@ -1171,6 +1319,30 @@ export function MessageList({
                                   </button>
                                 )}
                             </div>
+                          )}
+
+                          {!isDeleted &&
+                            msg.body &&
+                            /^https?:\/\/\S+\.(?:gif|webp)(?:\?\S*)?$/i.test(msg.body.trim()) && (
+                              <div className="mt-2">
+                                <div className="inline-block overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)]">
+                                  <img
+                                    src={msg.body.trim()}
+                                    alt="GIF preview"
+                                    loading="lazy"
+                                    className="max-h-64 max-w-xs sm:max-w-sm object-contain"
+                                  />
+                                </div>
+                              </div>
+                            )}
+
+                          {!isDeleted && Array.isArray(msg.blocks) && msg.blocks.length > 0 && (
+                            <BlockKitRenderer
+                              blocks={msg.blocks}
+                              workspaceId={workspaceId ?? ""}
+                              channelId={msg.channelId}
+                              messageId={msg.id}
+                            />
                           )}
 
                           {!isDeleted && msg.attachments && msg.attachments.length > 0 && (
@@ -1703,6 +1875,17 @@ export function MessageList({
           </div>
         </DialogContent>
       </Dialog>
+
+      {workspaceId && (
+        <ForwardMessageModal
+          open={forwardTargetMsg !== null}
+          onOpenChange={(open) => {
+            if (!open) setForwardTargetMsg(null);
+          }}
+          workspaceId={workspaceId}
+          message={forwardTargetMsg}
+        />
+      )}
     </div>
   );
 }

@@ -9,10 +9,12 @@ import {
   Lock,
   MessageSquare,
   Search,
+  Sparkles,
   User,
   X,
 } from "lucide-react";
 import { parseSearchQuery, type SearchMessageItemDto } from "@empulz/shared";
+import { synthesizeSearch, type SearchSynthesisDto } from "../../lib/ai-api";
 import { searchMessages } from "../../lib/messages-api";
 import type { ChannelDto, WorkspaceMemberDto } from "../../lib/workspace-api";
 import { Button } from "../ui/button";
@@ -181,6 +183,8 @@ export function MessageSearchModal({
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [aiSynthesis, setAiSynthesis] = useState<SearchSynthesisDto | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -282,6 +286,8 @@ export function MessageSearchModal({
         setActiveQuery("");
         setHasSearched(false);
         setErrorMessage(null);
+        setAiSynthesis(null);
+        setAiLoading(false);
         setIsLoading(false);
         setIsLoadingMore(false);
         return;
@@ -292,16 +298,37 @@ export function MessageSearchModal({
         setIsLoadingMore(true);
       } else {
         setIsLoading(true);
+        setAiLoading(true);
+        setAiSynthesis(null);
       }
       setErrorMessage(null);
 
       try {
-        const res = await searchMessages(workspaceId, {
+        const searchPromise = searchMessages(workspaceId, {
           q: trimmed,
           channelId: opts.channelFilter || undefined,
           authorId: opts.authorFilter || undefined,
           before: opts.before,
         });
+
+        if (!opts.append) {
+          void synthesizeSearch(
+            workspaceId,
+            trimmed,
+            opts.channelFilter ? [opts.channelFilter] : undefined,
+          )
+            .then((syn) => {
+              if (requestSeqRef.current === seq) setAiSynthesis(syn);
+            })
+            .catch(() => {
+              // Non-fatal: search results still render
+            })
+            .finally(() => {
+              if (requestSeqRef.current === seq) setAiLoading(false);
+            });
+        }
+
+        const res = await searchPromise;
 
         if (requestSeqRef.current !== seq) return;
 
@@ -709,6 +736,45 @@ export function MessageSearchModal({
           {!isLoading && errorMessage && (
             <div role="alert" className="py-6 text-center text-xs text-rose-500">
               {errorMessage}
+            </div>
+          )}
+
+          {!isLoading && !errorMessage && (aiLoading || aiSynthesis) && (
+            <div
+              data-testid="search-ai-answer"
+              className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3.5 space-y-2"
+            >
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-400">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>AI Answer</span>
+              </div>
+              {aiLoading ? (
+                <div className="space-y-1.5">
+                  <div className="h-3 w-4/5 rounded bg-indigo-500/20 animate-pulse" />
+                  <div className="h-3 w-2/3 rounded bg-indigo-500/20 animate-pulse" />
+                </div>
+              ) : aiSynthesis ? (
+                <>
+                  <p className="text-xs text-[var(--text-primary)] leading-relaxed">
+                    {aiSynthesis.answer}
+                  </p>
+                  {aiSynthesis.citations.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {aiSynthesis.citations.map((c) => (
+                        <button
+                          key={c.messageId}
+                          type="button"
+                          onClick={() => handleSelectResult(c.channelId, c.messageId)}
+                          className="inline-flex items-center gap-1 rounded-full border border-indigo-500/30 bg-[var(--bg-elevated)] px-2 py-0.5 text-[10.5px] text-indigo-400 hover:bg-indigo-500/20 cursor-pointer"
+                        >
+                          <span>[{c.index}]</span>
+                          <span>#{c.channelName}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : null}
             </div>
           )}
 
