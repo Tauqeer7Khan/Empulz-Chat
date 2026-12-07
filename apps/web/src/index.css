@@ -315,7 +315,7 @@
 
 @keyframes highlightPulse {
   0% {
-    background-color: rgba(99, 102, 241, 0.32);
+    background-color: var(--accent-primary-soft);
   }
   100% {
     background-color: transparent;
