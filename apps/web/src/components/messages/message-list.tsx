@@ -602,7 +602,7 @@ export function MessageList({
         aria-label="Loading messages"
         className="flex-1 flex items-center justify-center p-6 text-sm text-[var(--text-muted)]"
       >
-        <Loader2 className="h-4 w-4 animate-spin mr-2 text-indigo-400" />
+        <Loader2 className="h-4 w-4 animate-spin mr-2 text-primary" />
         Loading messages...
       </div>
     );
@@ -731,17 +731,17 @@ export function MessageList({
                       data-unread-divider="true"
                       className="flex items-center gap-2 my-2 select-none"
                     >
-                      <div className="flex-1 h-px bg-rose-500/70" />
-                      <span className="font-mono text-[10.5px] font-bold text-rose-400 uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/30">
+                      <div className="flex-1 h-px bg-danger/70" />
+                      <span className="font-mono text-[10.5px] font-bold text-danger uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--status-danger-soft)] border border-danger/30">
                         New messages
                       </span>
-                      <div className="flex-1 h-px bg-rose-500/70" />
+                      <div className="flex-1 h-px bg-danger/70" />
                     </div>
                   )}
 
                   {msg.kind === "system" ? (
-                    <div className="py-1.5 px-3 my-1 rounded-md bg-white/[0.02] border border-dashed border-[var(--border-hairline)] flex items-center justify-center gap-2 text-xs text-[var(--text-muted)] font-mono">
-                      <Terminal className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+                    <div className="py-1.5 px-3 my-1 rounded-md bg-subtle border border-dashed border-[var(--border-hairline)] flex items-center justify-center gap-2 text-xs text-[var(--text-muted)] font-mono">
+                      <Terminal className="h-3.5 w-3.5 text-primary shrink-0" />
                       <span>
                         {msg.author.displayName} {msg.body ?? "updated the channel"}
                       </span>
@@ -756,7 +756,7 @@ export function MessageList({
                         grouped ? "py-1" : "py-2 mt-1.5"
                       } ${
                         isHighlighted
-                          ? "flash-jump-highlight ring-1 ring-indigo-500/50"
+                          ? "flash-jump-highlight ring-1 ring-primary/50"
                           : "hover:bg-[var(--bg-hover)]"
                       } ${isPending ? "opacity-60" : ""}`}
                     >
@@ -776,7 +776,7 @@ export function MessageList({
                                     }
                                     aria-label={`React with ${emoji}`}
                                     title={`React with ${emoji}`}
-                                    className="w-6 h-6 rounded hover:bg-[var(--bg-hover)] flex items-center justify-center text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                    className="w-6 h-6 rounded hover:bg-[var(--bg-hover)] flex items-center justify-center text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                                   >
                                     {emoji}
                                   </button>
@@ -789,7 +789,7 @@ export function MessageList({
                                 onClick={() =>
                                   setReactionPickerMsgId((cur) => (cur === msg.id ? null : msg.id))
                                 }
-                                className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                               >
                                 <SmilePlus className="h-3.5 w-3.5" />
                               </button>
@@ -805,7 +805,7 @@ export function MessageList({
                               onClick={() => onOpenThread!(msg.id)}
                               aria-label="Reply in thread"
                               title="Reply in thread"
-                              className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                              className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                             >
                               <MessageSquare className="h-3.5 w-3.5" />
                             </button>
@@ -816,9 +816,9 @@ export function MessageList({
                               onClick={() => onTogglePin!(msg)}
                               aria-label={isPinned ? "Unpin from channel" : "Pin to channel"}
                               title={isPinned ? "Unpin from channel" : "Pin to channel"}
-                              className={`p-1 rounded hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                              className={`p-1 rounded hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                                 isPinned
-                                  ? "text-amber-400"
+                                  ? "text-warning"
                                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                               }`}
                             >
@@ -835,7 +835,7 @@ export function MessageList({
                               onClick={() => onMarkUnread!(msg)}
                               aria-label="Mark as unread"
                               title="Mark as unread"
-                              className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                              className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                             >
                               <Mail className="h-3.5 w-3.5" />
                             </button>
@@ -856,9 +856,9 @@ export function MessageList({
                                   ? "Remove from saved items"
                                   : "Save item"
                               }
-                              className={`p-1 rounded hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                              className={`p-1 rounded hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                                 savedMessageIds?.has(msg.id)
-                                  ? "text-indigo-400"
+                                  ? "text-primary"
                                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                               }`}
                             >
@@ -875,7 +875,7 @@ export function MessageList({
                               onClick={() => setForwardTargetMsg(msg)}
                               aria-label="Forward message"
                               title="Forward message"
-                              className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                              className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                             >
                               <Forward className="h-3.5 w-3.5" />
                             </button>
@@ -890,9 +890,9 @@ export function MessageList({
                                 }}
                                 aria-label="Remind me"
                                 title="Remind me"
-                                className={`p-1 rounded hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                                className={`p-1 rounded hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                                   reminderTargetId === msg.id
-                                    ? "text-indigo-400"
+                                    ? "text-primary"
                                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                                 }`}
                               >
@@ -1020,7 +1020,7 @@ export function MessageList({
                               onClick={() => startEdit(msg)}
                               aria-label="Edit message"
                               title="Edit message"
-                              className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                              className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                             >
                               <Pencil className="h-3.5 w-3.5" />
                             </button>
@@ -1031,7 +1031,7 @@ export function MessageList({
                               onClick={() => setDeleteTargetId(msg.id)}
                               aria-label="Delete message"
                               title="Delete message"
-                              className="p-1 rounded text-[var(--text-secondary)] hover:text-rose-400 hover:bg-rose-500/15 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                              className="p-1 rounded text-[var(--text-secondary)] hover:text-danger hover:bg-[var(--status-danger-soft)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1064,7 +1064,7 @@ export function MessageList({
                           <button
                             type="button"
                             onClick={() => setMentionProfileUserId(msg.authorId)}
-                            className="w-9 h-9 rounded-lg bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 cursor-pointer hover:border-indigo-400 transition-colors"
+                            className="w-9 h-9 rounded-lg bg-[var(--accent-primary-soft)] border border-primary/30 text-primary flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 cursor-pointer hover:border-primary transition-colors"
                             title={`View ${msg.author.displayName}`}
                           >
                             {getInitials(msg.author.displayName)}
@@ -1075,7 +1075,7 @@ export function MessageList({
                           {!isDeleted && !isOptimistic && msg.pinnedAt && (
                             <div
                               data-testid={`pinned-badge-${msg.id}`}
-                              className="inline-flex items-center gap-1 text-[11px] font-mono font-medium text-amber-400 mb-0.5"
+                              className="inline-flex items-center gap-1 text-[11px] font-mono font-medium text-warning mb-0.5"
                             >
                               <Pin className="h-3 w-3" />
                               <span>Pinned by {msg.pinnedByName ?? "Member"}</span>
@@ -1115,7 +1115,7 @@ export function MessageList({
                                     {formatMessageTime(msg.createdAt)}
                                   </span>
                                   {msg.ephemeralExpiresAt && (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/25 font-mono text-[10px] text-amber-600 dark:text-amber-300">
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--status-warning-soft)] border border-[var(--status-warning)]/25 font-mono text-[10px] text-warning">
                                       ⏳{" "}
                                       {(() => {
                                         const diffMs =
@@ -1130,7 +1130,7 @@ export function MessageList({
                                     </span>
                                   )}
                                   {isPending && (
-                                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-indigo-400">
+                                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-primary">
                                       <Loader2 className="h-3 w-3 animate-spin" />
                                       <span>sending...</span>
                                       {msg.clientMsgId &&
@@ -1139,7 +1139,7 @@ export function MessageList({
                                           <button
                                             type="button"
                                             onClick={() => onUndoSend(msg.clientMsgId!)}
-                                            className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+                                            className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-warning hover:bg-[var(--status-warning-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
                                           >
                                             Undo
                                           </button>
@@ -1170,7 +1170,7 @@ export function MessageList({
                                   }
                                 }}
                                 rows={2}
-                                className="w-full rounded-lg border border-indigo-500 bg-[var(--bg-elevated)] px-3 py-2 text-[13.5px] text-[var(--text-primary)] focus:outline-none"
+                                className="w-full rounded-lg border border-primary bg-[var(--bg-elevated)] px-3 py-2 text-[13.5px] text-[var(--text-primary)] focus:outline-none"
                               />
                               <div className="flex items-center gap-2 text-xs">
                                 <Button
@@ -1193,8 +1193,8 @@ export function MessageList({
                           ) : msg.isOneTimeView ? (
                             <div className="my-1">
                               {revealedSecrets[msg.id] ? (
-                                <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 space-y-1.5 max-w-xl">
-                                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-300">
+                                <div className="rounded-lg border border-[var(--status-warning)]/35 bg-[var(--status-warning-soft)] p-3 space-y-1.5 max-w-xl">
+                                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-warning">
                                     <Lock className="h-3.5 w-3.5" />
                                     <span>Revealed Secret Message</span>
                                   </div>
@@ -1210,8 +1210,8 @@ export function MessageList({
                                   🔒 [This secret message has been viewed and destroyed]
                                 </p>
                               ) : (
-                                <div className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-3 py-2 shadow-sm">
-                                  <span className="text-xs font-medium text-indigo-700 dark:text-indigo-200">
+                                <div className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-[var(--accent-primary-soft)] px-3 py-2 shadow-sm">
+                                  <span className="text-xs font-medium text-primary">
                                     🔒 One-Time Secret Message
                                   </span>
                                   <span className="text-[var(--text-muted)]">•</span>
@@ -1219,7 +1219,7 @@ export function MessageList({
                                     type="button"
                                     disabled={Boolean(revealingSecretIds[msg.id])}
                                     onClick={() => void handleRevealSecret(msg.id)}
-                                    className="rounded px-2 py-0.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition-colors disabled:opacity-50 cursor-pointer"
+                                    className="rounded px-2 py-0.5 text-xs font-semibold bg-primary hover:bg-primary-hover text-primary-foreground transition-colors disabled:opacity-50 cursor-pointer"
                                   >
                                     {revealingSecretIds[msg.id]
                                       ? "Revealing..."
@@ -1264,7 +1264,7 @@ export function MessageList({
                                   <button
                                     type="button"
                                     onClick={() => void openEditHistory(msg)}
-                                    className="inline-block font-mono text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
+                                    className="inline-block font-mono text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded"
                                     title={`Edited ${formatMessageTime(msg.editedAt)} — view edit history`}
                                   >
                                     (edited)
@@ -1278,7 +1278,7 @@ export function MessageList({
                                   </span>
                                 ))}
                               {msg.forwardedFrom && (
-                                <div className="mt-1.5 rounded-lg border border-[var(--border-hairline)] border-l-2 border-l-indigo-500 bg-[var(--bg-elevated)]/70 px-3 py-2 text-xs space-y-1 max-w-xl">
+                                <div className="mt-1.5 rounded-lg border border-[var(--border-hairline)] border-l-2 border-l-primary bg-[var(--bg-elevated)]/70 px-3 py-2 text-xs space-y-1 max-w-xl">
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -1287,7 +1287,7 @@ export function MessageList({
                                         `/w/${workspaceId}/c/${msg.forwardedFrom.channelId}?jump=${msg.forwardedFrom.messageId}`,
                                       );
                                     }}
-                                    className="flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-indigo-500 hover:underline cursor-pointer text-left"
+                                    className="flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-primary hover:underline cursor-pointer text-left"
                                   >
                                     <span>
                                       ↪ Forwarded from #{msg.forwardedFrom.channelName} •{" "}
@@ -1304,7 +1304,7 @@ export function MessageList({
                           )}
 
                           {grouped && isPending && (
-                            <div className="mt-0.5 inline-flex items-center gap-1.5 font-mono text-[11px] text-indigo-400">
+                            <div className="mt-0.5 inline-flex items-center gap-1.5 font-mono text-[11px] text-primary">
                               <Loader2 className="h-3 w-3 animate-spin" />
                               <span>sending...</span>
                               {msg.clientMsgId &&
@@ -1313,7 +1313,7 @@ export function MessageList({
                                   <button
                                     type="button"
                                     onClick={() => onUndoSend(msg.clientMsgId!)}
-                                    className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-amber-300 hover:bg-amber-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+                                    className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-warning hover:bg-[var(--status-warning-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
                                   >
                                     Undo
                                   </button>
@@ -1364,7 +1364,7 @@ export function MessageList({
                                               <div
                                                 key={att.id}
                                                 data-testid="attachment-quarantined"
-                                                className="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-400"
+                                                className="flex items-center gap-2 rounded-lg border border-danger/30 bg-[var(--status-danger-soft)] px-3 py-2 text-xs text-danger"
                                               >
                                                 <span className="font-mono font-medium blur-[2px] select-none">
                                                   {att.fileName}
@@ -1388,7 +1388,7 @@ export function MessageList({
                                                 setLightboxZoom(100);
                                                 setLightboxAttachment(att);
                                               }}
-                                              className="group/img relative overflow-hidden rounded-lg border border-[var(--border-hairline)] hover:border-indigo-500/50 bg-[var(--bg-elevated)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors"
+                                              className="group/img relative overflow-hidden rounded-lg border border-[var(--border-hairline)] hover:border-primary/50 bg-[var(--bg-elevated)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring transition-colors"
                                             >
                                               <img
                                                 src={previewUrl}
@@ -1410,7 +1410,7 @@ export function MessageList({
                                               <div
                                                 key={att.id}
                                                 data-testid="attachment-quarantined"
-                                                className="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-400 max-w-full sm:max-w-sm"
+                                                className="flex items-center gap-2 rounded-lg border border-danger/30 bg-[var(--status-danger-soft)] px-3.5 py-2.5 text-xs text-danger max-w-full sm:max-w-sm"
                                               >
                                                 <span className="font-mono font-medium blur-[2px] select-none truncate">
                                                   {att.fileName}
@@ -1432,7 +1432,7 @@ export function MessageList({
                                               data-testid="attachment-file-card"
                                               className="flex items-center gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-xs max-w-full sm:max-w-sm"
                                             >
-                                              <div className="p-2 rounded-lg bg-indigo-500/10 border border-indigo-500/25 text-indigo-400 shrink-0">
+                                              <div className="p-2 rounded-lg bg-[var(--accent-primary-soft)] border border-primary/25 text-primary shrink-0">
                                                 <FileIcon className="h-4 w-4" />
                                               </div>
                                               <div className="min-w-0 flex-1">
@@ -1483,7 +1483,7 @@ export function MessageList({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     data-testid="generic-unfurl-card"
-                                    className="mt-1.5 flex items-start gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3 text-xs hover:border-indigo-500/40 transition-colors max-w-full sm:max-w-lg"
+                                    className="mt-1.5 flex items-start gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3 text-xs hover:border-primary/40 transition-colors max-w-full sm:max-w-lg"
                                   >
                                     <div className="min-w-0 flex-1 space-y-1">
                                       {typeof unfurl.metadata?.siteName === "string" && (
@@ -1519,7 +1519,7 @@ export function MessageList({
 
                           {/* Failed optimistic send controls */}
                           {isFailed && msg.clientMsgId && (
-                            <div className="mt-1.5 inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/35 text-xs font-mono text-rose-400">
+                            <div className="mt-1.5 inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-[var(--status-danger-soft)] border border-danger/35 text-xs font-mono text-danger">
                               <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                               <span>{msg.errorMessage || "Failed to send"}</span>
                               <Button
@@ -1527,7 +1527,7 @@ export function MessageList({
                                 size="sm"
                                 variant="outline"
                                 onClick={() => onRetrySend(msg)}
-                                className="h-6 px-2 text-xs border-rose-500/40 text-rose-300 hover:bg-rose-500/20"
+                                className="h-6 px-2 text-xs border-danger/40 text-danger hover:bg-[var(--status-danger-soft)]"
                               >
                                 Retry
                               </Button>
@@ -1558,7 +1558,7 @@ export function MessageList({
                                   aria-label={`Reaction ${reaction.emoji} count ${reaction.count}`}
                                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border transition-colors ${
                                     reaction.reactedByMe
-                                      ? "bg-indigo-500/20 border-indigo-500/45 text-indigo-300 font-medium"
+                                      ? "bg-[var(--accent-primary-soft)] border-primary/45 text-primary font-medium"
                                       : "bg-[var(--bg-elevated)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:border-[var(--border-subtle)]"
                                   } ${canReact ? "cursor-pointer" : "cursor-default opacity-80"}`}
                                 >
@@ -1581,7 +1581,7 @@ export function MessageList({
                                   type="button"
                                   data-testid={`thread-reply-pill-${msg.id}`}
                                   onClick={() => onOpenThread?.(msg.id)}
-                                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-indigo-500/[0.08] hover:bg-indigo-500/15 border border-indigo-500/25 text-xs text-indigo-400 font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[var(--accent-primary-soft)] hover:bg-mention border border-primary/25 text-xs text-primary font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                                 >
                                   <span aria-hidden="true">💬</span>
                                   <span>
@@ -1612,7 +1612,7 @@ export function MessageList({
             size="sm"
             variant="outline"
             onClick={scrollToFirstUnread}
-            className="rounded-full shadow-lg gap-1.5 text-xs bg-[var(--bg-panel)] border-rose-500/40 text-rose-300 hover:bg-rose-500/10 whitespace-nowrap"
+            className="rounded-full shadow-lg gap-1.5 text-xs bg-[var(--bg-panel)] border-danger/40 text-danger hover:bg-[var(--status-danger-soft)] whitespace-nowrap"
           >
             <ArrowUp className="h-3.5 w-3.5" />
             Jump to first unread
@@ -1744,12 +1744,12 @@ export function MessageList({
         <DialogContent className="max-w-sm p-0 overflow-hidden">
           {mentionProfileMember && (
             <div>
-              <div className="h-16 bg-gradient-to-r from-indigo-600/30 via-slate-800/40 to-emerald-600/20" />
+              <div className="h-16 bg-gradient-to-r from-[var(--accent-primary-soft)] via-subtle to-forest-soft" />
               <div className="px-5 pb-5 -mt-7 relative space-y-4">
                 <DialogHeader className="mb-0 pr-0">
                   <div className="flex items-end justify-between gap-2">
                     <div className="relative shrink-0">
-                      <div className="h-14 w-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center text-base font-bold ring-4 ring-[var(--bg-elevated)]">
+                      <div className="h-14 w-14 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center text-base font-bold ring-4 ring-[var(--bg-elevated)]">
                         {getInitials(mentionProfileMember.displayName)}
                       </div>
                       <span className="absolute -bottom-0.5 -right-0.5">
@@ -1839,7 +1839,7 @@ export function MessageList({
                 <span>Loading edit history...</span>
               </div>
             ) : editHistoryError ? (
-              <p className="text-xs text-rose-400">{editHistoryError}</p>
+              <p className="text-xs text-danger">{editHistoryError}</p>
             ) : editHistoryItems.length === 0 ? (
               <p className="text-xs text-[var(--text-muted)]">No previous edits recorded.</p>
             ) : (
