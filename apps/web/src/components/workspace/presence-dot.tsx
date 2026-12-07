@@ -10,7 +10,7 @@ export function PresenceDot({ online, className = "" }: PresenceDotProps) {
       aria-label={online ? "Online" : "Offline"}
       title={online ? "Online" : "Offline"}
       className={`inline-block h-2 w-2 rounded-full shrink-0 ${
-        online ? "bg-emerald-500" : "bg-muted/40 border border-border"
+        online ? "bg-forest" : "bg-muted/40 border border-border"
       } ${className}`}
     />
   );

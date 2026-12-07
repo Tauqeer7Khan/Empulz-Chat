@@ -103,7 +103,7 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
   return (
     <nav
       aria-label="Workspaces"
-      className="w-[64px] shrink-0 h-full bg-[var(--bg-rail)] border-r border-[var(--border-hairline)] flex flex-col items-center justify-between py-3 z-30 select-none overflow-y-auto"
+      className="w-[66px] shrink-0 h-full bg-[var(--bg-rail)] border-r border-[var(--border-hairline)] flex flex-col items-center justify-between py-3.5 z-30 select-none overflow-y-auto"
     >
       {/* Top Workspace Stack & Quick Actions */}
       <div className="flex flex-col items-center gap-2.5 w-full">
@@ -130,7 +130,7 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
                 aria-current={isActive ? "page" : undefined}
                 aria-label={ws.name}
                 title={ws.name}
-                className={`h-10 w-10 rounded-2xl flex items-center justify-center font-bold text-[13px] tracking-tight transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                className={`h-11 w-11 rounded-[var(--radius-card)] flex items-center justify-center font-display font-semibold text-[15px] tracking-tight transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                   isActive ? badgeTone.active : badgeTone.inactive
                 }`}
               >
@@ -151,7 +151,7 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
           onKeyDown={(e) => handleKeyDown(workspaces.length, e)}
           aria-label="Create workspace"
           title="Create workspace"
-          className="h-10 w-10 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-active)] hover:border-[var(--accent-primary)]/50 text-[var(--text-secondary)] hover:text-[var(--accent-primary)] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+          className="h-11 w-11 rounded-[var(--radius-card)] border border-dashed border-[var(--border-subtle)] bg-surface hover:bg-[var(--bg-active)] hover:border-primary/50 text-[var(--text-secondary)] hover:text-primary flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
         >
           <Plus className="h-4 w-4" />
         </button>
@@ -162,7 +162,7 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
           onClick={() => setQuickSwitcherOpen(true)}
           aria-label="Quick switcher"
           title="Quick Switcher (Cmd+K)"
-          className="h-10 w-10 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+          className="h-10 w-10 rounded-[var(--radius-control)] bg-surface hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-text flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
         >
           <Compass className="h-4 w-4" />
         </button>
@@ -176,10 +176,10 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
           aria-label="Toggle color theme"
           title={
             effectiveTheme === "dark"
-              ? "Switch to Crisp Daylight (Light) Mode"
-              : "Switch to Obsidian Studio (Dark) Mode"
+              ? "Switch to Warm Paper (Light) Mode"
+              : "Switch to Warm Paper (Dark) Mode"
           }
-          className="h-9 w-9 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+          className="h-9 w-9 rounded-[var(--radius-row)] bg-surface hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-text flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
         >
           {effectiveTheme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </button>
@@ -190,15 +190,15 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
             onClick={() => setStatusModalOpen(true)}
             aria-label="User profile and status"
             title={`${currentUser.displayName} (${isUserOnline ? "online" : "offline"}) • Click to update status`}
-            className="relative group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-xl cursor-pointer"
+            className="relative group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-full cursor-pointer"
           >
-            <div className="w-10 h-10 rounded-xl bg-indigo-600/90 text-white font-bold text-xs flex items-center justify-center ring-2 ring-[var(--border-hairline)] group-hover:ring-indigo-400 transition-all">
+            <div className="w-10 h-10 rounded-full bg-forest text-primary-foreground font-semibold text-xs flex items-center justify-center shadow-[var(--shadow-sm)] ring-2 ring-[var(--border-hairline)] group-hover:ring-primary transition-all">
               {getInitials(currentUser.displayName)}
             </div>
             <span
               aria-hidden="true"
               className={`w-3 h-3 rounded-full ring-2 ring-[var(--bg-rail)] absolute -bottom-0.5 -right-0.5 ${
-                isUserOnline ? "bg-emerald-500" : "bg-slate-500"
+                isUserOnline ? "bg-forest" : "bg-muted"
               }`}
             />
           </button>
@@ -226,7 +226,7 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
                 onChange={(e) => setWsName(e.target.value)}
                 placeholder="Acme Design"
                 aria-invalid={!!createError}
-                className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="w-full px-3 py-2 rounded-[var(--radius-control)] bg-background border border-[var(--border-hairline)] text-sm text-text placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               />
               {createError && (
                 <p role="alert" className="text-xs text-danger font-medium">
@@ -239,7 +239,7 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
               <Link
                 to="/onboarding"
                 onClick={() => setCreateOpen(false)}
-                className="text-xs text-indigo-400 hover:underline"
+                className="text-xs text-primary hover:underline"
               >
                 Or join with invite link
               </Link>

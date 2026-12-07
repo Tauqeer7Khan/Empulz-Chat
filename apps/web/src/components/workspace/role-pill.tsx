@@ -35,10 +35,10 @@ export function RolePill({ role, color }: RolePillProps) {
   const normalized = role.toLowerCase();
   const tone =
     normalized === "owner"
-      ? "bg-indigo-500/20 text-indigo-300 border-indigo-500/35"
+      ? "bg-[var(--accent-primary-soft)] text-primary border-primary/35"
       : normalized === "admin"
-        ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-        : "bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-hairline)]";
+        ? "bg-forest-soft text-forest border-forest/30"
+        : "bg-[var(--bg-hover)] text-[var(--text-secondary)] border-[var(--border-hairline)]";
 
   return <span className={`${baseClass} ${tone}`}>{role}</span>;
 }

@@ -355,10 +355,10 @@ export function WorkspaceShell() {
         <div
           role="status"
           data-testid="offline-reconnect-banner"
-          className="flex items-center justify-between gap-3 border-b border-amber-500/35 bg-amber-500/15 px-4 py-2 text-[12.5px] text-[var(--text-primary)] shrink-0"
+          className="flex items-center justify-between gap-3 border-b border-warning/35 bg-[var(--status-warning-soft)] px-4 py-2 text-[12.5px] text-text shrink-0"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <WifiOff className="h-4 w-4 text-amber-400 shrink-0 animate-pulse" />
+            <WifiOff className="h-4 w-4 text-warning shrink-0 animate-pulse" />
             <span className="truncate font-medium">
               You are currently offline. Reconnecting to Empulz Chat...
             </span>
@@ -368,7 +368,7 @@ export function WorkspaceShell() {
             size="sm"
             variant="outline"
             onClick={retryConnectionNow}
-            className="h-7 px-3 text-[11.5px] gap-1.5 border-amber-500/40 bg-amber-500/20 hover:bg-amber-500/30 shrink-0"
+            className="h-7 px-3 text-[11.5px] gap-1.5 border-warning/40 bg-[var(--status-warning-soft)] hover:bg-warning/20 shrink-0"
           >
             <RefreshCw className={`h-3 w-3 ${wsStatus === "reconnecting" ? "animate-spin" : ""}`} />
             <span>Retry Now</span>
@@ -384,7 +384,7 @@ export function WorkspaceShell() {
           aria-label={mobileSidebarOpen ? "Close navigation menu" : "Open navigation menu"}
           aria-expanded={mobileSidebarOpen}
           onClick={() => setMobileSidebarOpen((v) => !v)}
-          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer shrink-0"
+          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-[var(--radius-row)] text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer shrink-0"
         >
           <Menu className="h-5 w-5" aria-hidden="true" />
         </button>
@@ -425,7 +425,7 @@ export function WorkspaceShell() {
           type="button"
           aria-label="Quick switcher"
           onClick={() => setQuickSwitcherOpen(true)}
-          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer shrink-0"
+          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-[var(--radius-row)] text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer shrink-0"
         >
           <Search className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -472,305 +472,307 @@ export function WorkspaceShell() {
         </div>
 
         {/* Zone 3: Main Viewport */}
-        {mainNavFilter === "unreads" ? (
-          <main
-            id="main-content"
-            className="flex-1 min-w-0 lg:min-w-[480px] h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto p-4 sm:p-6 space-y-4"
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <button
-                  type="button"
-                  aria-label="Open navigation menu"
-                  aria-expanded={mobileSidebarOpen}
-                  onClick={() => setMobileSidebarOpen(true)}
-                  className="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
-                >
-                  <Menu className="h-5 w-5" aria-hidden="true" />
-                </button>
-                <Inbox className="h-5 w-5 text-indigo-400 shrink-0" />
-                <div>
-                  <h1 className="text-[16px] font-bold text-[var(--text-primary)]">
-                    Aggregated Unreads Stream
-                  </h1>
-                  <p className="text-[12.5px] text-[var(--text-muted)]">
-                    Channels and direct messages with unread activity in {activeWorkspace.name}.
-                  </p>
+        <div className="paper-canvas flex-1 flex min-w-0 h-full relative overflow-hidden">
+          {mainNavFilter === "unreads" ? (
+            <main
+              id="main-content"
+              className="flex-1 min-w-0 lg:min-w-[480px] h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto p-4 sm:p-6 space-y-4"
+            >
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    aria-label="Open navigation menu"
+                    aria-expanded={mobileSidebarOpen}
+                    onClick={() => setMobileSidebarOpen(true)}
+                    className="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+                  >
+                    <Menu className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                  <Inbox className="h-5 w-5 text-primary shrink-0" />
+                  <div>
+                    <h1 className="font-display text-lg font-medium text-text">
+                      Aggregated Unreads Stream
+                    </h1>
+                    <p className="text-[12.5px] text-muted">
+                      Channels and direct messages with unread activity in {activeWorkspace.name}.
+                    </p>
+                  </div>
                 </div>
+                <Button size="sm" variant="outline" onClick={() => setMainNavFilter("channel")}>
+                  Back to Channel
+                </Button>
               </div>
-              <Button size="sm" variant="outline" onClick={() => setMainNavFilter("channel")}>
-                Back to Channel
-              </Button>
-            </div>
 
-            {unreadsQuery.isLoading ? (
-              <div className="flex items-center justify-center p-8 text-sm text-[var(--text-muted)]">
-                <Loader2 className="h-4 w-4 animate-spin mr-2 text-indigo-400" />
-                Loading unreads...
+              {unreadsQuery.isLoading ? (
+                <div className="flex items-center justify-center p-8 text-sm text-muted">
+                  <Loader2 className="h-4 w-4 animate-spin mr-2 text-primary" />
+                  Loading unreads...
+                </div>
+              ) : unreadsQuery.isError ? (
+                <div
+                  role="alert"
+                  className="p-8 rounded-xl border border-dashed border-[var(--border-hairline)] text-center space-y-3"
+                >
+                  <p className="text-sm text-danger">Failed to load unread channels.</p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void unreadsQuery.refetch()}
+                    className="gap-1.5"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Retry
+                  </Button>
+                </div>
+              ) : unreadItems.length === 0 ? (
+                <div className="p-8 rounded-xl border border-dashed border-[var(--border-hairline)] text-center text-sm text-[var(--text-muted)]">
+                  All caught up! Zero unread channels in {activeWorkspace.name}.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {unreadItems.map((item) => {
+                    const channelLabel =
+                      item.channelType === "dm"
+                        ? (item.otherUserDisplayName ?? "Direct Message")
+                        : `#${item.channelName ?? "channel"}`;
+                    return (
+                      <div
+                        key={item.channelId}
+                        className="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-xs text-primary font-semibold">
+                              {channelLabel}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--accent-primary-soft)] text-primary font-mono text-[11px] font-bold tabular-nums">
+                              {item.unreadCount} unread
+                            </span>
+                            {item.mentionCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-danger text-danger-foreground font-mono text-[11px] font-bold tabular-nums">
+                                @{item.mentionCount}
+                              </span>
+                            )}
+                            <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                              {new Date(item.latestCreatedAt).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                          </div>
+                          <div className="text-xs text-[var(--text-secondary)] truncate">
+                            {item.latestAuthorDisplayName ? (
+                              <span className="font-semibold text-[var(--text-primary)] mr-1.5">
+                                {item.latestAuthorDisplayName}:
+                              </span>
+                            ) : null}
+                            <span>{item.latestExcerpt || "Sent an attachment"}</span>
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={() => {
+                            setMainNavFilter("channel");
+                            navigate(`/w/${workspaceId}/c/${item.channelId}`);
+                          }}
+                        >
+                          Open →
+                        </Button>
+                      </div>
+                    );
+                  })}
+                  {unreadsQuery.hasNextPage && (
+                    <div className="pt-2 flex justify-center">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={unreadsQuery.isFetchingNextPage}
+                        onClick={() => void unreadsQuery.fetchNextPage()}
+                      >
+                        {unreadsQuery.isFetchingNextPage ? "Loading..." : "Load more"}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </main>
+          ) : mainNavFilter === "mentions" ? (
+            <main
+              id="main-content"
+              className="flex-1 min-w-0 lg:min-w-[480px] h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto p-4 sm:p-6 space-y-4"
+            >
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    aria-label="Open navigation menu"
+                    aria-expanded={mobileSidebarOpen}
+                    onClick={() => setMobileSidebarOpen(true)}
+                    className="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+                  >
+                    <Menu className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                  <AtSign className="h-5 w-5 text-warning shrink-0" />
+                  <div>
+                    <h1 className="font-display text-lg font-medium text-text">
+                      Mentions &amp; Reactions Activity
+                    </h1>
+                    <p className="text-[12.5px] text-muted">
+                      @mentions, broadcasts, and reactions on your messages across{" "}
+                      {activeWorkspace.name}.
+                    </p>
+                  </div>
+                </div>
+                <Button size="sm" variant="outline" onClick={() => setMainNavFilter("channel")}>
+                  Back to Channel
+                </Button>
               </div>
-            ) : unreadsQuery.isError ? (
-              <div
-                role="alert"
-                className="p-8 rounded-xl border border-dashed border-[var(--border-hairline)] text-center space-y-3"
-              >
-                <p className="text-sm text-danger">Failed to load unread channels.</p>
+
+              {mentionsReactionsQuery.isLoading ? (
+                <div className="flex items-center justify-center p-8 text-sm text-muted">
+                  <Loader2 className="h-4 w-4 animate-spin mr-2 text-warning" />
+                  Loading mentions &amp; reactions...
+                </div>
+              ) : mentionsReactionsQuery.isError ? (
+                <div
+                  role="alert"
+                  className="p-8 rounded-xl border border-dashed border-[var(--border-hairline)] text-center space-y-3"
+                >
+                  <p className="text-sm text-danger">Failed to load mentions &amp; reactions.</p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void mentionsReactionsQuery.refetch()}
+                    className="gap-1.5"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Retry
+                  </Button>
+                </div>
+              ) : mentionReactionItems.length === 0 ? (
+                <div className="p-8 rounded-xl border border-dashed border-[var(--border-hairline)] text-center text-sm text-[var(--text-muted)]">
+                  No mentions or reactions yet.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {mentionReactionItems.map((item) => {
+                    const channelLabel =
+                      item.channelType === "dm"
+                        ? (item.otherUserDisplayName ?? "Direct Message")
+                        : `#${item.channelName ?? "channel"}`;
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-4 rounded-[var(--radius-card)] bg-surface border border-warning/25 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-xs text-warning font-semibold">
+                              {channelLabel}
+                            </span>
+                            <span className="text-xs font-semibold text-[var(--text-primary)]">
+                              {item.actorDisplayName}
+                            </span>
+                            <span className="text-[11px] text-[var(--text-muted)]">
+                              {item.kind === "reaction"
+                                ? `reacted ${item.emoji ?? ""}`
+                                : "mentioned you"}
+                            </span>
+                            <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                              {new Date(item.occurredAt).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                          </div>
+                          <div className="text-xs text-[var(--text-secondary)] truncate">
+                            {item.excerpt || "Message"}
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={() => {
+                            triggerJumpHighlight(item.messageId);
+                            setMainNavFilter("channel");
+                            navigate(`/w/${workspaceId}/c/${item.channelId}`);
+                          }}
+                        >
+                          Jump to message →
+                        </Button>
+                      </div>
+                    );
+                  })}
+                  {mentionsReactionsQuery.hasNextPage && (
+                    <div className="pt-2 flex justify-center">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={mentionsReactionsQuery.isFetchingNextPage}
+                        onClick={() => void mentionsReactionsQuery.fetchNextPage()}
+                      >
+                        {mentionsReactionsQuery.isFetchingNextPage ? "Loading..." : "Load more"}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </main>
+          ) : channelsQuery.isError ? (
+            <main id="main-content" className="flex-1 flex items-center justify-center p-6">
+              <div role="alert" className="text-center space-y-3">
+                <p className="text-sm text-danger">Failed to load channels.</p>
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => void unreadsQuery.refetch()}
+                  onClick={() => channelsQuery.refetch()}
                   className="gap-1.5"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   Retry
                 </Button>
               </div>
-            ) : unreadItems.length === 0 ? (
-              <div className="p-8 rounded-xl border border-dashed border-[var(--border-hairline)] text-center text-sm text-[var(--text-muted)]">
-                All caught up! Zero unread channels in {activeWorkspace.name}.
+            </main>
+          ) : channelsQuery.isLoading ||
+            (channelId && !activeChannel && singleChannelQuery.isLoading) ? (
+            <main
+              id="main-content"
+              role="status"
+              aria-label="Loading channel"
+              className="flex-1 flex items-center justify-center p-6 text-sm text-[var(--text-muted)]"
+            >
+              Loading channel...
+            </main>
+          ) : !activeChannel ? (
+            // Graceful empty state for pre-DC-2b dev workspaces without #general
+            <main
+              id="main-content"
+              className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3"
+            >
+              <div className="h-12 w-12 rounded-[var(--radius-control)] bg-surface border border-[var(--border-hairline)] flex items-center justify-center text-primary">
+                <Hash className="h-6 w-6" />
               </div>
-            ) : (
-              <div className="space-y-2">
-                {unreadItems.map((item) => {
-                  const channelLabel =
-                    item.channelType === "dm"
-                      ? (item.otherUserDisplayName ?? "Direct Message")
-                      : `#${item.channelName ?? "channel"}`;
-                  return (
-                    <div
-                      key={item.channelId}
-                      className="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono text-xs text-indigo-400 font-semibold">
-                            {channelLabel}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-mono text-[11px] font-bold tabular-nums">
-                            {item.unreadCount} unread
-                          </span>
-                          {item.mentionCount > 0 && (
-                            <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white font-mono text-[11px] font-bold tabular-nums">
-                              @{item.mentionCount}
-                            </span>
-                          )}
-                          <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                            {new Date(item.latestCreatedAt).toLocaleTimeString([], {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </span>
-                        </div>
-                        <div className="text-xs text-[var(--text-secondary)] truncate">
-                          {item.latestAuthorDisplayName ? (
-                            <span className="font-semibold text-[var(--text-primary)] mr-1.5">
-                              {item.latestAuthorDisplayName}:
-                            </span>
-                          ) : null}
-                          <span>{item.latestExcerpt || "Sent an attachment"}</span>
-                        </div>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={() => {
-                          setMainNavFilter("channel");
-                          navigate(`/w/${workspaceId}/c/${item.channelId}`);
-                        }}
-                      >
-                        Open →
-                      </Button>
-                    </div>
-                  );
-                })}
-                {unreadsQuery.hasNextPage && (
-                  <div className="pt-2 flex justify-center">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={unreadsQuery.isFetchingNextPage}
-                      onClick={() => void unreadsQuery.fetchNextPage()}
-                    >
-                      {unreadsQuery.isFetchingNextPage ? "Loading..." : "Load more"}
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
-          </main>
-        ) : mainNavFilter === "mentions" ? (
-          <main
-            id="main-content"
-            className="flex-1 min-w-0 lg:min-w-[480px] h-full flex flex-col bg-[var(--bg-canvas)] overflow-y-auto p-4 sm:p-6 space-y-4"
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <button
-                  type="button"
-                  aria-label="Open navigation menu"
-                  aria-expanded={mobileSidebarOpen}
-                  onClick={() => setMobileSidebarOpen(true)}
-                  className="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
-                >
-                  <Menu className="h-5 w-5" aria-hidden="true" />
-                </button>
-                <AtSign className="h-5 w-5 text-amber-400 shrink-0" />
-                <div>
-                  <h1 className="text-[16px] font-bold text-[var(--text-primary)]">
-                    Mentions &amp; Reactions Activity
-                  </h1>
-                  <p className="text-[12.5px] text-[var(--text-muted)]">
-                    @mentions, broadcasts, and reactions on your messages across{" "}
-                    {activeWorkspace.name}.
-                  </p>
-                </div>
-              </div>
-              <Button size="sm" variant="outline" onClick={() => setMainNavFilter("channel")}>
-                Back to Channel
-              </Button>
-            </div>
-
-            {mentionsReactionsQuery.isLoading ? (
-              <div className="flex items-center justify-center p-8 text-sm text-[var(--text-muted)]">
-                <Loader2 className="h-4 w-4 animate-spin mr-2 text-amber-400" />
-                Loading mentions &amp; reactions...
-              </div>
-            ) : mentionsReactionsQuery.isError ? (
-              <div
-                role="alert"
-                className="p-8 rounded-xl border border-dashed border-[var(--border-hairline)] text-center space-y-3"
-              >
-                <p className="text-sm text-danger">Failed to load mentions &amp; reactions.</p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void mentionsReactionsQuery.refetch()}
-                  className="gap-1.5"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Retry
-                </Button>
-              </div>
-            ) : mentionReactionItems.length === 0 ? (
-              <div className="p-8 rounded-xl border border-dashed border-[var(--border-hairline)] text-center text-sm text-[var(--text-muted)]">
-                No mentions or reactions yet.
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {mentionReactionItems.map((item) => {
-                  const channelLabel =
-                    item.channelType === "dm"
-                      ? (item.otherUserDisplayName ?? "Direct Message")
-                      : `#${item.channelName ?? "channel"}`;
-                  return (
-                    <div
-                      key={item.id}
-                      className="p-4 rounded-xl bg-[var(--bg-elevated)] border border-amber-500/25 flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono text-xs text-amber-300 font-semibold">
-                            {channelLabel}
-                          </span>
-                          <span className="text-xs font-semibold text-[var(--text-primary)]">
-                            {item.actorDisplayName}
-                          </span>
-                          <span className="text-[11px] text-[var(--text-muted)]">
-                            {item.kind === "reaction"
-                              ? `reacted ${item.emoji ?? ""}`
-                              : "mentioned you"}
-                          </span>
-                          <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                            {new Date(item.occurredAt).toLocaleTimeString([], {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </span>
-                        </div>
-                        <div className="text-xs text-[var(--text-secondary)] truncate">
-                          {item.excerpt || "Message"}
-                        </div>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={() => {
-                          triggerJumpHighlight(item.messageId);
-                          setMainNavFilter("channel");
-                          navigate(`/w/${workspaceId}/c/${item.channelId}`);
-                        }}
-                      >
-                        Jump to message →
-                      </Button>
-                    </div>
-                  );
-                })}
-                {mentionsReactionsQuery.hasNextPage && (
-                  <div className="pt-2 flex justify-center">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={mentionsReactionsQuery.isFetchingNextPage}
-                      onClick={() => void mentionsReactionsQuery.fetchNextPage()}
-                    >
-                      {mentionsReactionsQuery.isFetchingNextPage ? "Loading..." : "Load more"}
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
-          </main>
-        ) : channelsQuery.isError ? (
-          <main id="main-content" className="flex-1 flex items-center justify-center p-6">
-            <div role="alert" className="text-center space-y-3">
-              <p className="text-sm text-danger">Failed to load channels.</p>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => channelsQuery.refetch()}
-                className="gap-1.5"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Retry
-              </Button>
-            </div>
-          </main>
-        ) : channelsQuery.isLoading ||
-          (channelId && !activeChannel && singleChannelQuery.isLoading) ? (
-          <main
-            id="main-content"
-            role="status"
-            aria-label="Loading channel"
-            className="flex-1 flex items-center justify-center p-6 text-sm text-[var(--text-muted)]"
-          >
-            Loading channel...
-          </main>
-        ) : !activeChannel ? (
-          // Graceful empty state for pre-DC-2b dev workspaces without #general
-          <main
-            id="main-content"
-            className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3"
-          >
-            <div className="h-12 w-12 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] flex items-center justify-center text-indigo-400">
-              <Hash className="h-6 w-6" />
-            </div>
-            <h1 className="text-lg font-semibold text-[var(--text-primary)]">
-              No channels yet, create one
-            </h1>
-            <p className="text-sm text-[var(--text-muted)] max-w-sm">
-              Use the + button in the Channels sidebar to create your first channel in{" "}
-              {activeWorkspace.name}.
-            </p>
-          </main>
-        ) : (
-          <ChannelArea
-            workspaceId={workspaceId}
-            myRole={activeWorkspace.role}
-            currentUserId={currentUserId}
-            channel={activeChannel}
-            mobileSidebarOpen={mobileSidebarOpen}
-            onToggleMobileSidebar={() => setMobileSidebarOpen((v) => !v)}
-          />
-        )}
+              <h1 className="font-display text-lg font-medium text-text">
+                No channels yet, create one
+              </h1>
+              <p className="text-sm text-[var(--text-muted)] max-w-sm">
+                Use the + button in the Channels sidebar to create your first channel in{" "}
+                {activeWorkspace.name}.
+              </p>
+            </main>
+          ) : (
+            <ChannelArea
+              workspaceId={workspaceId}
+              myRole={activeWorkspace.role}
+              currentUserId={currentUserId}
+              channel={activeChannel}
+              mobileSidebarOpen={mobileSidebarOpen}
+              onToggleMobileSidebar={() => setMobileSidebarOpen((v) => !v)}
+            />
+          )}
+        </div>
 
         {/* Zone 4: Context Right Drawer Backdrop & Container */}
         {hasRightDrawer && activeChannel && (

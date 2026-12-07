@@ -4,17 +4,20 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   AtSign,
+  Bell,
   BellOff,
   ChevronDown,
   ChevronRight,
   Compass,
   Hash,
+  Headphones,
   Inbox,
   Loader2,
   Lock,
   LogOut,
   Megaphone,
   MessageSquarePlus,
+  Mic,
   Plus,
   Search,
   Settings,
@@ -347,7 +350,7 @@ export function ChannelSidebar({
   return (
     <aside
       aria-label="Channels and Direct Messages"
-      className="w-full lg:w-[260px] shrink-0 h-full border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col select-none relative z-20"
+      className="w-full lg:w-[264px] shrink-0 h-full border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col select-none relative z-20"
     >
       {/* Workspace Header (52px sticky bar) */}
       <div
@@ -360,15 +363,15 @@ export function ChannelSidebar({
           aria-expanded={workspaceDropdownOpen}
           aria-haspopup="menu"
           aria-label={`Workspace menu for ${workspace.name}`}
-          className="flex items-center gap-1.5 min-w-0 flex-1 py-1 px-1.5 rounded-lg hover:bg-[var(--bg-hover)] transition-colors text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          className="flex items-center gap-1.5 min-w-0 flex-1 py-1 px-1.5 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] transition-colors text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
         >
           <span
-            className="font-bold text-[14.5px] text-[var(--text-primary)] truncate"
+            className="font-display font-semibold text-[16px] text-text truncate"
             title={workspace.name}
           >
             {workspace.name}
           </span>
-          <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+          <ChevronDown className="h-3.5 w-3.5 text-muted shrink-0" />
         </button>
 
         <button
@@ -377,7 +380,7 @@ export function ChannelSidebar({
           onClick={() => setQuickSwitcherOpen(true)}
           aria-label="Jump to channel or person (Cmd+K)"
           title="Quick Switcher (⌘K)"
-          className="px-2 py-1 rounded-md bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors cursor-pointer shrink-0 flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 min-h-[36px] lg:min-h-0"
+          className="px-2 py-1 rounded-[var(--radius-row)] bg-surface hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] font-mono text-[11px] text-muted hover:text-text transition-colors cursor-pointer shrink-0 flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring min-h-[36px] lg:min-h-0"
         >
           <Search className="h-3 w-3" />
           <span>⌘K</span>
@@ -398,7 +401,7 @@ export function ChannelSidebar({
           <div
             role="menu"
             aria-label="Workspace actions"
-            className="absolute top-[54px] left-2.5 right-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl p-1.5 z-40 space-y-0.5 text-[12.5px]"
+            className="absolute top-[54px] left-2.5 right-2.5 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-surface shadow-[var(--shadow-lg)] p-1.5 z-40 space-y-0.5 text-[12.5px]"
           >
             <button
               type="button"
@@ -407,9 +410,9 @@ export function ChannelSidebar({
                 setWorkspaceDropdownOpen(false);
                 navigate(`/w/${workspace.id}/settings`);
               }}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-left cursor-pointer"
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-text text-left cursor-pointer"
             >
-              <Shield className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+              <Shield className="h-3.5 w-3.5 text-primary shrink-0" />
               <span>Workspace Settings (Admin)</span>
             </button>
             <button
@@ -419,9 +422,9 @@ export function ChannelSidebar({
                 setWorkspaceDropdownOpen(false);
                 navigate(`/w/${workspace.id}/settings`);
               }}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-left cursor-pointer"
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-text text-left cursor-pointer"
             >
-              <Users className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+              <Users className="h-3.5 w-3.5 text-forest shrink-0" />
               <span>Invite Members</span>
             </button>
             <button
@@ -432,9 +435,9 @@ export function ChannelSidebar({
                 setCreateCategoryId(null);
                 setCreateOpen(true);
               }}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-left cursor-pointer"
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-text text-left cursor-pointer"
             >
-              <Plus className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+              <Plus className="h-3.5 w-3.5 text-primary shrink-0" />
               <span>Create Channel</span>
             </button>
             <button
@@ -445,9 +448,9 @@ export function ChannelSidebar({
                 setRoleRequestError(null);
                 setRoleRequestOpen(true);
               }}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-left cursor-pointer"
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-text text-left cursor-pointer"
             >
-              <ShieldPlus className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+              <ShieldPlus className="h-3.5 w-3.5 text-primary shrink-0" />
               <span>Request Role</span>
             </button>
             <div className="h-px bg-[var(--border-hairline)] my-1" />
@@ -455,7 +458,7 @@ export function ChannelSidebar({
               type="button"
               role="menuitem"
               onClick={() => void handleLogout()}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-rose-500/10 text-rose-400 text-left cursor-pointer"
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-[var(--radius-row)] hover:bg-[var(--status-danger-soft)] text-danger text-left cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5 shrink-0" />
               <span>Sign Out</span>
@@ -471,18 +474,18 @@ export function ChannelSidebar({
           <button
             type="button"
             onClick={() => setMainNavFilter(mainNavFilter === "unreads" ? "channel" : "unreads")}
-            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[13px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[var(--radius-row)] text-[13.5px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
               mainNavFilter === "unreads"
-                ? "bg-[var(--bg-active)] text-indigo-400 font-semibold"
-                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                ? "bg-[var(--bg-active)] text-primary font-semibold"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-text"
             }`}
           >
             <span className="flex items-center gap-2">
-              <Inbox className="h-4 w-4 text-indigo-400 shrink-0" />
+              <Inbox className="h-4 w-4 text-primary shrink-0" />
               <span>Unreads</span>
             </span>
             {totalUnreadChannels > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-indigo-600 text-white font-mono text-[10.5px] font-semibold tabular-nums">
+              <span className="px-1.5 py-0.2 rounded-full bg-primary text-primary-foreground font-mono text-[10.5px] font-semibold tabular-nums">
                 {totalUnreadChannels > 99 ? "99+" : totalUnreadChannels}
               </span>
             )}
@@ -491,18 +494,18 @@ export function ChannelSidebar({
           <button
             type="button"
             onClick={() => setMainNavFilter(mainNavFilter === "mentions" ? "channel" : "mentions")}
-            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[13px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[var(--radius-row)] text-[13.5px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
               mainNavFilter === "mentions"
-                ? "bg-[var(--bg-active)] text-indigo-400 font-semibold"
-                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                ? "bg-[var(--bg-active)] text-primary font-semibold"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-text"
             }`}
           >
             <span className="flex items-center gap-2">
-              <AtSign className="h-4 w-4 text-amber-400 shrink-0" />
+              <AtSign className="h-4 w-4 text-warning shrink-0" />
               <span>Mentions &amp; Reactions</span>
             </span>
             {totalMentionCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white font-mono text-[10.5px] font-semibold tabular-nums">
+              <span className="px-1.5 py-0.2 rounded-full bg-mention text-mention-text font-mono text-[10.5px] font-semibold tabular-nums">
                 {totalMentionCount >= 100 ? "99+" : totalMentionCount}
               </span>
             )}
@@ -530,32 +533,32 @@ export function ChannelSidebar({
                     to={`/w/${workspace.id}/c/${ch.id}`}
                     onClick={() => setMainNavFilter("channel")}
                     aria-current={isActive ? "page" : undefined}
-                    className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-row)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                       isChannelArchived ? "opacity-65 " : ""
                     }${
                       isActive
-                        ? "bg-[var(--bg-active)] text-indigo-400 font-semibold"
+                        ? "bg-[var(--bg-active)] text-primary font-semibold"
                         : isMuted
-                          ? "text-muted-foreground/60 opacity-60 hover:bg-[var(--bg-hover)]"
+                          ? "text-muted/60 opacity-60 hover:bg-[var(--bg-hover)]"
                           : isUnread
-                            ? "text-[var(--text-primary)] font-semibold hover:bg-[var(--bg-hover)]"
-                            : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                            ? "text-text font-semibold hover:bg-[var(--bg-hover)]"
+                            : "text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)]"
                     }`}
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       {isChannelArchived ? (
                         <Archive
-                          className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]"
+                          className="h-3.5 w-3.5 shrink-0 text-muted"
                           aria-label="Archived channel"
                         />
                       ) : ch.isAnnouncement ? (
                         <Megaphone
-                          className="h-3.5 w-3.5 shrink-0 text-amber-400"
+                          className="h-3.5 w-3.5 shrink-0 text-warning"
                           aria-label="Announcement channel"
                         />
                       ) : ch.type === "private" ? (
                         <Lock
-                          className="h-3.5 w-3.5 shrink-0 text-amber-400/90"
+                          className="h-3.5 w-3.5 shrink-0 text-warning/90"
                           aria-label="Private channel"
                         />
                       ) : (
@@ -564,20 +567,20 @@ export function ChannelSidebar({
                       <span className="truncate">{ch.name}</span>
                       {isMuted && (
                         <BellOff
-                          className="h-3 w-3 shrink-0 text-[var(--text-muted)]"
+                          className="h-3 w-3 shrink-0 text-muted"
                           aria-label="Muted channel"
                         />
                       )}
                       {ch.isDefault && (
                         <span
                           title="Default workspace channel"
-                          className="px-1 py-0.2 rounded bg-indigo-500/15 border border-indigo-500/25 font-mono text-[9px] uppercase text-indigo-400 shrink-0"
+                          className="px-1 py-0.2 rounded bg-[var(--accent-primary-soft)] border border-primary/25 font-mono text-[9px] uppercase text-primary shrink-0"
                         >
                           DEF
                         </span>
                       )}
                       {isChannelArchived && (
-                        <span className="px-1 py-0.2 rounded bg-white/[0.05] border border-[var(--border-hairline)] font-mono text-[9px] uppercase text-[var(--text-muted)] shrink-0">
+                        <span className="px-1 py-0.2 rounded bg-[var(--bg-hover)] border border-[var(--border-hairline)] font-mono text-[9px] uppercase text-muted shrink-0">
                           ARCH
                         </span>
                       )}
@@ -585,7 +588,7 @@ export function ChannelSidebar({
                     {mentionCount > 0 && (
                       <span
                         aria-label={`${mentionCount} unread mentions`}
-                        className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
+                        className="px-1.5 py-0.2 rounded-full bg-danger text-danger-foreground font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
                       >
                         {mentionCount >= 100 ? "99+" : mentionCount}
                       </span>
@@ -643,7 +646,7 @@ export function ChannelSidebar({
                             {isCollapsed && catMentions > 0 && (
                               <span
                                 data-testid={`category-mention-badge-${cat.id}`}
-                                className="ml-1 px-1.5 py-0.2 rounded-full bg-rose-500 text-white font-mono text-[10px] font-bold tabular-nums"
+                                className="ml-1 px-1.5 py-0.2 rounded-full bg-danger text-danger-foreground font-mono text-[10px] font-bold tabular-nums"
                               >
                                 {catMentions >= 100 ? "99+" : catMentions}
                               </span>
@@ -651,7 +654,7 @@ export function ChannelSidebar({
                             {isCollapsed && catMentions === 0 && catHasUnread && (
                               <span
                                 data-testid={`category-unread-dot-${cat.id}`}
-                                className="ml-1 h-2 w-2 rounded-full bg-indigo-500 inline-block"
+                                className="ml-1 h-2 w-2 rounded-full bg-primary inline-block"
                               />
                             )}
                           </button>
@@ -685,7 +688,7 @@ export function ChannelSidebar({
                       <button
                         type="button"
                         onClick={() => setChannelsExpanded((v) => !v)}
-                        className="flex items-center gap-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                        className="flex items-center gap-1 font-display italic text-[13px] tracking-wide uppercase text-muted hover:text-text cursor-pointer"
                       >
                         {channelsExpanded ? (
                           <ChevronDown className="h-3.5 w-3.5" />
@@ -702,7 +705,7 @@ export function ChannelSidebar({
                         }}
                         aria-label="Create channel"
                         title="Create channel"
-                        className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] opacity-80 group-hover/channels:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+                        className="p-1 rounded hover:bg-[var(--bg-hover)] text-muted hover:text-text opacity-80 group-hover/channels:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>
@@ -711,7 +714,7 @@ export function ChannelSidebar({
                     {channelsExpanded && (
                       <div className="space-y-0.5 text-[13px]">
                         {joinedChannels.length === 0 ? (
-                          <p className="px-2.5 py-1.5 text-xs text-[var(--text-muted)]">
+                          <p className="px-2.5 py-1.5 text-xs text-muted">
                             No channels joined yet.
                           </p>
                         ) : (
@@ -721,7 +724,7 @@ export function ChannelSidebar({
                         <button
                           type="button"
                           onClick={() => setBrowseOpen(true)}
-                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer mt-1"
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[var(--radius-row)] text-xs text-muted hover:text-text hover:bg-[var(--bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer mt-1"
                         >
                           <Compass className="h-3.5 w-3.5 shrink-0" />
                           <span>Browse channels</span>
@@ -769,15 +772,15 @@ export function ChannelSidebar({
                                   ? "page"
                                   : undefined
                               }
-                              className={`flex-1 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                              className={`flex-1 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-row)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                                 meeting?.isMuted ? "pr-8 " : ""
                               }${
                                 mainNavFilter === "channel" &&
                                 activeChannelId === MEETING_CHANNEL.slug
-                                  ? "bg-[var(--bg-active)] text-indigo-400 font-semibold"
+                                  ? "bg-[var(--bg-active)] text-primary font-semibold"
                                   : meetingUnreadMention
-                                    ? "text-[var(--text-primary)] font-semibold hover:bg-[var(--bg-hover)]"
-                                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                                    ? "text-text font-semibold hover:bg-[var(--bg-hover)]"
+                                    : "text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)]"
                               }`}
                             >
                               <span className="flex items-center gap-2 min-w-0">
@@ -822,7 +825,7 @@ export function ChannelSidebar({
                 <button
                   type="button"
                   onClick={() => setDmsExpanded((v) => !v)}
-                  className="flex items-center gap-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  className="flex items-center gap-1 font-display italic text-[13px] tracking-wide uppercase text-muted hover:text-text cursor-pointer"
                 >
                   {dmsExpanded ? (
                     <ChevronDown className="h-3.5 w-3.5" />
@@ -837,7 +840,7 @@ export function ChannelSidebar({
                     onClick={() => setGroupDmOpen(true)}
                     aria-label="Start a direct message"
                     title="New group DM"
-                    className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] opacity-80 group-hover/dms:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+                    className="p-1 rounded hover:bg-[var(--bg-hover)] text-muted hover:text-text opacity-80 group-hover/dms:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>
@@ -846,7 +849,7 @@ export function ChannelSidebar({
                     onClick={() => setDmOpen(true)}
                     aria-label="New message"
                     title="New direct message"
-                    className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] opacity-80 group-hover/dms:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+                    className="p-1 rounded hover:bg-[var(--bg-hover)] text-muted hover:text-text opacity-80 group-hover/dms:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
                   >
                     <MessageSquarePlus className="h-3.5 w-3.5" />
                   </button>
@@ -882,31 +885,31 @@ export function ChannelSidebar({
                           to={`/w/${workspace.id}/c/${dm.id}`}
                           onClick={() => setMainNavFilter("channel")}
                           aria-current={isActive ? "page" : undefined}
-                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-row)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                             isActive
-                              ? "bg-[var(--bg-active)] text-indigo-400 font-semibold"
+                              ? "bg-[var(--bg-active)] text-primary font-semibold"
                               : isMuted
-                                ? "text-muted-foreground/60 opacity-60 hover:bg-[var(--bg-hover)]"
+                                ? "text-muted/60 opacity-60 hover:bg-[var(--bg-hover)]"
                                 : isUnread
-                                  ? "text-[var(--text-primary)] font-semibold hover:bg-[var(--bg-hover)]"
-                                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                                  ? "text-text font-semibold hover:bg-[var(--bg-hover)]"
+                                  : "text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)]"
                           }`}
                         >
                           <span className="flex items-center gap-2 min-w-0">
                             {isGroupDm ? (
                               <span className="relative shrink-0 flex items-center">
-                                <span className="w-5 h-5 rounded-md bg-indigo-500/25 text-indigo-300 font-bold text-[10px] flex items-center justify-center border border-indigo-500/30">
+                                <span className="w-5 h-5 rounded-md bg-[var(--accent-primary-soft)] text-primary font-bold text-[10px] flex items-center justify-center border border-primary/30">
                                   <Users className="h-3 w-3" />
                                 </span>
                                 {dm.members && dm.members.length > 0 && (
-                                  <span className="ml-0.5 px-1 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[9px] text-[var(--text-muted)]">
+                                  <span className="ml-0.5 px-1 rounded bg-surface border border-[var(--border-hairline)] font-mono text-[9px] text-muted">
                                     {dm.members.length}
                                   </span>
                                 )}
                               </span>
                             ) : (
                               <span className="relative shrink-0">
-                                <span className="w-5 h-5 rounded-md bg-indigo-500/20 text-indigo-300 font-bold text-[10px] flex items-center justify-center">
+                                <span className="w-5 h-5 rounded-md bg-[var(--accent-primary-soft)] text-primary font-bold text-[10px] flex items-center justify-center">
                                   {getInitials(label)}
                                 </span>
                                 <span className="absolute -bottom-0.5 -right-0.5">
@@ -917,7 +920,7 @@ export function ChannelSidebar({
                             <span className="truncate">{label}</span>
                             {isMuted && (
                               <BellOff
-                                className="h-3 w-3 shrink-0 text-[var(--text-muted)]"
+                                className="h-3 w-3 shrink-0 text-muted"
                                 aria-label="Muted conversation"
                               />
                             )}
@@ -933,7 +936,7 @@ export function ChannelSidebar({
                           {mentionCount > 0 && (
                             <span
                               aria-label={`${mentionCount} unread mentions`}
-                              className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
+                              className="px-1.5 py-0.2 rounded-full bg-danger text-danger-foreground font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
                             >
                               {mentionCount >= 100 ? "99+" : mentionCount}
                             </span>
@@ -974,7 +977,7 @@ export function ChannelSidebar({
                 onChange={(e) => setChanName(e.target.value)}
                 placeholder="e.g. design-reviews"
                 aria-invalid={!!chanError}
-                className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="w-full px-3 py-2 rounded-[var(--radius-control)] bg-background border border-[var(--border-hairline)] text-sm text-text placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               />
               <p className="text-[11px] text-[var(--text-muted)]">
                 Must start with a lowercase letter or number. Only a-z, 0-9, -, and _ allowed.
@@ -1023,7 +1026,7 @@ export function ChannelSidebar({
                 onChange={(e) => setChanTopic(e.target.value)}
                 placeholder="What is this channel for?"
                 maxLength={250}
-                className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="w-full px-3 py-2 rounded-[var(--radius-control)] bg-background border border-[var(--border-hairline)] text-sm text-text placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               />
             </div>
 
@@ -1133,19 +1136,17 @@ export function ChannelSidebar({
                   type="button"
                   onClick={() => handleStartDm(member.id)}
                   disabled={creatingDmUserId === member.id}
-                  className="w-full flex items-center justify-between p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-indigo-500/50 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+                  className="w-full flex items-center justify-between p-3 rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-background hover:border-primary/50 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-[var(--text-primary)] truncate">
+                    <div className="text-sm font-medium text-text truncate">
                       {member.displayName}
                     </div>
                     {member.email && (
-                      <div className="text-xs text-[var(--text-muted)] truncate">
-                        {member.email}
-                      </div>
+                      <div className="text-xs text-muted truncate">{member.email}</div>
                     )}
                   </div>
-                  <span className="text-xs font-medium text-indigo-400 shrink-0">
+                  <span className="text-xs font-medium text-primary shrink-0">
                     {creatingDmUserId === member.id ? "Opening..." : "Message"}
                   </span>
                 </button>
@@ -1155,51 +1156,79 @@ export function ChannelSidebar({
         </DialogContent>
       </Dialog>
 
-      {/* Bottom User Footer (Strictly zero voice/video controls) */}
+      {/* Sidebar Footer: Status + Visual Audio Placeholders + Profile Settings */}
       {currentUser && (
-        <div className="p-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-elevated)] flex items-center justify-between gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setStatusModalOpen(true)}
-            aria-label="Set custom status"
-            className="flex items-center gap-2.5 min-w-0 flex-1 p-1 rounded-lg hover:bg-[var(--bg-hover)] text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-          >
-            <div className="relative shrink-0">
-              <div className="w-8 h-8 rounded-lg bg-indigo-600/90 flex items-center justify-center text-white font-bold text-xs">
-                {getInitials(currentUser.displayName)}
+        <div className="p-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-sidebar)] shrink-0">
+          <div className="flex items-center justify-between px-2 py-1.5 rounded-[var(--radius-control)] bg-surface border border-[var(--border-hairline)] shadow-[var(--shadow-sm)] gap-1">
+            <button
+              type="button"
+              onClick={() => setStatusModalOpen(true)}
+              aria-label="Set custom status"
+              className="flex items-center gap-2 min-w-0 flex-1 p-0.5 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            >
+              <div className="relative shrink-0">
+                <div className="w-7 h-7 rounded-full bg-forest flex items-center justify-center text-primary-foreground font-medium text-[12px]">
+                  {getInitials(currentUser.displayName)}
+                </div>
+                <span
+                  className={`w-2.5 h-2.5 rounded-full ring-2 ring-surface absolute -bottom-0.5 -right-0.5 ${
+                    presenceMap?.[currentUser.id] ? "bg-forest" : "bg-muted"
+                  }`}
+                />
               </div>
-              <span
-                className={`w-2.5 h-2.5 rounded-full ring-2 ring-[var(--bg-elevated)] absolute -bottom-0.5 -right-0.5 ${
-                  presenceMap?.[currentUser.id] ? "bg-emerald-500" : "bg-slate-500"
-                }`}
-              />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-[12.5px] font-semibold text-[var(--text-primary)] truncate flex items-center gap-1">
-                <span className="truncate">{currentUser.displayName}</span>
-                {selfMember?.customStatusEmoji && (
-                  <span
-                    title={selfMember.customStatusText ?? undefined}
-                    aria-label={selfMember.customStatusText ?? "Custom status"}
-                  >
-                    {selfMember.customStatusEmoji}
-                  </span>
-                )}
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-medium text-text leading-tight truncate flex items-center gap-1">
+                  <span className="truncate">{currentUser.displayName}</span>
+                  {selfMember?.customStatusEmoji && (
+                    <span
+                      title={selfMember.customStatusText ?? undefined}
+                      aria-label={selfMember.customStatusText ?? "Custom status"}
+                    >
+                      {selfMember.customStatusEmoji}
+                    </span>
+                  )}
+                </div>
+                <div className="text-[12px] text-muted leading-tight truncate">
+                  {selfMember?.customStatusText ? selfMember.customStatusText : "Set a status"}
+                </div>
               </div>
-              <div className="text-[11px] text-[var(--text-muted)] truncate">
-                {selfMember?.customStatusText ? selfMember.customStatusText : "Set a status"}
-              </div>
-            </div>
-          </button>
+            </button>
 
-          <Link
-            to="/settings/profile"
-            aria-label="Profile and session settings"
-            title="Profile & Active Sessions"
-            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 shrink-0"
-          >
-            <Settings className="h-4 w-4" />
-          </Link>
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                type="button"
+                aria-label="Toggle microphone"
+                title="Voice and video calls coming soon"
+                className="w-7 h-7 rounded-lg text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
+              >
+                <Mic className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label="Toggle headphones"
+                title="Voice and video calls coming soon"
+                className="w-7 h-7 rounded-lg text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
+              >
+                <Headphones className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label="Mute all notifications"
+                title="Voice and video calls coming soon"
+                className="w-7 h-7 rounded-lg text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
+              >
+                <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+              <Link
+                to="/settings/profile"
+                aria-label="Profile and session settings"
+                title="Profile & Active Sessions"
+                className="w-7 h-7 rounded-lg text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
+              >
+                <Settings className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </div>
 
           <StatusModal
             key={`${currentUser.id}-${selfMember?.customStatusEmoji ?? ""}-${selfMember?.customStatusText ?? ""}`}
@@ -1289,7 +1318,7 @@ export function ChannelSidebar({
             </div>
 
             {roleRequestError && (
-              <p role="alert" className="text-xs text-rose-400 font-medium">
+              <p role="alert" className="text-xs text-danger font-medium">
                 {roleRequestError}
               </p>
             )}
