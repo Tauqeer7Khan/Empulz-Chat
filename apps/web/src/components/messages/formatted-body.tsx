@@ -179,8 +179,8 @@ function renderInline(
       case "mention": {
         const isCurrentUser = Boolean(currentUserId && node.userId === currentUserId);
         const mentionClassName = isCurrentUser
-          ? "inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded bg-primary/20 text-mention-text border border-primary/35 font-semibold text-[12.5px]"
-          : "inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded bg-[var(--accent-primary-soft)] hover:bg-mention text-primary border border-primary/25 font-medium text-[12.5px]";
+          ? "inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded bg-mention text-mention-text border border-warning/35 font-semibold text-[12.5px]"
+          : "inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded bg-[var(--accent-primary-soft)] hover:bg-[var(--bg-active)] text-primary border border-primary/25 font-medium text-[12.5px]";
         if (node.userId && onMentionClick) {
           return (
             <button

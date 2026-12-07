@@ -1507,7 +1507,7 @@ export function MessageComposer({
         className={`rounded-[var(--radius-card)] border bg-surface shadow-md transition-colors p-2.5 ${
           isDragOver
             ? "border-primary ring-2 ring-focus-ring/25"
-            : "border-[var(--border-hairline)] focus-within:border-primary"
+            : "border-[var(--border-hairline)] focus-within:border-primary focus-within:ring-2 focus-within:ring-focus-ring/20"
         }`}
       >
         {attachmentNotice && (

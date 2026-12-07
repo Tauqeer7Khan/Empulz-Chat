@@ -306,14 +306,14 @@ describe("Upcoming Meeting Banner & Google Meet Channel Feature", () => {
     // Seeded invite message highlights Alex Mercer (current user) vs Priya Nair
     const alexMention = screen.getByText("@Alex Mercer");
     const priyaMention = screen.getByText("@Priya Nair");
-    expect(alexMention.className).toContain("bg-primary/20");
+    expect(alexMention.className).toContain("bg-mention");
     expect(priyaMention.className).toContain("bg-[var(--accent-primary-soft)]");
 
     // Switch preview user to Priya Nair -> Priya mention becomes highlighted instead of Alex
     const userSelect = screen.getByLabelText("Current user");
     fireEvent.change(userSelect, { target: { value: "priya" } });
     await waitFor(() => {
-      expect(screen.getByText("@Priya Nair").className).toContain("bg-primary/20");
+      expect(screen.getByText("@Priya Nair").className).toContain("bg-mention");
     });
     expect(screen.getByText("@Alex Mercer").className).toContain("bg-[var(--accent-primary-soft)]");
 

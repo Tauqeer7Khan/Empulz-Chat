@@ -59,8 +59,8 @@ describe("markdown-lite AST parser and renderer", () => {
     // Current-user mention highlighted distinctly from other mention
     const myMention = screen.getByText("@Alice Tester");
     const bobMention = screen.getByText("@Bob");
-    expect(myMention.className).toContain("bg-primary/20");
-    expect(bobMention.className).not.toContain("bg-primary/20");
+    expect(myMention.className).toContain("bg-mention");
+    expect(bobMention.className).not.toContain("bg-mention");
   });
 
   it("rejects javascript:, data:, vbscript:, and relative URLs, rendering them strictly as plain text", () => {

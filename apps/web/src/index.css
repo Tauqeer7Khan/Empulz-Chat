@@ -326,6 +326,16 @@
   animation: highlightPulse 2.2s ease-out forwards;
 }
 
+.tiptap-composer-editor:focus,
+.tiptap-composer-editor.ProseMirror:focus {
+  outline: none;
+}
+
+.tiptap-composer-editor [data-type="mention"] {
+  background-color: var(--accent-primary-soft);
+  color: var(--accent-primary);
+}
+
 /* Upcoming Meeting Banner & Channel Feature */
 .meeting-eyebrow,
 .meeting-summary-label,

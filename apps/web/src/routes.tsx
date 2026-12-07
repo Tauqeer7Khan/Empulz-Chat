@@ -205,7 +205,7 @@ export function RootLayout() {
                 toast.onAction?.();
                 dismissToast();
               }}
-              className="rounded px-2 py-0.5 text-xs font-semibold text-indigo-400 hover:bg-indigo-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
+              className="rounded px-2 py-0.5 text-xs font-semibold text-primary hover:bg-[var(--accent-primary-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
             >
               {toast.actionLabel}
             </button>
