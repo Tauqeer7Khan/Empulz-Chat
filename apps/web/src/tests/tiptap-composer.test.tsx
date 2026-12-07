@@ -173,4 +173,52 @@ describe("TipTap MessageComposer", () => {
       expect.arrayContaining([expect.objectContaining({ id: "att-1", fileName: "report.pdf" })]),
     );
   });
+
+  it("e) opens Privacy popover on click and closes on Escape and outside click", async () => {
+    render(
+      <MessageComposer
+        workspaceId="ws-1"
+        channelName="general"
+        isArchived={false}
+        isMember={true}
+        isJoining={false}
+        members={members}
+        typingNames={[]}
+        onJoinChannel={async () => {}}
+        onSendMessage={vi.fn()}
+      />,
+    );
+
+    const privacyBtn = screen.getByRole("button", { name: "Secret and ephemeral message options" });
+    expect(privacyBtn).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("dialog", { name: "Secret and ephemeral message options" }),
+    ).toBeNull();
+
+    // Open popover on click
+    fireEvent.click(privacyBtn);
+    expect(privacyBtn).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByRole("dialog", { name: "Secret and ephemeral message options" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/One-Time Secret/i)).toBeInTheDocument();
+
+    // Close on Escape
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(privacyBtn).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("dialog", { name: "Secret and ephemeral message options" }),
+    ).toBeNull();
+
+    // Re-open and close on outside click
+    fireEvent.click(privacyBtn);
+    expect(
+      screen.getByRole("dialog", { name: "Secret and ephemeral message options" }),
+    ).toBeInTheDocument();
+    fireEvent.mouseDown(document.body);
+    expect(privacyBtn).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("dialog", { name: "Secret and ephemeral message options" }),
+    ).toBeNull();
+  });
 });

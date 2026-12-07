@@ -363,6 +363,33 @@ export function MessageComposer({
     return () => clearInterval(timer);
   }, [timeoutUntil]);
   const [privacyPopoverOpen, setPrivacyPopoverOpen] = useState(false);
+  const privacyButtonRef = useRef<HTMLButtonElement | null>(null);
+  const privacyPopoverRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!privacyPopoverOpen) return;
+    const handleMouseDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (
+        privacyPopoverRef.current?.contains(target) ||
+        privacyButtonRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setPrivacyPopoverOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPrivacyPopoverOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [privacyPopoverOpen]);
   const [slashCommands, setSlashCommands] = useState<SlashCommandItemDto[]>(BUILTIN_SLASH_DEFAULTS);
   const [slashSelectedIndex, setSlashSelectedIndex] = useState(0);
   const [slashLookupDismissed, setSlashLookupDismissed] = useState(false);
@@ -1487,6 +1514,58 @@ export function MessageComposer({
         </div>
       )}
 
+      {privacyPopoverOpen && (
+        <div
+          ref={privacyPopoverRef}
+          role="dialog"
+          aria-label="Secret and ephemeral message options"
+          className="absolute bottom-full left-2.5 sm:left-4 mb-2 z-30 w-72 max-w-[calc(100vw-1.25rem)] rounded-[var(--radius-card)] border border-[var(--border-hairline)] bg-surface p-3 shadow-lg space-y-2.5 text-xs"
+        >
+          <div className="font-semibold text-[var(--text-primary)]">
+            Secret &amp; Ephemeral Send
+          </div>
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isOneTimeView}
+              onChange={(e) => setIsOneTimeView(e.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 rounded text-primary"
+            />
+            <span className="text-[var(--text-secondary)]">
+              🔒 Send as One-Time Secret (burns upon viewing)
+            </span>
+          </label>
+          <div className="space-y-1 pt-1 border-t border-[var(--border-hairline)]">
+            <div className="text-[11px] font-medium text-[var(--text-muted)]">
+              ⏳ Ephemeral Timer
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {(
+                [
+                  { label: "Off", val: undefined },
+                  { label: "1 hour", val: 3600 },
+                  { label: "24 hours", val: 86400 },
+                  { label: "7 days", val: 604800 },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => setEphemeralTtlSeconds(opt.val)}
+                  className={`px-2 py-1 rounded border text-[11px] cursor-pointer ${
+                    ephemeralTtlSeconds === opt.val
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] border-[var(--border-hairline)]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Composer Container (with Drag & Drop Support) */}
       <div
         onDragOver={(e) => {
@@ -1761,10 +1840,13 @@ export function MessageComposer({
             )}
             <div className="relative shrink-0">
               <Button
+                ref={privacyButtonRef}
                 type="button"
                 size="sm"
                 variant={isOneTimeView || ephemeralTtlSeconds ? "secondary" : "ghost"}
                 aria-label="Secret and ephemeral message options"
+                aria-expanded={privacyPopoverOpen}
+                aria-haspopup="dialog"
                 title="Secret & Ephemeral Send"
                 onClick={() => setPrivacyPopoverOpen((o) => !o)}
                 className="min-h-[40px] sm:min-h-0 h-7 px-2 text-xs gap-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0 whitespace-nowrap"
@@ -1784,52 +1866,6 @@ export function MessageComposer({
                             : "Privacy"}
                 </span>
               </Button>
-              {privacyPopoverOpen && (
-                <div className="absolute bottom-9 left-0 z-30 w-72 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3 shadow-lg space-y-2.5 text-xs">
-                  <div className="font-semibold text-[var(--text-primary)]">
-                    Secret &amp; Ephemeral Send
-                  </div>
-                  <label className="flex items-start gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={isOneTimeView}
-                      onChange={(e) => setIsOneTimeView(e.target.checked)}
-                      className="mt-0.5 h-3.5 w-3.5 rounded text-primary"
-                    />
-                    <span className="text-[var(--text-secondary)]">
-                      🔒 Send as One-Time Secret (burns upon viewing)
-                    </span>
-                  </label>
-                  <div className="space-y-1 pt-1 border-t border-[var(--border-hairline)]">
-                    <div className="text-[11px] font-medium text-[var(--text-muted)]">
-                      ⏳ Ephemeral Timer
-                    </div>
-                    <div className="flex flex-wrap gap-1">
-                      {(
-                        [
-                          { label: "Off", val: undefined },
-                          { label: "1 hour", val: 3600 },
-                          { label: "24 hours", val: 86400 },
-                          { label: "7 days", val: 604800 },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.label}
-                          type="button"
-                          onClick={() => setEphemeralTtlSeconds(opt.val)}
-                          className={`px-2 py-1 rounded border text-[11px] cursor-pointer ${
-                            ephemeralTtlSeconds === opt.val
-                              ? "bg-primary text-primary-foreground border-primary"
-                              : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] border-[var(--border-hairline)]"
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
 
