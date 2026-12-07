@@ -18,6 +18,7 @@ import {
   type ThreadCache,
 } from "../../lib/message-cache";
 import { fetchThreadMessages, postMessage } from "../../lib/messages-api";
+import { getAvatarTone } from "../../lib/avatar-colors";
 import type { ChannelDto, WorkspaceMemberDto } from "../../lib/workspace-api";
 import { useAuthStore } from "../../stores/auth";
 import { FormattedBody } from "../messages/formatted-body";
@@ -326,7 +327,9 @@ export function ThreadDrawer({
               className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-1.5"
             >
               <div className="flex items-start gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[var(--accent-primary-soft)] border border-primary/30 text-primary flex items-center justify-center text-xs font-bold shrink-0">
+                <div
+                  className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 ${getAvatarTone(parentMessage.authorId)}`}
+                >
                   {getInitials(parentMessage.author.displayName)}
                 </div>
                 <div className="min-w-0 flex-1 space-y-1">
@@ -387,7 +390,9 @@ export function ThreadDrawer({
                           </span>
                         </div>
                       ) : (
-                        <div className="w-7 h-7 rounded-md bg-[var(--accent-primary-soft)] border border-primary/30 text-primary flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">
+                        <div
+                          className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 mt-0.5 ${getAvatarTone(reply.authorId)}`}
+                        >
                           {getInitials(reply.author.displayName)}
                         </div>
                       )}

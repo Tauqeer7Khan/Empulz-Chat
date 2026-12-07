@@ -36,6 +36,7 @@ import { useUpcomingMeeting } from "../../features/meetings/useUpcomingMeeting";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import { ApiError } from "../../lib/api-client";
+import { getAvatarTone } from "../../lib/avatar-colors";
 import { CreateGroupDmModal } from "./dialogs/create-group-dm-modal";
 import { clearAllMessageCaches } from "../../lib/message-cache";
 import {
@@ -989,7 +990,9 @@ export function ChannelSidebar({
                               </span>
                             ) : (
                               <span className="relative shrink-0">
-                                <span className="w-5 h-5 rounded-md bg-[var(--accent-primary-soft)] text-primary font-bold text-[10px] flex items-center justify-center">
+                                <span
+                                  className={`w-5 h-5 rounded-full font-semibold text-[10px] flex items-center justify-center ${getAvatarTone(dm.otherUser?.id ?? dm.id)}`}
+                                >
                                   {getInitials(label)}
                                 </span>
                                 <span className="absolute -bottom-0.5 -right-0.5">

@@ -134,6 +134,16 @@
   --meeting-amber: var(--color-amber-700);
   --meeting-green: var(--color-emerald-700);
   --meeting-shadow: color-mix(in srgb, var(--text-primary) 16%, transparent);
+
+  /* Shared per-user avatar palette (identical in light and dark) */
+  --avatar-1: #c95838;
+  --avatar-2: #2f6b55;
+  --avatar-3: #8c5a3c;
+  --avatar-4: #4c6b8a;
+  --avatar-5: #9e6b2b;
+  --avatar-6: #7d4e6d;
+  --avatar-7: #5b7247;
+  --avatar-8: #b2524c;
 }
 
 .dark,
@@ -341,7 +351,6 @@
 .meeting-summary-label,
 .meeting-detail-label {
   color: var(--text-muted);
-  font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.1em;
@@ -380,6 +389,9 @@
 }
 
 .meeting-region-inner {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
   min-width: 0;
   min-height: 0;
   overflow: visible;
@@ -455,7 +467,6 @@
   align-items: center;
   gap: 7px;
   color: var(--meeting-accent);
-  font-family: var(--font-mono);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

@@ -12,6 +12,7 @@ import {
   type MessageDto,
 } from "../../lib/message-cache";
 import { listPinnedMessages, unpinMessage } from "../../lib/messages-api";
+import { getAvatarTone } from "../../lib/avatar-colors";
 import type { ChannelDto, WorkspaceMemberDto } from "../../lib/workspace-api";
 import { useUiStore } from "../../stores/ui";
 import { FormattedBody } from "../messages/formatted-body";
@@ -182,7 +183,9 @@ export function PinnedMessagesDrawer({
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-6 h-6 rounded-md bg-[var(--accent-primary-soft)] border border-primary/30 text-primary flex items-center justify-center text-[10.5px] font-bold shrink-0">
+                  <div
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-[10.5px] font-semibold shrink-0 ${getAvatarTone(msg.authorId)}`}
+                  >
                     {getInitials(msg.author.displayName)}
                   </div>
                   <span className="text-[12.5px] font-semibold text-[var(--text-primary)] truncate">

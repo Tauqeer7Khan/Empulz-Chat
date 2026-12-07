@@ -11,6 +11,7 @@ import {
   workspaceKeys,
 } from "../../../lib/workspace-api";
 import { useUiStore } from "../../../stores/ui";
+import { getAvatarTone } from "../../../lib/avatar-colors";
 
 interface SavedItemsDrawerProps {
   workspaceId: string;
@@ -129,7 +130,9 @@ export function SavedItemsDrawer({ workspaceId, onJumpToMessage, onClose }: Save
               </div>
 
               <div className="flex items-start gap-2.5">
-                <div className="h-7 w-7 rounded-full bg-[var(--accent-primary-soft)] border border-primary/30 text-primary flex items-center justify-center text-[11px] font-bold shrink-0">
+                <div
+                  className={`h-7 w-7 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 ${getAvatarTone(item.message.author.displayName)}`}
+                >
                   {getInitials(item.message.author.displayName)}
                 </div>
                 <div className="min-w-0 flex-1 space-y-1">

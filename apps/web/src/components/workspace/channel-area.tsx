@@ -1206,18 +1206,20 @@ export function ChannelArea({
           )}
 
           {!isVirtualMeetingChannel && scheduledMessages.length > 0 && (
-            <div className="px-6 py-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-hairline)] flex items-center justify-between text-xs">
-              <span className="text-[var(--text-secondary)]">
-                🕒 {scheduledMessages.length} scheduled{" "}
-                {scheduledMessages.length === 1 ? "message" : "messages"}
-              </span>
-              <button
-                type="button"
-                onClick={() => setScheduledManagerOpen(true)}
-                className="text-primary hover:underline font-medium cursor-pointer"
-              >
-                Manage
-              </button>
+            <div className="px-6 py-1.5 bg-[var(--bg-elevated)] border-b border-[var(--border-hairline)] text-xs">
+              <div className="max-w-[760px] mx-auto flex items-center justify-between">
+                <span className="text-[var(--text-secondary)]">
+                  🕒 {scheduledMessages.length} scheduled{" "}
+                  {scheduledMessages.length === 1 ? "message" : "messages"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setScheduledManagerOpen(true)}
+                  className="text-primary hover:underline font-medium cursor-pointer"
+                >
+                  Manage
+                </button>
+              </div>
             </div>
           )}
 

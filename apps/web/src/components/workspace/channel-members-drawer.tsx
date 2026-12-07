@@ -20,6 +20,7 @@ import { useAuthStore } from "../../stores/auth";
 import { useUiStore } from "../../stores/ui";
 import { useRealtimeStore } from "../../stores/realtime";
 import { PresenceDot } from "./presence-dot";
+import { getAvatarTone } from "../../lib/avatar-colors";
 import { RolePill } from "./role-pill";
 
 interface ChannelMembersDrawerProps {
@@ -168,7 +169,9 @@ export function ChannelMembersDrawer({
       >
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div className="relative shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-[var(--accent-primary-soft)] border border-primary/30 text-primary flex items-center justify-center text-xs font-bold">
+            <div
+              className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold ${getAvatarTone(member.userId)}`}
+            >
               {getInitials(member.displayName)}
             </div>
             <span className="absolute -bottom-0.5 -right-0.5">

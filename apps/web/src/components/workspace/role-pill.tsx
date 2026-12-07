@@ -34,11 +34,13 @@ export function RolePill({ role, color }: RolePillProps) {
 
   const normalized = role.toLowerCase();
   const tone =
-    normalized === "owner"
+    normalized === "owner" || normalized === "admin"
       ? "bg-[var(--accent-primary-soft)] text-primary border-primary/35"
-      : normalized === "admin"
-        ? "bg-forest-soft text-forest border-forest/30"
-        : "bg-[var(--bg-hover)] text-[var(--text-secondary)] border-[var(--border-hairline)]";
+      : normalized === "moderator"
+        ? "bg-[var(--status-info-soft)] text-info border-info/30"
+        : normalized === "guest"
+          ? "bg-[var(--status-warning-soft)] text-warning border-[var(--status-warning)]/30"
+          : "bg-[var(--bg-hover)] text-[var(--text-secondary)] border-[var(--border-hairline)]";
 
   return <span className={`${baseClass} ${tone}`}>{role}</span>;
 }

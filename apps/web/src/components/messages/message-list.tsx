@@ -46,6 +46,7 @@ import {
   listKeywordAlerts,
   type KeywordAlertDto,
 } from "../../lib/keyword-alerts-api";
+import { getAvatarTone } from "../../lib/avatar-colors";
 import type { MentionTarget } from "../../lib/markdown-lite";
 import type { WorkspaceMemberDto } from "../../lib/workspace-api";
 import { useRealtimeStore } from "../../stores/realtime";
@@ -634,7 +635,7 @@ export function MessageList({
               variant="outline"
               onClick={handleLoadOlderClick}
               disabled={isLoadingOlder}
-              className="rounded-full px-3.5 py-1 h-7 font-mono text-[11px] gap-1.5"
+              className="rounded-full px-3.5 py-1 h-7 text-[11.5px] gap-1.5"
             >
               {isLoadingOlder && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Load older messages
@@ -643,12 +644,13 @@ export function MessageList({
         )}
 
         {messages.length === 0 ? (
-          <div className="h-full min-h-[160px] flex items-center justify-center text-sm text-[var(--text-muted)]">
+          <div className="h-full min-h-[160px] max-w-[760px] mx-auto flex items-center justify-center text-sm text-[var(--text-muted)]">
             No messages yet. Start the conversation below.
           </div>
         ) : (
           <div
             data-testid="virtualized-message-container"
+            className="max-w-[760px] mx-auto"
             style={{
               height: `${rowVirtualizer.getTotalSize()}px`,
               width: "100%",
@@ -714,13 +716,13 @@ export function MessageList({
                     <div
                       role="separator"
                       aria-label={`Date ${dateLabel}`}
-                      className="flex items-center gap-3 my-3 select-none"
+                      className="flex items-center gap-4 my-5 select-none"
                     >
-                      <div className="flex-1 h-px bg-[var(--border-hairline)]" />
-                      <span className="px-3 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[11px] font-medium text-[var(--text-secondary)]">
+                      <div className="flex-1 h-px bg-[var(--border-subtle)]" />
+                      <span className="font-display italic text-[14px] text-muted px-1">
                         {dateLabel}
                       </span>
-                      <div className="flex-1 h-px bg-[var(--border-hairline)]" />
+                      <div className="flex-1 h-px bg-[var(--border-subtle)]" />
                     </div>
                   )}
 
@@ -740,7 +742,7 @@ export function MessageList({
                   )}
 
                   {msg.kind === "system" ? (
-                    <div className="py-1.5 px-3 my-1 rounded-md bg-subtle border border-dashed border-[var(--border-hairline)] flex items-center justify-center gap-2 text-xs text-[var(--text-muted)] font-mono">
+                    <div className="py-1.5 px-3 my-1 rounded-md bg-subtle border border-dashed border-[var(--border-hairline)] flex items-center justify-center gap-2 text-xs text-[var(--text-muted)]">
                       <Terminal className="h-3.5 w-3.5 text-primary shrink-0" />
                       <span>
                         {msg.author.displayName} {msg.body ?? "updated the channel"}
@@ -1056,7 +1058,7 @@ export function MessageList({
                       <div className="flex items-start gap-3">
                         {grouped ? (
                           <div className="w-12 shrink-0 pt-0.5 select-none text-right pr-1">
-                            <span className="opacity-0 group-hover:opacity-100 font-mono text-[10px] text-[var(--text-muted)] tabular-nums whitespace-nowrap">
+                            <span className="opacity-0 group-hover:opacity-100 text-[11px] text-[var(--text-muted)] tabular-nums whitespace-nowrap">
                               {formatMessageTime(msg.createdAt)}
                             </span>
                           </div>
@@ -1064,7 +1066,7 @@ export function MessageList({
                           <button
                             type="button"
                             onClick={() => setMentionProfileUserId(msg.authorId)}
-                            className="w-9 h-9 rounded-lg bg-[var(--accent-primary-soft)] border border-primary/30 text-primary flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 cursor-pointer hover:border-primary transition-colors"
+                            className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 mt-0.5 cursor-pointer shadow-sm transition-opacity hover:opacity-90 ${getAvatarTone(msg.authorId)}`}
                             title={`View ${msg.author.displayName}`}
                           >
                             {getInitials(msg.author.displayName)}
@@ -1075,7 +1077,7 @@ export function MessageList({
                           {!isDeleted && !isOptimistic && msg.pinnedAt && (
                             <div
                               data-testid={`pinned-badge-${msg.id}`}
-                              className="inline-flex items-center gap-1 text-[11px] font-mono font-medium text-warning mb-0.5"
+                              className="inline-flex items-center gap-1 text-[11.5px] font-medium text-warning mb-0.5"
                             >
                               <Pin className="h-3 w-3" />
                               <span>Pinned by {msg.pinnedByName ?? "Member"}</span>
@@ -1096,6 +1098,9 @@ export function MessageList({
                                   >
                                     {msg.author.displayName}
                                   </button>
+                                  {authorMeta?.role && authorMeta.role !== "member" && (
+                                    <RolePill role={authorMeta.role} />
+                                  )}
                                   {primaryCustomRole && (
                                     <RolePill
                                       role={primaryCustomRole.name}
@@ -1111,7 +1116,7 @@ export function MessageList({
                                       {statusEmoji ?? "💬"}
                                     </span>
                                   )}
-                                  <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                                  <span className="text-[11.5px] text-[var(--text-muted)] tabular-nums">
                                     {formatMessageTime(msg.createdAt)}
                                   </span>
                                   {msg.ephemeralExpiresAt && (
@@ -1556,18 +1561,31 @@ export function MessageList({
                                   }
                                   aria-pressed={reaction.reactedByMe}
                                   aria-label={`Reaction ${reaction.emoji} count ${reaction.count}`}
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border transition-colors ${
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[13px] border transition-colors ${
                                     reaction.reactedByMe
-                                      ? "bg-[var(--accent-primary-soft)] border-primary/45 text-primary font-medium"
-                                      : "bg-[var(--bg-elevated)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:border-[var(--border-subtle)]"
+                                      ? "bg-[var(--accent-primary-soft)] border-primary/40 text-text font-medium"
+                                      : "bg-surface border-[var(--border-hairline)] text-[var(--text-secondary)] hover:bg-subtle"
                                   } ${canReact ? "cursor-pointer" : "cursor-default opacity-80"}`}
                                 >
                                   <span>{reaction.emoji}</span>
-                                  <span className="font-mono text-[11px] tabular-nums">
-                                    {reaction.count}
-                                  </span>
+                                  <span className="text-[12px] tabular-nums">{reaction.count}</span>
                                 </button>
                               ))}
+                              {canReact && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setReactionPickerMsgId((cur) =>
+                                      cur === msg.id ? null : msg.id,
+                                    )
+                                  }
+                                  aria-label="Add reaction"
+                                  title="Add reaction"
+                                  className="w-7 h-7 rounded-full bg-surface hover:bg-subtle border border-[var(--border-hairline)] text-muted hover:text-text flex items-center justify-center text-[13px] cursor-pointer transition-colors"
+                                >
+                                  +
+                                </button>
+                              )}
                             </div>
                           )}
 
@@ -1581,15 +1599,14 @@ export function MessageList({
                                   type="button"
                                   data-testid={`thread-reply-pill-${msg.id}`}
                                   onClick={() => onOpenThread?.(msg.id)}
-                                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[var(--accent-primary-soft)] hover:bg-mention border border-primary/25 text-xs text-primary font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                                  className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface hover:bg-subtle border border-[var(--border-hairline)] shadow-sm text-[13px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                                 >
-                                  <span aria-hidden="true">💬</span>
-                                  <span>
+                                  <span className="font-semibold text-primary">
                                     {msg.replyCount} {msg.replyCount === 1 ? "reply" : "replies"}
                                   </span>
                                   {msg.lastReplyAt && (
-                                    <span className="font-mono text-[11px] font-normal text-[var(--text-muted)]">
-                                      • Last reply {formatRelativeReplyTime(msg.lastReplyAt)}
+                                    <span className="text-[12px] font-normal text-muted">
+                                      Last reply {formatRelativeReplyTime(msg.lastReplyAt)}
                                     </span>
                                   )}
                                 </button>
