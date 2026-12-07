@@ -196,7 +196,7 @@ export function ChannelMembersDrawer({
                     {statusEmoji ?? "💬"} {statusText}
                   </span>
                 ) : (
-                  <span className="font-mono text-[11px] truncate">{member.email}</span>
+                  <span className=" text-[11px] truncate">{member.email}</span>
                 )}
               </div>
             )}
@@ -251,7 +251,7 @@ export function ChannelMembersDrawer({
           <div className="p-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] space-y-2">
             <label
               htmlFor="add-private-member-select"
-              className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider font-semibold text-primary"
+              className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider font-semibold text-primary"
             >
               <UserPlus className="h-3.5 w-3.5" />
               Add member
@@ -309,7 +309,7 @@ export function ChannelMembersDrawer({
             {onlineMembers.length > 0 && (
               <li
                 role="presentation"
-                className="px-2 pt-1 pb-1 font-mono text-[11px] uppercase tracking-wider text-forest flex items-center gap-1.5"
+                className="px-2 pt-1 pb-1 text-[11px] uppercase tracking-wider text-forest flex items-center gap-1.5"
               >
                 <span className="w-2 h-2 rounded-full bg-forest" />
                 <span>Online ({onlineMembers.length})</span>
@@ -320,7 +320,7 @@ export function ChannelMembersDrawer({
             {offlineMembers.length > 0 && (
               <li
                 role="presentation"
-                className="px-2 pt-3 pb-1 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5"
+                className="px-2 pt-3 pb-1 text-[11px] uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5"
               >
                 <span className="w-2 h-2 rounded-full border border-[var(--text-muted)]" />
                 <span>Offline ({offlineMembers.length})</span>

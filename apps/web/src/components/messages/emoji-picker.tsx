@@ -159,7 +159,7 @@ export function EmojiPicker({ onSelect, onClose, align = "right" }: EmojiPickerP
               setCategory(catKey);
               setFocusedIndex(0);
             }}
-            className={`px-2 py-0.5 rounded-md font-mono text-[11px] font-medium cursor-pointer transition-colors ${
+            className={`px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer transition-colors ${
               category === catKey
                 ? "bg-[var(--bg-active)] text-primary"
                 : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"

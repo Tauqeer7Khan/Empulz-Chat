@@ -586,9 +586,7 @@ export function MessageSearchModal({
 
           {/* Operator Quick Chips + Active Parsed Filter Tags */}
           <div className="px-4 pb-2.5 flex flex-wrap items-center gap-1.5">
-            <span className="font-mono text-[10.5px] text-[var(--text-muted)] mr-0.5">
-              Operators:
-            </span>
+            <span className=" text-[10.5px] text-[var(--text-muted)] mr-0.5">Operators:</span>
             {QUICK_OPERATOR_CHIPS.map((chip) => (
               <button
                 key={chip.label}
@@ -643,7 +641,7 @@ export function MessageSearchModal({
                         : "hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
                     }`}
                   >
-                    <span className="inline-flex items-center gap-2 font-mono font-medium text-[var(--text-primary)]">
+                    <span className="inline-flex items-center gap-2 font-medium text-[var(--text-primary)]">
                       {option.kind === "in" ? (
                         <Hash className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                       ) : option.kind === "from" ? (
@@ -658,7 +656,7 @@ export function MessageSearchModal({
                       <span>{option.label}</span>
                     </span>
                     {option.sublabel && (
-                      <span className="text-[11px] font-mono text-[var(--text-muted)] truncate">
+                      <span className="text-[11px] text-[var(--text-muted)] truncate">
                         {option.sublabel}
                       </span>
                     )}
@@ -671,7 +669,7 @@ export function MessageSearchModal({
 
         {/* Filter Bar */}
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-hairline)] px-4 py-2 bg-[var(--bg-sidebar)] text-xs">
-          <span className="font-mono text-[11px] text-[var(--text-muted)]">Filters:</span>
+          <span className=" text-[11px] text-[var(--text-muted)]">Filters:</span>
           <label className="flex items-center gap-1.5 text-[var(--text-secondary)]">
             <span>In:</span>
             <select
@@ -679,7 +677,7 @@ export function MessageSearchModal({
               aria-label="Filter by channel"
               value={channelId}
               onChange={handleChannelFilterChange}
-              className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-1 font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             >
               <option value="">All joined channels</option>
               {joinedChannels.map((ch) => (
@@ -699,7 +697,7 @@ export function MessageSearchModal({
               aria-label="Filter by author"
               value={authorId}
               onChange={handleAuthorFilterChange}
-              className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-1 font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             >
               <option value="">All members</option>
               {members.map((m) => (
@@ -802,7 +800,7 @@ export function MessageSearchModal({
                   {showDateDivider && (
                     <div className="flex items-center gap-2 pt-1 pb-0.5 select-none">
                       <div className="flex-1 h-px bg-[var(--border-hairline)]" />
-                      <span className="font-mono text-[10.5px] text-[var(--text-muted)] px-2">
+                      <span className=" text-[10.5px] text-[var(--text-muted)] px-2">
                         {formatDateHeading(item.createdAt)}
                       </span>
                       <div className="flex-1 h-px bg-[var(--border-hairline)]" />
@@ -823,7 +821,7 @@ export function MessageSearchModal({
                         <span className="font-semibold text-[var(--text-primary)] truncate">
                           {item.author.displayName}
                         </span>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[11px] font-medium text-primary shrink-0">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] font-medium text-primary shrink-0">
                           {item.channelType === "dm" ? (
                             <>
                               <MessageSquare className="h-3 w-3" aria-hidden="true" />
@@ -844,7 +842,7 @@ export function MessageSearchModal({
                       </div>
                       <time
                         dateTime={String(item.createdAt)}
-                        className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums shrink-0"
+                        className=" text-[11px] text-[var(--text-muted)] tabular-nums shrink-0"
                       >
                         {formatResultTime(item.createdAt)}
                       </time>
@@ -857,17 +855,17 @@ export function MessageSearchModal({
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {fileCount > 0 && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[10.5px] text-[var(--text-secondary)]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[10.5px] text-[var(--text-secondary)]">
                             📎 {fileCount} {fileCount === 1 ? "file" : "files"}
                           </span>
                         )}
                         {linkCount > 0 && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[10.5px] text-[var(--text-secondary)]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[10.5px] text-[var(--text-secondary)]">
                             🔗 {linkCount} {linkCount === 1 ? "link" : "links"}
                           </span>
                         )}
                       </div>
-                      <span className="inline-flex items-center gap-1 font-mono text-[11px] text-primary opacity-85 group-hover:opacity-100">
+                      <span className="inline-flex items-center gap-1 text-[11px] text-primary opacity-85 group-hover:opacity-100">
                         <span>Jump to message</span>
                         <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
                       </span>

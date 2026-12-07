@@ -128,7 +128,7 @@ export function ActiveSessionsCard() {
             >
               <span>Active Sessions</span>
               {sessions.length > 0 && (
-                <span className="px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                <span className="px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
                   {sessions.length}
                 </span>
               )}
@@ -236,7 +236,7 @@ export function ActiveSessionsCard() {
                         {label}
                       </span>
                       {session.isCurrent && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full font-mono text-[10.5px] font-semibold bg-forest-soft text-forest border border-forest/30">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-forest-soft text-forest border border-forest/30">
                           Current Session
                         </span>
                       )}
@@ -246,9 +246,9 @@ export function ActiveSessionsCard() {
                         {session.userAgent}
                       </p>
                     )}
-                    <p className="text-[11px] text-[var(--text-muted)] font-mono">
-                      IP: {session.ipAddress || "Unknown"} · Last active{" "}
-                      {formatTimestamp(session.lastActiveAt)} · Signed in{" "}
+                    <p className="text-[11.5px] text-[var(--text-muted)]">
+                      IP: <span className="font-mono">{session.ipAddress || "Unknown"}</span> · Last
+                      active {formatTimestamp(session.lastActiveAt)} · Signed in{" "}
                       {formatTimestamp(session.createdAt)}
                     </p>
                   </div>

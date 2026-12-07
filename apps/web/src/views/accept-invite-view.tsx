@@ -95,7 +95,7 @@ export function AcceptInviteView() {
               <div className="w-12 h-12 rounded-[var(--radius-card)] bg-primary text-primary-foreground font-bold text-lg flex items-center justify-center mx-auto shadow-[var(--shadow-sm)]">
                 {inviteQuery.data.workspace.name.slice(0, 2).toUpperCase()}
               </div>
-              <p className="text-[11px] font-mono uppercase tracking-wider font-semibold text-primary">
+              <p className="text-[11px] uppercase tracking-wider font-semibold text-primary">
                 Workspace Invitation
               </p>
               <h1 className="font-display text-xl font-medium text-text">
@@ -112,7 +112,7 @@ export function AcceptInviteView() {
                 .
               </p>
               {inviteQuery.data.email && (
-                <p className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] font-mono bg-[var(--bg-elevated)] border border-[var(--border-hairline)] px-2.5 py-1 rounded-full">
+                <p className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] bg-[var(--bg-elevated)] border border-[var(--border-hairline)] px-2.5 py-1 rounded-full">
                   <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{inviteQuery.data.email}</span>
                 </p>

@@ -186,7 +186,7 @@ export function ChannelNotificationPopover({
 
           <div className="my-1.5 border-t border-[var(--border-hairline)]" />
 
-          <div className="px-2 py-1 text-[11px] font-mono font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
             Mute Channel
           </div>
           <button

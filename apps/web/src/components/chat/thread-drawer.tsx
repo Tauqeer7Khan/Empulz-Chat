@@ -337,7 +337,7 @@ export function ThreadDrawer({
                     <span className="text-[13px] font-semibold text-[var(--text-primary)]">
                       {parentMessage.author.displayName}
                     </span>
-                    <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                    <span className=" text-[11px] text-[var(--text-muted)] tabular-nums">
                       {formatTimestamp(parentMessage.createdAt)}
                     </span>
                   </div>
@@ -357,7 +357,7 @@ export function ThreadDrawer({
             </div>
 
             {/* Divider */}
-            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            <div className="flex items-center gap-2 text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
               <span>{formatThreadReplyCount(replyCount)}</span>
               <div className="flex-1 h-px bg-[var(--border-hairline)]" />
             </div>
@@ -385,7 +385,7 @@ export function ThreadDrawer({
                     >
                       {grouped ? (
                         <div className="w-7 shrink-0 pt-0.5 text-right select-none">
-                          <span className="opacity-0 group-hover:opacity-100 font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
+                          <span className="opacity-0 group-hover:opacity-100 text-[10px] text-[var(--text-muted)] tabular-nums">
                             {formatTimestamp(reply.createdAt)}
                           </span>
                         </div>
@@ -403,11 +403,11 @@ export function ThreadDrawer({
                             <span className="text-[12.5px] font-semibold text-[var(--text-primary)]">
                               {reply.author.displayName}
                             </span>
-                            <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                            <span className=" text-[11px] text-[var(--text-muted)] tabular-nums">
                               {formatTimestamp(reply.createdAt)}
                             </span>
                             {isPending && (
-                              <span className="font-mono text-[11px] text-primary">Sending...</span>
+                              <span className=" text-[11px] text-primary">Sending...</span>
                             )}
                           </div>
                         )}
@@ -423,10 +423,10 @@ export function ThreadDrawer({
                           />
                         )}
                         {grouped && isPending && (
-                          <div className="font-mono text-[11px] text-primary">Sending...</div>
+                          <div className=" text-[11px] text-primary">Sending...</div>
                         )}
                         {isFailed && reply.clientMsgId && (
-                          <div className="flex items-center gap-2 text-xs font-mono text-danger pt-0.5">
+                          <div className="flex items-center gap-2 text-xs text-danger pt-0.5">
                             <span>{reply.errorMessage ?? "Failed to send"}</span>
                             <Button
                               type="button"

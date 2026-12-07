@@ -323,7 +323,7 @@ export function QuickSwitcherModal({
             <>
               {channelItems.length > 0 && (
                 <div className="space-y-1">
-                  <div className="px-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  <div className="px-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                     Channels
                   </div>
                   {channelItems.map((item) => {
@@ -362,7 +362,7 @@ export function QuickSwitcherModal({
                         </span>
                         <span className="flex items-center gap-1.5 shrink-0">
                           {mentionCount > 0 && (
-                            <span className="px-1.5 py-0.2 rounded-full bg-danger text-danger-foreground font-mono text-[10px] font-bold tabular-nums">
+                            <span className="px-1.5 py-0.2 rounded-full bg-danger text-danger-foreground text-[10px] font-bold tabular-nums">
                               {mentionCount >= 100 ? "99+" : mentionCount}
                             </span>
                           )}
@@ -378,7 +378,7 @@ export function QuickSwitcherModal({
 
               {browseItems.length > 0 && (
                 <div className="space-y-1">
-                  <div className="px-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  <div className="px-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                     Browse Public Channels
                   </div>
                   {browseItems.map((item) => {
@@ -408,7 +408,7 @@ export function QuickSwitcherModal({
                           <Hash className="h-4 w-4 text-muted shrink-0" />
                           <span className="truncate font-medium">{ch.name}</span>
                         </span>
-                        <span className="px-2 py-0.5 rounded bg-background border border-[var(--border-hairline)] font-mono text-[11px] font-medium text-primary shrink-0 inline-flex items-center gap-1">
+                        <span className="px-2 py-0.5 rounded bg-background border border-[var(--border-hairline)] text-[11px] font-medium text-primary shrink-0 inline-flex items-center gap-1">
                           {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
                           Join
                         </span>
@@ -420,7 +420,7 @@ export function QuickSwitcherModal({
 
               {dmAndMemberItems.length > 0 && (
                 <div className="space-y-1">
-                  <div className="px-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  <div className="px-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                     Direct Messages &amp; Members
                   </div>
                   {dmAndMemberItems.map((item) => {
@@ -464,12 +464,12 @@ export function QuickSwitcherModal({
                         <span className="flex items-center gap-1.5 shrink-0">
                           {isBusy && <Loader2 className="h-3 w-3 animate-spin text-primary" />}
                           {item.unreadMentionCount ? (
-                            <span className="px-1.5 py-0.2 rounded-full bg-danger text-danger-foreground font-mono text-[10px] font-bold tabular-nums">
+                            <span className="px-1.5 py-0.2 rounded-full bg-danger text-danger-foreground text-[10px] font-bold tabular-nums">
                               {item.unreadMentionCount >= 100 ? "99+" : item.unreadMentionCount}
                             </span>
                           ) : null}
                           {item.role && (
-                            <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
+                            <span className=" text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
                               {item.role}
                             </span>
                           )}
@@ -484,7 +484,7 @@ export function QuickSwitcherModal({
         </div>
 
         {/* Footer Shortcut Hints */}
-        <div className="px-4 py-2 border-t border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex items-center justify-between font-mono text-[11px] text-[var(--text-muted)]">
+        <div className="px-4 py-2 border-t border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex items-center justify-between text-[11px] text-[var(--text-muted)]">
           <div className="flex items-center gap-3">
             <span>↑↓ Navigate</span>
             <span>↵ Select</span>

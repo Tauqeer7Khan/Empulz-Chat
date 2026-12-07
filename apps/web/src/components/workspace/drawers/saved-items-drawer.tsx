@@ -86,7 +86,7 @@ export function SavedItemsDrawer({ workspaceId, onJumpToMessage, onClose }: Save
       icon={<Bookmark className="h-4 w-4 text-warning shrink-0" />}
       title="Saved Items"
       titleBadge={
-        <span className="px-1.5 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[10.5px] text-[var(--text-secondary)] tabular-nums">
+        <span className="px-1.5 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[10.5px] text-[var(--text-secondary)] tabular-nums">
           {items.length}
         </span>
       }
@@ -121,10 +121,10 @@ export function SavedItemsDrawer({ workspaceId, onJumpToMessage, onClose }: Save
               className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5 space-y-2.5 shadow-xs"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] border border-primary/20 font-mono text-[10.5px] text-primary truncate">
+                <span className="px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] border border-primary/20 text-[10.5px] text-primary truncate">
                   #{item.message.channelName ?? "direct-message"}
                 </span>
-                <span className="text-[10.5px] font-mono text-[var(--text-muted)] shrink-0">
+                <span className="text-[10.5px] text-[var(--text-muted)] shrink-0">
                   {formatTime(item.message.createdAt)}
                 </span>
               </div>

@@ -56,12 +56,12 @@ export function AuthBrandHeader({ subtitle, title = BRAND_NAME, badge }: AuthBra
           <div className="flex items-center gap-2">
             <h1 className="font-display text-2xl font-medium tracking-tight text-text">{title}</h1>
             {badge && (
-              <span className="px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] border border-primary/25 font-mono text-[10.5px] text-primary">
+              <span className="px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] border border-primary/25 text-[10.5px] font-medium text-primary">
                 {badge}
               </span>
             )}
           </div>
-          <p className="text-[11px] font-mono text-muted">Fast as Pumble. Engineered like Slack.</p>
+          <p className="text-[11px] text-muted">Fast as Pumble. Engineered like Slack.</p>
         </div>
       </div>
       <p className="text-sm text-[var(--text-secondary)]">{subtitle}</p>
@@ -213,7 +213,7 @@ export function PasswordStrengthMeter({ password }: PasswordStrengthMeterProps) 
           />
         ))}
       </div>
-      <div className={`text-[11px] font-mono ${textClass}`}>
+      <div className={`text-[11px] ${textClass}`}>
         Entropy: {label}
         {password.length > 0 ? ` • ${password.length} chars` : ""}
       </div>
@@ -222,7 +222,7 @@ export function PasswordStrengthMeter({ password }: PasswordStrengthMeterProps) 
 }
 
 export const AUTH_LABEL_CLASS =
-  "block text-xs font-mono uppercase tracking-wider text-[var(--text-muted)]";
+  "block text-[11px] font-sans font-semibold uppercase tracking-wide text-[var(--text-muted)]";
 
 export const AUTH_ERROR_CLASS = "text-xs text-danger font-medium mt-1";
 

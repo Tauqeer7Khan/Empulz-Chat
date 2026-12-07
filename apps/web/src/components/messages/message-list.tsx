@@ -734,7 +734,7 @@ export function MessageList({
                       className="flex items-center gap-2 my-2 select-none"
                     >
                       <div className="flex-1 h-px bg-danger/70" />
-                      <span className="font-mono text-[10.5px] font-bold text-danger uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--status-danger-soft)] border border-danger/30">
+                      <span className=" text-[10.5px] font-bold text-danger uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--status-danger-soft)] border border-danger/30">
                         New messages
                       </span>
                       <div className="flex-1 h-px bg-danger/70" />
@@ -1120,7 +1120,7 @@ export function MessageList({
                                     {formatMessageTime(msg.createdAt)}
                                   </span>
                                   {msg.ephemeralExpiresAt && (
-                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--status-warning-soft)] border border-[var(--status-warning)]/25 font-mono text-[10px] text-warning">
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--status-warning-soft)] border border-[var(--status-warning)]/25 text-[10px] text-warning">
                                       ⏳{" "}
                                       {(() => {
                                         const diffMs =
@@ -1135,7 +1135,7 @@ export function MessageList({
                                     </span>
                                   )}
                                   {isPending && (
-                                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-primary">
+                                    <span className="inline-flex items-center gap-1.5 text-[11px] text-primary">
                                       <Loader2 className="h-3 w-3 animate-spin" />
                                       <span>sending...</span>
                                       {msg.clientMsgId &&
@@ -1269,14 +1269,14 @@ export function MessageList({
                                   <button
                                     type="button"
                                     onClick={() => void openEditHistory(msg)}
-                                    className="inline-block font-mono text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded"
+                                    className="inline-block text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded"
                                     title={`Edited ${formatMessageTime(msg.editedAt)} — view edit history`}
                                   >
                                     (edited)
                                   </button>
                                 ) : (
                                   <span
-                                    className="inline-block font-mono text-[11px] text-[var(--text-muted)]"
+                                    className="inline-block text-[11px] text-[var(--text-muted)]"
                                     title={`Edited ${formatMessageTime(msg.editedAt)}`}
                                   >
                                     (edited)
@@ -1309,7 +1309,7 @@ export function MessageList({
                           )}
 
                           {grouped && isPending && (
-                            <div className="mt-0.5 inline-flex items-center gap-1.5 font-mono text-[11px] text-primary">
+                            <div className="mt-0.5 inline-flex items-center gap-1.5 text-[11px] text-primary">
                               <Loader2 className="h-3 w-3 animate-spin" />
                               <span>sending...</span>
                               {msg.clientMsgId &&
@@ -1371,7 +1371,7 @@ export function MessageList({
                                                 data-testid="attachment-quarantined"
                                                 className="flex items-center gap-2 rounded-lg border border-danger/30 bg-[var(--status-danger-soft)] px-3 py-2 text-xs text-danger"
                                               >
-                                                <span className="font-mono font-medium blur-[2px] select-none">
+                                                <span className=" font-medium blur-[2px] select-none">
                                                   {att.fileName}
                                                 </span>
                                                 <span className="font-semibold">
@@ -1417,7 +1417,7 @@ export function MessageList({
                                                 data-testid="attachment-quarantined"
                                                 className="flex items-center gap-2 rounded-lg border border-danger/30 bg-[var(--status-danger-soft)] px-3.5 py-2.5 text-xs text-danger max-w-full sm:max-w-sm"
                                               >
-                                                <span className="font-mono font-medium blur-[2px] select-none truncate">
+                                                <span className=" font-medium blur-[2px] select-none truncate">
                                                   {att.fileName}
                                                 </span>
                                                 <span className="font-semibold shrink-0">
@@ -1441,10 +1441,10 @@ export function MessageList({
                                                 <FileIcon className="h-4 w-4" />
                                               </div>
                                               <div className="min-w-0 flex-1">
-                                                <div className="font-mono font-medium text-[var(--text-primary)] truncate">
+                                                <div className=" font-medium text-[var(--text-primary)] truncate">
                                                   {att.fileName}
                                                 </div>
-                                                <div className="font-mono text-[11px] text-[var(--text-muted)]">
+                                                <div className=" text-[11px] text-[var(--text-muted)]">
                                                   {formatAttachmentSize(att.fileSize)}
                                                 </div>
                                               </div>
@@ -1524,7 +1524,7 @@ export function MessageList({
 
                           {/* Failed optimistic send controls */}
                           {isFailed && msg.clientMsgId && (
-                            <div className="mt-1.5 inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-[var(--status-danger-soft)] border border-danger/35 text-xs font-mono text-danger">
+                            <div className="mt-1.5 inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-[var(--status-danger-soft)] border border-danger/35 text-xs text-danger">
                               <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                               <span>{msg.errorMessage || "Failed to send"}</span>
                               <Button
@@ -1683,10 +1683,8 @@ export function MessageList({
       >
         <DialogContent className="max-w-3xl">
           <DialogHeader>
-            <DialogTitle className="truncate font-mono text-sm">
-              {lightboxAttachment?.fileName}
-            </DialogTitle>
-            <DialogDescription className="font-mono text-xs">
+            <DialogTitle className="truncate text-sm">{lightboxAttachment?.fileName}</DialogTitle>
+            <DialogDescription className=" text-xs">
               {lightboxAttachment ? formatAttachmentSize(lightboxAttachment.fileSize) : ""}
             </DialogDescription>
           </DialogHeader>
@@ -1714,7 +1712,7 @@ export function MessageList({
                   >
                     <ZoomOut className="h-3.5 w-3.5" />
                   </Button>
-                  <span className="font-mono text-xs text-[var(--text-secondary)] w-12 text-center tabular-nums">
+                  <span className=" text-xs text-[var(--text-secondary)] w-12 text-center tabular-nums">
                     {lightboxZoom}%
                   </span>
                   <Button
@@ -1773,7 +1771,7 @@ export function MessageList({
                         <PresenceDot online={Boolean(presenceMap?.[mentionProfileMember.id])} />
                       </span>
                     </div>
-                    <span className="rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono px-2 py-0.5 text-[10.5px] uppercase tracking-wide text-[var(--text-primary)]">
+                    <span className="rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] px-2 py-0.5 text-[10.5px] uppercase tracking-wide text-[var(--text-primary)]">
                       {mentionProfileMember.role}
                     </span>
                   </div>
@@ -1781,7 +1779,7 @@ export function MessageList({
                     <DialogTitle className="truncate">
                       {mentionProfileMember.displayName}
                     </DialogTitle>
-                    <DialogDescription className="flex items-center gap-2 mt-0.5 font-mono text-xs">
+                    <DialogDescription className="flex items-center gap-2 mt-0.5 text-xs">
                       <span>{presenceMap?.[mentionProfileMember.id] ? "Online" : "Offline"}</span>
                     </DialogDescription>
                   </div>
@@ -1803,14 +1801,14 @@ export function MessageList({
                   {mentionProfileMember.email && (
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[var(--text-muted)]">Email</span>
-                      <span className="font-mono text-[var(--text-primary)] truncate">
+                      <span className=" text-[var(--text-primary)] truncate">
                         {mentionProfileMember.email}
                       </span>
                     </div>
                   )}
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[var(--text-muted)]">Local Time</span>
-                    <span className="font-mono text-[var(--text-primary)] tabular-nums">
+                    <span className=" text-[var(--text-primary)] tabular-nums">
                       {new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                     </span>
                   </div>
@@ -1865,7 +1863,7 @@ export function MessageList({
                   key={edit.id}
                   className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-2.5 space-y-1"
                 >
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[var(--text-muted)]">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
                     <span className="truncate">{edit.editedByName}</span>
                     <span className="tabular-nums shrink-0">
                       {formatMessageTime(edit.editedAt)}

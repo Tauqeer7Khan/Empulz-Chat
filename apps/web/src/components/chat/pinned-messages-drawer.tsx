@@ -192,7 +192,7 @@ export function PinnedMessagesDrawer({
                     {msg.author.displayName}
                   </span>
                 </div>
-                <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums shrink-0">
+                <span className=" text-[11px] text-[var(--text-muted)] tabular-nums shrink-0">
                   {formatTimestamp(msg.createdAt)}
                 </span>
               </div>
@@ -206,13 +206,13 @@ export function PinnedMessagesDrawer({
               </div>
 
               {msg.attachments && msg.attachments.length > 0 && (
-                <div className="font-mono text-[11px] text-[var(--text-muted)]">
+                <div className=" text-[11px] text-[var(--text-muted)]">
                   📎 {msg.attachments.map((att) => att.fileName).join(", ")}
                 </div>
               )}
 
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-hairline)]">
-                <span className="font-mono text-[11px] text-[var(--text-muted)] truncate">
+                <span className=" text-[11px] text-[var(--text-muted)] truncate">
                   Pinned by {msg.pinnedByName ?? "Member"}
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">

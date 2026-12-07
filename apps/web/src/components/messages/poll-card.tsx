@@ -127,7 +127,7 @@ export function PollCard({
                   {selected && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
                   <span>{opt.text}</span>
                 </span>
-                <span className="font-mono text-[11px] text-[var(--text-secondary)] shrink-0">
+                <span className=" text-[11px] text-[var(--text-secondary)] shrink-0">
                   {opt.voteCount} ({pct}%)
                 </span>
               </div>

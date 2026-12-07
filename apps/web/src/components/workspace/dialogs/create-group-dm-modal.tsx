@@ -132,7 +132,7 @@ export function CreateGroupDmModal({
             <span className="text-[var(--text-muted)]">Members</span>
             <span
               data-testid="group-dm-counter"
-              className="px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-secondary)]"
+              className="px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)]"
             >
               {selectedIds.length} of {MAX_GROUP_DM_OTHER_MEMBERS} members selected
             </span>

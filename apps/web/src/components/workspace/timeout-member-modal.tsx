@@ -83,7 +83,7 @@ export function TimeoutMemberModal({
 
         <form onSubmit={handleApply} className="space-y-4">
           <div className="space-y-2">
-            <div className="text-[11px] font-mono uppercase text-[var(--text-muted)]">Duration</div>
+            <div className="text-[11px] uppercase text-[var(--text-muted)]">Duration</div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {DURATION_PRESETS.map((preset) => (
                 <button
@@ -131,7 +131,7 @@ export function TimeoutMemberModal({
           <div className="space-y-1">
             <label
               htmlFor="timeout-reason-input"
-              className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+              className="block text-[11px] uppercase text-[var(--text-muted)]"
             >
               Reason (optional)
             </label>

@@ -608,13 +608,13 @@ export function WorkspaceSettingsView() {
             <div className="h-4 w-px bg-[var(--border-hairline)] shrink-0" />
             <h1 className="font-display text-[17px] font-semibold text-[var(--text-primary)] flex items-center gap-2 truncate">
               <span className="truncate">{activeWorkspace.name} Settings</span>
-              <span className="hidden md:inline-block px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] border border-primary/25 font-mono text-[11px] text-primary">
+              <span className="hidden md:inline-block px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] border border-primary/25 text-[11px] text-primary">
                 /w/{activeWorkspace.slug}/settings
               </span>
             </h1>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)] uppercase tracking-wider font-mono font-semibold shrink-0">
+          <span className="inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)] uppercase tracking-wider font-semibold shrink-0">
             <Shield className="h-3 w-3 text-forest" aria-hidden="true" />
             Your role: {myRole}
           </span>
@@ -702,7 +702,7 @@ export function WorkspaceSettingsView() {
                   <div>
                     <label
                       htmlFor="overview-ws-name"
-                      className="block text-[11px] font-mono uppercase text-[var(--text-muted)] mb-1"
+                      className="block text-[11px] uppercase text-[var(--text-muted)] mb-1"
                     >
                       Workspace Name
                     </label>
@@ -717,7 +717,7 @@ export function WorkspaceSettingsView() {
                   <div>
                     <label
                       htmlFor="overview-ws-slug"
-                      className="block text-[11px] font-mono uppercase text-[var(--text-muted)] mb-1"
+                      className="block text-[11px] uppercase text-[var(--text-muted)] mb-1"
                     >
                       Canonical URL Slug
                     </label>
@@ -726,25 +726,23 @@ export function WorkspaceSettingsView() {
                       type="text"
                       readOnly
                       value={`empulz.chat/w/${activeWorkspace.slug}`}
-                      className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-[12.5px] text-[var(--text-muted)]"
+                      className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[12.5px] text-[var(--text-muted)]"
                     />
                   </div>
                 </div>
                 <div className="pt-3 border-t border-[var(--border-hairline)] grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
                   <div className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)]">
-                    <div className="text-xl font-bold font-mono text-[var(--text-primary)] tabular-nums">
+                    <div className="text-xl font-bold text-[var(--text-primary)] tabular-nums">
                       {members.length}
                     </div>
                     <div className="text-[11px] text-[var(--text-muted)]">Workspace Members</div>
                   </div>
                   <div className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)]">
-                    <div className="text-xl font-bold font-mono text-forest tabular-nums">
-                      {onlineCount}
-                    </div>
+                    <div className="text-xl font-bold text-forest tabular-nums">{onlineCount}</div>
                     <div className="text-[11px] text-[var(--text-muted)]">Online Now</div>
                   </div>
                   <div className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)]">
-                    <div className="text-xl font-bold font-mono text-primary tabular-nums">
+                    <div className="text-xl font-bold text-primary tabular-nums">
                       {allChannels.length}
                     </div>
                     <div className="text-[11px] text-[var(--text-muted)]">Channels</div>
@@ -757,7 +755,7 @@ export function WorkspaceSettingsView() {
                   Storage &amp; Governance
                 </h2>
                 <div className="space-y-2 text-[12px] text-[var(--text-secondary)]">
-                  <div className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-[11.5px] flex items-center justify-between">
+                  <div className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[11.5px] flex items-center justify-between">
                     <span className="text-[var(--text-muted)]">Created</span>
                     <span className="text-[var(--text-primary)]">
                       {new Date(activeWorkspace.createdAt).toLocaleDateString()}
@@ -799,7 +797,7 @@ export function WorkspaceSettingsView() {
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[640px] text-left border-collapse text-[13px]">
                       <thead>
-                        <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)] font-mono text-[11px] uppercase text-[var(--text-muted)]">
+                        <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)] text-[11px] uppercase text-[var(--text-muted)]">
                           <th className="py-3 px-4">Member</th>
                           <th className="py-3 px-4">Role (RBAC)</th>
                           <th className="py-3 px-4">Presence &amp; Status</th>
@@ -853,7 +851,7 @@ export function WorkspaceSettingsView() {
                                         )}
                                     </div>
                                     {member.email && (
-                                      <div className="font-mono text-[11.5px] text-[var(--text-muted)] truncate">
+                                      <div className=" text-[11.5px] text-[var(--text-muted)] truncate">
                                         {member.email}
                                       </div>
                                     )}
@@ -868,7 +866,7 @@ export function WorkspaceSettingsView() {
                                     onChange={(e) =>
                                       handleRoleChange(member.id, e.target.value as WorkspaceRole)
                                     }
-                                    className="px-2.5 py-1 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                                    className="px-2.5 py-1 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                                   >
                                     {WORKSPACE_ROLES.map((r) => (
                                       <option key={r} value={r}>
@@ -877,7 +875,7 @@ export function WorkspaceSettingsView() {
                                     ))}
                                   </select>
                                 ) : (
-                                  <span className="text-[11px] px-2 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-[var(--text-secondary)] uppercase tracking-wider">
+                                  <span className="text-[11px] px-2 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-secondary)] uppercase tracking-wider">
                                     {member.role}
                                   </span>
                                 )}
@@ -894,7 +892,7 @@ export function WorkspaceSettingsView() {
                                   </span>
                                 </div>
                               </td>
-                              <td className="py-3 px-4 font-mono text-[11.5px] text-[var(--text-muted)] whitespace-nowrap">
+                              <td className="py-3 px-4 text-[11.5px] text-[var(--text-muted)] whitespace-nowrap">
                                 {new Date(member.joinedAt).toLocaleDateString()}
                               </td>
                               <td className="py-3 px-4 text-right">
@@ -916,7 +914,7 @@ export function WorkspaceSettingsView() {
                                       </Button>
                                       {expiryEditorMemberId === member.id && (
                                         <div className="absolute right-0 mt-1.5 z-20 w-56 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-2.5 shadow-lg text-left space-y-1.5">
-                                          <div className="text-[11px] font-mono uppercase text-[var(--text-muted)] px-1">
+                                          <div className="text-[11px] uppercase text-[var(--text-muted)] px-1">
                                             Guest expiry
                                           </div>
                                           {[7, 30, 90].map((days) => (
@@ -1115,7 +1113,7 @@ export function WorkspaceSettingsView() {
                         Invite by Email
                       </h2>
                     </div>
-                    <span className="px-2 py-0.5 rounded bg-forest-soft text-forest border border-forest/30 font-mono text-[10.5px]">
+                    <span className="px-2 py-0.5 rounded bg-forest-soft text-forest border border-forest/30 text-[10.5px]">
                       SMTP Dispatcher
                     </span>
                   </div>
@@ -1124,7 +1122,7 @@ export function WorkspaceSettingsView() {
                     <div className="space-y-1 sm:col-span-2">
                       <label
                         htmlFor="invite-email"
-                        className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+                        className="block text-[11px] uppercase text-[var(--text-muted)]"
                       >
                         Email address
                       </label>
@@ -1141,7 +1139,7 @@ export function WorkspaceSettingsView() {
                     <div className="space-y-1">
                       <label
                         htmlFor="invite-role"
-                        className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+                        className="block text-[11px] uppercase text-[var(--text-muted)]"
                       >
                         Role
                       </label>
@@ -1177,7 +1175,7 @@ export function WorkspaceSettingsView() {
                     <div className="space-y-1">
                       <label
                         htmlFor="invite-max-uses"
-                        className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+                        className="block text-[11px] uppercase text-[var(--text-muted)]"
                       >
                         Max uses (optional)
                       </label>
@@ -1194,7 +1192,7 @@ export function WorkspaceSettingsView() {
                     <div className="space-y-1">
                       <label
                         htmlFor="invite-expires"
-                        className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+                        className="block text-[11px] uppercase text-[var(--text-muted)]"
                       >
                         Expires in hours (1-168)
                       </label>
@@ -1271,16 +1269,16 @@ export function WorkspaceSettingsView() {
                         >
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono text-[var(--text-primary)]">
+                              <span className=" text-[var(--text-primary)]">
                                 {inv.email || `${inv.id.slice(0, 8)}...`}
                               </span>
                               {inv.role && (
-                                <span className="px-2 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)] uppercase font-mono">
+                                <span className="px-2 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)] uppercase">
                                   {inv.role}
                                 </span>
                               )}
                               <span
-                                className={`px-2 py-0.5 rounded font-mono font-medium ${
+                                className={`px-2 py-0.5 rounded font-medium ${
                                   isActive
                                     ? "bg-[var(--accent-primary-soft)] text-primary"
                                     : isAccepted
@@ -1299,7 +1297,7 @@ export function WorkspaceSettingsView() {
                                         : "Active"}
                               </span>
                             </div>
-                            <p className="text-[var(--text-muted)] font-mono text-[11px]">
+                            <p className="text-[var(--text-muted)] text-[11px]">
                               Uses: {inv.useCount} / {inv.maxUses ?? "∞"} • Expires:{" "}
                               {new Date(inv.expiresAt).toLocaleString()}
                             </p>
@@ -1342,15 +1340,15 @@ export function WorkspaceSettingsView() {
                           GitHub
                         </span>
                         {githubStatusQuery.data && !githubStatusQuery.data.configured ? (
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
                             Not configured on server
                           </span>
                         ) : githubStatusQuery.data?.connected ? (
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-forest-soft border border-forest/30 text-forest font-medium">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-forest-soft border border-forest/30 text-forest font-medium">
                             Connected as @{githubStatusQuery.data.externalUsername}
                           </span>
                         ) : githubStatusQuery.isSuccess ? (
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
                             Not connected
                           </span>
                         ) : null}
@@ -1424,7 +1422,7 @@ export function WorkspaceSettingsView() {
                       className="flex flex-wrap items-end gap-2.5"
                     >
                       <label className="space-y-1 flex-1 min-w-[160px]">
-                        <span className="block text-[11px] font-mono uppercase text-[var(--text-muted)]">
+                        <span className="block text-[11px] uppercase text-[var(--text-muted)]">
                           Repository
                         </span>
                         <input
@@ -1433,12 +1431,12 @@ export function WorkspaceSettingsView() {
                           value={feedRepo}
                           onChange={(e) => setFeedRepo(e.target.value)}
                           placeholder="facebook/react"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                         />
                       </label>
 
                       <label className="space-y-1 min-w-[150px]">
-                        <span className="block text-[11px] font-mono uppercase text-[var(--text-muted)]">
+                        <span className="block text-[11px] uppercase text-[var(--text-muted)]">
                           Channel
                         </span>
                         <select
@@ -1446,7 +1444,7 @@ export function WorkspaceSettingsView() {
                           aria-label="Target channel for GitHub feed"
                           value={effectiveFeedChannelId}
                           onChange={(e) => setFeedChannelId(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                         >
                           {joinedChannels.map((ch) => (
                             <option key={ch.id} value={ch.id}>
@@ -1501,15 +1499,15 @@ export function WorkspaceSettingsView() {
                           Google Calendar
                         </span>
                         {googleStatusQuery.data && !googleStatusQuery.data.configured ? (
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
                             Not configured on server
                           </span>
                         ) : googleStatusQuery.data?.connected ? (
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-forest-soft border border-forest/30 text-forest font-medium">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-forest-soft border border-forest/30 text-forest font-medium">
                             Connected as {googleStatusQuery.data.accountEmail ?? "Google account"}
                           </span>
                         ) : googleStatusQuery.isSuccess ? (
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[var(--text-muted)]">
                             Not connected
                           </span>
                         ) : null}
@@ -1580,11 +1578,11 @@ export function WorkspaceSettingsView() {
                           Google Drive Link Previews
                         </span>
                         {gdriveStatusQuery.data?.configured ? (
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-forest-soft border border-forest/30 text-forest font-medium">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-forest-soft border border-forest/30 text-forest font-medium">
                             API Key Configured
                           </span>
                         ) : (
-                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent-primary-soft)] border border-primary/30 text-primary font-medium">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent-primary-soft)] border border-primary/30 text-primary font-medium">
                             OpenGraph Public Fallback
                           </span>
                         )}

@@ -124,7 +124,7 @@ export function ProfileView() {
               Identity &amp; Profile
             </h2>
             {user?.emailVerified && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-forest-soft border border-forest/30 text-forest font-mono text-[11px]">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-forest-soft border border-forest/30 text-forest text-[11px] font-medium">
                 <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 Verified Email
               </span>
@@ -178,7 +178,7 @@ export function ProfileView() {
                     type="email"
                     disabled
                     value={user?.email || ""}
-                    className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)]/70 border border-[var(--border-hairline)] font-mono text-[12.5px] text-[var(--text-muted)] cursor-not-allowed select-none"
+                    className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)]/70 border border-[var(--border-hairline)] text-[13px] text-[var(--text-muted)] cursor-not-allowed select-none"
                   />
                 </div>
               </div>

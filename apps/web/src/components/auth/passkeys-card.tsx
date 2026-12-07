@@ -135,7 +135,7 @@ export function PasskeysCard() {
                 <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
                   {pk.name}
                 </div>
-                <div className="font-mono text-[11px] text-[var(--text-muted)]">
+                <div className=" text-[11px] text-[var(--text-muted)]">
                   Added {new Date(pk.createdAt).toLocaleDateString()}
                   {pk.lastUsedAt
                     ? ` • Last used ${new Date(pk.lastUsedAt).toLocaleDateString()}`

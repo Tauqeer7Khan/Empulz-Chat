@@ -114,7 +114,7 @@ export function RoleRequestsTab({ workspaceId }: RoleRequestsTabProps) {
           <div className="flex-1 min-w-[180px] space-y-1">
             <label
               htmlFor="new-role-name"
-              className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+              className="block text-[11px] uppercase text-[var(--text-muted)]"
             >
               Role Name
             </label>
@@ -132,7 +132,7 @@ export function RoleRequestsTab({ workspaceId }: RoleRequestsTabProps) {
           <div className="space-y-1">
             <label
               htmlFor="new-role-color"
-              className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+              className="block text-[11px] uppercase text-[var(--text-muted)]"
             >
               Color
             </label>
@@ -226,9 +226,7 @@ export function RoleRequestsTab({ workspaceId }: RoleRequestsTabProps) {
                         <span className="text-sm font-semibold text-[var(--text-primary)]">
                           {req.userDisplayName}
                         </span>
-                        <span className="text-xs font-mono text-[var(--text-muted)]">
-                          {req.userEmail}
-                        </span>
+                        <span className="text-xs text-[var(--text-muted)]">{req.userEmail}</span>
                         <span
                           className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border border-[var(--border-hairline)] bg-[var(--bg-canvas)]"
                           style={{ color: req.roleColor }}
@@ -243,7 +241,7 @@ export function RoleRequestsTab({ workspaceId }: RoleRequestsTabProps) {
                       {req.reason && (
                         <p className="text-xs text-[var(--text-secondary)]">{req.reason}</p>
                       )}
-                      <p className="text-[11px] font-mono text-[var(--text-muted)]">
+                      <p className="text-[11px] text-[var(--text-muted)]">
                         Requested {formatDate(req.createdAt)}
                       </p>
                     </div>

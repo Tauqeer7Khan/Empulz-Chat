@@ -90,7 +90,7 @@ export function SlashCommandsCard({ workspaceId }: SlashCommandsCardProps) {
         <div className="sm:col-span-3 space-y-1">
           <label
             htmlFor="slash-cmd-name"
-            className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+            className="block text-[11px] uppercase text-[var(--text-muted)]"
           >
             Command
           </label>
@@ -107,7 +107,7 @@ export function SlashCommandsCard({ workspaceId }: SlashCommandsCardProps) {
         <div className="sm:col-span-3 space-y-1">
           <label
             htmlFor="slash-cmd-desc"
-            className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+            className="block text-[11px] uppercase text-[var(--text-muted)]"
           >
             Description
           </label>
@@ -124,7 +124,7 @@ export function SlashCommandsCard({ workspaceId }: SlashCommandsCardProps) {
         <div className="sm:col-span-2 space-y-1">
           <label
             htmlFor="slash-cmd-hint"
-            className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+            className="block text-[11px] uppercase text-[var(--text-muted)]"
           >
             Usage hint
           </label>
@@ -142,7 +142,7 @@ export function SlashCommandsCard({ workspaceId }: SlashCommandsCardProps) {
           <div className="flex-1 space-y-1">
             <label
               htmlFor="slash-cmd-url"
-              className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+              className="block text-[11px] uppercase text-[var(--text-muted)]"
             >
               Webhook URL
             </label>
@@ -169,7 +169,7 @@ export function SlashCommandsCard({ workspaceId }: SlashCommandsCardProps) {
       )}
 
       {createdSecret && (
-        <div className={`${SETTINGS_SUCCESS_BANNER_CLASS} font-mono`}>
+        <div className={`${SETTINGS_SUCCESS_BANNER_CLASS}`}>
           Signing secret (copy once): {createdSecret}
         </div>
       )}

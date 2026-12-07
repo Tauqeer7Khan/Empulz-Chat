@@ -22,7 +22,7 @@ function buildCustomRoleStyle(color: string): CSSProperties {
 /** Compact uppercase badge used in both the members drawer and message headers. */
 export function RolePill({ role, color }: RolePillProps) {
   const baseClass =
-    "px-1.5 py-0.5 rounded font-mono text-[10px] uppercase tracking-wider font-semibold border leading-none";
+    "px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wider font-semibold border leading-none";
 
   if (color) {
     return (

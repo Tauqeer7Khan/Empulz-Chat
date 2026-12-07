@@ -109,7 +109,7 @@ export function AnalyticsDashboard({ workspaceId }: AnalyticsDashboardProps) {
           <div className="text-2xl font-bold text-[var(--text-primary)]">
             {summary.totalMessages.toLocaleString()}
           </div>
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[10.5px] font-mono text-[var(--text-secondary)]">
+          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[10.5px] text-[var(--text-secondary)]">
             <span>{publicTotal} public</span>
             <span>·</span>
             <span>{privateDmTotal} priv/DM</span>
@@ -218,7 +218,7 @@ export function AnalyticsDashboard({ workspaceId }: AnalyticsDashboardProps) {
                 );
               })}
             </div>
-            <div className="flex items-center justify-between text-[10.5px] font-mono text-[var(--text-muted)]">
+            <div className="flex items-center justify-between text-[10.5px] text-[var(--text-muted)]">
               <span>{timeSeries[0]?.date}</span>
               <span>{timeSeries[timeSeries.length - 1]?.date}</span>
             </div>
@@ -239,7 +239,7 @@ export function AnalyticsDashboard({ workspaceId }: AnalyticsDashboardProps) {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-[var(--border-hairline)] text-[11px] font-mono uppercase text-[var(--text-muted)]">
+                <tr className="border-b border-[var(--border-hairline)] text-[11px] uppercase text-[var(--text-muted)]">
                   <th className="py-2.5 px-4">Rank</th>
                   <th className="py-2.5 px-4">Channel</th>
                   <th className="py-2.5 px-4 text-right">Messages</th>
@@ -254,16 +254,14 @@ export function AnalyticsDashboard({ workspaceId }: AnalyticsDashboardProps) {
                       : 0;
                   return (
                     <tr key={ch.channelId} className="hover:bg-[var(--bg-hover)]">
-                      <td className="py-2.5 px-4 font-mono text-xs text-[var(--text-muted)]">
-                        #{idx + 1}
-                      </td>
+                      <td className="py-2.5 px-4 text-xs text-[var(--text-muted)]">#{idx + 1}</td>
                       <td className="py-2.5 px-4 font-medium text-[var(--text-primary)]">
                         #{ch.name}
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono text-xs text-[var(--text-primary)]">
+                      <td className="py-2.5 px-4 text-right text-xs text-[var(--text-primary)]">
                         {ch.messageCount.toLocaleString()}
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono text-xs text-[var(--text-secondary)]">
+                      <td className="py-2.5 px-4 text-right text-xs text-[var(--text-secondary)]">
                         {sharePct}%
                       </td>
                     </tr>

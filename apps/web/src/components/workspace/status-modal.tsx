@@ -192,7 +192,7 @@ export function StatusModal({
           </div>
 
           <div className="space-y-1.5">
-            <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            <p className=" text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
               Quick presets
             </p>
             <div className="flex flex-wrap gap-1.5">
@@ -225,7 +225,7 @@ export function StatusModal({
               id="status-expiry-select"
               value={expiry}
               onChange={(e) => setExpiry(e.target.value as ExpiryOption)}
-              className="px-2.5 py-1.5 rounded-[var(--radius-control)] bg-background border border-[var(--border-hairline)] font-mono text-xs text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              className="px-2.5 py-1.5 rounded-[var(--radius-control)] bg-background border border-[var(--border-hairline)] text-xs text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             >
               <option value="never">Don&apos;t clear</option>
               <option value="30m">30m</option>

@@ -173,7 +173,7 @@ export function ChangePasswordCard() {
             aria-invalid={!!fieldErrors.newPassword}
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            className={authInputClass(!!fieldErrors.newPassword, "font-mono")}
+            className={authInputClass(!!fieldErrors.newPassword, "")}
           />
           <PasswordStrengthMeter password={newPassword} />
           {fieldErrors.newPassword && (
@@ -197,7 +197,7 @@ export function ChangePasswordCard() {
             aria-invalid={!!fieldErrors.confirmPassword}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className={authInputClass(!!fieldErrors.confirmPassword, "font-mono")}
+            className={authInputClass(!!fieldErrors.confirmPassword, "")}
           />
           {fieldErrors.confirmPassword && (
             <p role="alert" className="text-xs text-danger font-medium">

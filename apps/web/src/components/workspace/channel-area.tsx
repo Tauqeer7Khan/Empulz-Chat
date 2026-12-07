@@ -832,7 +832,7 @@ export function ChannelArea({
                         type="button"
                         onClick={toggleDrawer}
                         data-testid="group-dm-member-count"
-                        className="px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+                        className="px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
                       >
                         {groupMembers.length} members
                       </button>
@@ -852,7 +852,7 @@ export function ChannelArea({
                   )}
 
                   {isArchived && (
-                    <span className="px-2 py-0.5 rounded bg-[var(--status-warning-soft)] border border-warning/30 font-mono text-[10.5px] font-medium text-warning shrink-0">
+                    <span className="px-2 py-0.5 rounded bg-[var(--status-warning-soft)] border border-warning/30 text-[10.5px] font-medium text-warning shrink-0">
                       Archived
                     </span>
                   )}
@@ -960,7 +960,7 @@ export function ChannelArea({
                   {pinnedCount > 0 && (
                     <span
                       data-testid="channel-pins-count"
-                      className="font-mono text-[11px] tabular-nums font-semibold"
+                      className=" text-[11px] tabular-nums font-semibold"
                     >
                       {pinnedCount}
                     </span>
@@ -1041,9 +1041,7 @@ export function ChannelArea({
                   ) : (
                     <Users className="h-3.5 w-3.5 text-primary" />
                   )}
-                  <span className="font-mono text-[11px] tabular-nums font-medium">
-                    {memberCount}
-                  </span>
+                  <span className=" text-[11px] tabular-nums font-medium">{memberCount}</span>
                 </button>
 
                 <div className="relative">
@@ -1082,7 +1080,7 @@ export function ChannelArea({
                         {savedMessageIds.size > 0 && (
                           <span
                             data-testid="channel-saved-count"
-                            className="font-mono text-[11px] tabular-nums text-muted"
+                            className=" text-[11px] tabular-nums text-muted"
                           >
                             {savedMessageIds.size}
                           </span>

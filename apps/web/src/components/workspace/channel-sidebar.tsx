@@ -555,7 +555,7 @@ export function ChannelSidebar({
               <span>Mentions &amp; Reactions</span>
             </span>
             {totalMentionCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-mention text-mention-text font-mono text-[10.5px] font-semibold tabular-nums">
+              <span className="px-1.5 py-0.2 rounded-full bg-mention text-mention-text text-[10.5px] font-semibold tabular-nums">
                 {totalMentionCount >= 100 ? "99+" : totalMentionCount}
               </span>
             )}
@@ -645,13 +645,13 @@ export function ChannelSidebar({
                       {ch.isDefault && (
                         <span
                           title="Default workspace channel"
-                          className="px-1 py-0.2 rounded bg-subtle border border-[var(--border-hairline)] font-mono text-[9px] uppercase text-muted shrink-0"
+                          className="px-1 py-0.2 rounded bg-subtle border border-[var(--border-hairline)] text-[9px] uppercase text-muted shrink-0"
                         >
                           DEF
                         </span>
                       )}
                       {isChannelArchived && (
-                        <span className="px-1 py-0.2 rounded bg-[var(--bg-hover)] border border-[var(--border-hairline)] font-mono text-[9px] uppercase text-muted shrink-0">
+                        <span className="px-1 py-0.2 rounded bg-[var(--bg-hover)] border border-[var(--border-hairline)] text-[9px] uppercase text-muted shrink-0">
                           ARCH
                         </span>
                       )}
@@ -659,7 +659,7 @@ export function ChannelSidebar({
                     {mentionCount > 0 ? (
                       <span
                         aria-label={`${mentionCount} unread mentions`}
-                        className="px-1.5 py-0.2 rounded-full bg-mention text-mention-text font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
+                        className="px-1.5 py-0.2 rounded-full bg-mention text-mention-text text-[10px] font-bold leading-4 tabular-nums shrink-0"
                       >
                         {mentionCount >= 100 ? "99+" : mentionCount}
                       </span>
@@ -722,7 +722,7 @@ export function ChannelSidebar({
                             {isCollapsed && catMentions > 0 && (
                               <span
                                 data-testid={`category-mention-badge-${cat.id}`}
-                                className="ml-1 px-1.5 py-0.2 rounded-full bg-mention text-mention-text font-mono text-[10px] font-bold tabular-nums"
+                                className="ml-1 px-1.5 py-0.2 rounded-full bg-mention text-mention-text text-[10px] font-bold tabular-nums"
                               >
                                 {catMentions >= 100 ? "99+" : catMentions}
                               </span>
@@ -874,7 +874,7 @@ export function ChannelSidebar({
                               {meetingUnreadMention && (
                                 <span
                                   aria-hidden="true"
-                                  className="px-1.5 py-0.2 rounded-full bg-mention text-mention-text font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
+                                  className="px-1.5 py-0.2 rounded-full bg-mention text-mention-text text-[10px] font-bold leading-4 tabular-nums shrink-0"
                                 >
                                   1
                                 </span>
@@ -983,7 +983,7 @@ export function ChannelSidebar({
                                   <Users className="h-3 w-3" />
                                 </span>
                                 {dm.members && dm.members.length > 0 && (
-                                  <span className="ml-0.5 px-1 rounded bg-surface border border-[var(--border-hairline)] font-mono text-[9px] text-muted">
+                                  <span className="ml-0.5 px-1 rounded bg-surface border border-[var(--border-hairline)] text-[9px] text-muted">
                                     {dm.members.length}
                                   </span>
                                 )}
@@ -1019,7 +1019,7 @@ export function ChannelSidebar({
                           {mentionCount > 0 ? (
                             <span
                               aria-label={`${mentionCount} unread mentions`}
-                              className="px-1.5 py-0.2 rounded-full bg-mention text-mention-text font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
+                              className="px-1.5 py-0.2 rounded-full bg-mention text-mention-text text-[10px] font-bold leading-4 tabular-nums shrink-0"
                             >
                               {mentionCount >= 100 ? "99+" : mentionCount}
                             </span>
@@ -1288,7 +1288,7 @@ export function ChannelSidebar({
                 aria-label="Toggle microphone"
                 aria-disabled="true"
                 title="Voice and video calls coming soon"
-                className="w-6 h-6 rounded-lg text-[var(--text-secondary)] opacity-50 cursor-not-allowed flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                className="w-[22px] h-[22px] p-1 rounded-md text-[var(--text-secondary)] opacity-50 cursor-not-allowed flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
                 <Mic className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -1297,7 +1297,7 @@ export function ChannelSidebar({
                 aria-label="Toggle headphones"
                 aria-disabled="true"
                 title="Voice and video calls coming soon"
-                className="w-6 h-6 rounded-lg text-[var(--text-secondary)] opacity-50 cursor-not-allowed flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                className="w-[22px] h-[22px] p-1 rounded-md text-[var(--text-secondary)] opacity-50 cursor-not-allowed flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
                 <Headphones className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -1306,7 +1306,7 @@ export function ChannelSidebar({
                 aria-label="Mute all notifications"
                 aria-disabled="true"
                 title="Voice and video calls coming soon"
-                className="w-6 h-6 rounded-lg text-[var(--text-secondary)] opacity-50 cursor-not-allowed flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                className="hidden w-[22px] h-[22px] p-1 rounded-md text-[var(--text-secondary)] opacity-50 cursor-not-allowed items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
                 <Bell className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -1314,7 +1314,7 @@ export function ChannelSidebar({
                 to="/settings/profile"
                 aria-label="Profile and session settings"
                 title="Profile & Active Sessions"
-                className="w-6 h-6 rounded-lg text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
+                className="w-[22px] h-[22px] p-1 rounded-md text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
               >
                 <Settings className="w-3.5 h-3.5" />
               </Link>

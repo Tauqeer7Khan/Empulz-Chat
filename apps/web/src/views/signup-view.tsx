@@ -183,7 +183,7 @@ export function SignupView() {
                 aria-describedby={fieldErrors.password ? "password-error" : undefined}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className={authInputClass(!!fieldErrors.password, "pr-10 font-mono")}
+                className={authInputClass(!!fieldErrors.password, "pr-10")}
                 placeholder="••••••••••"
               />
               <button

@@ -136,7 +136,7 @@ export function ResetPasswordView() {
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="At least 10 characters"
-                  className={authInputClass(Boolean(fieldErrors.newPassword), "pr-10 font-mono")}
+                  className={authInputClass(Boolean(fieldErrors.newPassword), "pr-10")}
                 />
                 <button
                   type="button"
@@ -171,7 +171,7 @@ export function ResetPasswordView() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter your new password"
-                className={authInputClass(Boolean(fieldErrors.confirm), "font-mono")}
+                className={authInputClass(Boolean(fieldErrors.confirm), "")}
               />
               {fieldErrors.confirm && (
                 <p id="confirm-password-error" role="alert" className={AUTH_ERROR_CLASS}>

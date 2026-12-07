@@ -162,14 +162,14 @@ export function WebhooksSettingsTab({ workspaceId, channels }: WebhooksSettingsT
                     <span className="text-sm font-semibold text-[var(--text-primary)]">
                       {wh.name}
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] border border-primary/20 font-mono text-[11px] text-primary">
+                    <span className="px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] border border-primary/20 text-[11px] text-primary">
                       #{channelNameById.get(wh.channelId) ?? "channel"}
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-muted)]">
+                    <span className="px-2 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-muted)]">
                       {wh.tokenPrefix}…
                     </span>
                   </div>
-                  <div className="text-[11px] font-mono text-[var(--text-muted)]">
+                  <div className="text-[11px] text-[var(--text-muted)]">
                     {wh.lastUsedAt
                       ? `Last used ${new Date(wh.lastUsedAt).toLocaleString()}`
                       : "Never used"}
@@ -183,7 +183,7 @@ export function WebhooksSettingsTab({ workspaceId, channels }: WebhooksSettingsT
                     aria-checked={wh.isActive}
                     aria-label={`Toggle ${wh.name}`}
                     onClick={() => toggleMutation.mutate({ id: wh.id, isActive: !wh.isActive })}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold border cursor-pointer transition-colors ${
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition-colors ${
                       wh.isActive
                         ? "bg-forest-soft border-forest/30 text-forest"
                         : "bg-[var(--bg-canvas)] border-[var(--border-hairline)] text-[var(--text-muted)]"

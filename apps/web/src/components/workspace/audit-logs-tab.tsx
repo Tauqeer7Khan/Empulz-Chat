@@ -69,13 +69,13 @@ export function AuditLogsTab({ workspaceId }: AuditLogsTabProps) {
         </div>
 
         <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-          <span className="font-mono uppercase text-[11px]">Filter action</span>
+          <span className=" uppercase text-[11px]">Filter action</span>
           <select
             aria-label="Filter audit logs by action"
             data-testid="audit-action-filter"
             value={actionFilter}
             onChange={(e) => setActionFilter(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
           >
             <option value="">All actions</option>
             {WORKSPACE_AUDIT_ACTIONS.map((action) => (
@@ -118,7 +118,7 @@ export function AuditLogsTab({ workspaceId }: AuditLogsTabProps) {
               data-testid="audit-logs-table"
             >
               <thead>
-                <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)] font-mono text-[11px] uppercase text-[var(--text-muted)]">
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)] text-[11px] uppercase text-[var(--text-muted)]">
                   <th className="py-3 px-4">Timestamp</th>
                   <th className="py-3 px-4">Actor</th>
                   <th className="py-3 px-4">Action</th>
@@ -127,7 +127,7 @@ export function AuditLogsTab({ workspaceId }: AuditLogsTabProps) {
                   <th className="py-3 px-4">Event Hash</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--border-hairline)] font-mono">
+              <tbody className="divide-y divide-[var(--border-hairline)]">
                 {logs.map((entry) => {
                   const resourceLabel = entry.resourceType
                     ? entry.resourceId

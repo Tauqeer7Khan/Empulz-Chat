@@ -161,7 +161,7 @@ export function TwoFactorCard() {
           </p>
         </div>
         <span
-          className={`px-2 py-0.5 rounded-full font-mono text-[11px] font-semibold ${
+          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
             status?.totpEnabled
               ? "bg-forest-soft text-forest border border-forest/30"
               : "bg-[var(--bg-elevated)] text-[var(--text-muted)] border border-[var(--border-hairline)]"
@@ -178,7 +178,7 @@ export function TwoFactorCard() {
       {status?.totpEnabled && (
         <div className="text-xs text-[var(--text-secondary)]">
           Unused recovery codes remaining:{" "}
-          <span className="font-mono font-semibold text-[var(--text-primary)]">
+          <span className="font-semibold text-[var(--text-primary)] tabular-nums">
             {status.recoveryCodesRemaining}
           </span>
         </div>

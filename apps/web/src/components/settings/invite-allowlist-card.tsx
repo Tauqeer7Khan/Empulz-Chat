@@ -101,7 +101,7 @@ export function InviteAllowlistCard({ workspaceId }: InviteAllowlistCardProps) {
           {entries.map((entry) => (
             <span
               key={entry.id}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-xs text-[var(--text-primary)]"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)]"
             >
               {entry.domainOrEmail}
               <button

@@ -221,7 +221,7 @@ export function SecurityAccessLogsCard() {
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-[var(--text-muted)] font-mono truncate">
+                        <div className="text-[11px] text-[var(--text-muted)] truncate">
                           {s.ipAddress ?? "Unknown IP"} • Last active{" "}
                           {new Date(s.lastActiveAt).toLocaleString()}
                         </div>

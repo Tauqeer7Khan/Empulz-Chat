@@ -110,7 +110,7 @@ export function DomainRulesCard({ workspaceId }: DomainRulesCardProps) {
         <div className="sm:col-span-5 space-y-1">
           <label
             htmlFor="domain-rule-input"
-            className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+            className="block text-[11px] uppercase text-[var(--text-muted)]"
           >
             Domain
           </label>
@@ -127,7 +127,7 @@ export function DomainRulesCard({ workspaceId }: DomainRulesCardProps) {
         <div className="sm:col-span-4 space-y-1">
           <label
             htmlFor="domain-rule-role"
-            className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+            className="block text-[11px] uppercase text-[var(--text-muted)]"
           >
             Default role
           </label>
@@ -188,7 +188,7 @@ export function DomainRulesCard({ workspaceId }: DomainRulesCardProps) {
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-sm font-medium text-[var(--text-primary)]">
+                  <span className=" text-sm font-medium text-[var(--text-primary)]">
                     @{rule.domain}
                   </span>
                   <span className="text-[11px] px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">

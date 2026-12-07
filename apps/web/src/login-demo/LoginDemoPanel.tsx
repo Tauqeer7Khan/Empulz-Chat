@@ -82,7 +82,7 @@ export function LoginDemoPanel() {
     <section aria-label="Test Login" className="space-y-3 pt-1">
       <div className="flex items-center gap-3 select-none">
         <div className="flex-1 h-px bg-[var(--border-hairline)]" />
-        <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+        <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
           OR
         </span>
         <div className="flex-1 h-px bg-[var(--border-hairline)]" />

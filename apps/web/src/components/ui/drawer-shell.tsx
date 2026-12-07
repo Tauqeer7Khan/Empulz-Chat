@@ -48,7 +48,7 @@ export function DrawerShell({
               {titleBadge}
             </div>
             {subtitle && (
-              <p className="font-mono text-[11px] text-[var(--text-muted)] truncate">{subtitle}</p>
+              <p className=" text-[11px] text-[var(--text-muted)] truncate">{subtitle}</p>
             )}
           </div>
         </div>

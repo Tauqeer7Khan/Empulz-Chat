@@ -171,7 +171,7 @@ export function PushNotificationsCard() {
             </h2>
             <span
               data-testid="push-status-badge"
-              className={`rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium ${statusBadgeClass}`}
+              className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass}`}
             >
               {statusLabel}
             </span>

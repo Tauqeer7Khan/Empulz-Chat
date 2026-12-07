@@ -80,7 +80,7 @@ export function GoogleDriveUnfurlCard({ unfurl }: { unfurl: MessageUnfurlDto }) 
             </span>
 
             <span
-              className={`px-2 py-0.5 rounded-full font-mono text-[10.5px] border truncate max-w-[260px] ${presentation.badge}`}
+              className={`px-2 py-0.5 rounded-full text-[10.5px] border truncate max-w-[260px] ${presentation.badge}`}
               title={mimeBadge}
             >
               {mimeBadge}

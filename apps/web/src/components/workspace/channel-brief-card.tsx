@@ -202,7 +202,7 @@ export function ChannelBriefCard({
               placeholder={
                 "• Daily standup at 10:00 AM\n• PR reviews must follow the team checklist"
               }
-              className="w-full px-3 py-2 rounded-[var(--radius-control)] bg-background border border-[var(--border-hairline)] text-xs text-text font-mono focus:outline-none focus:ring-2 focus:ring-focus-ring"
+              className="w-full px-3 py-2 rounded-[var(--radius-control)] bg-background border border-[var(--border-hairline)] text-xs text-text focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
 
             {error && (

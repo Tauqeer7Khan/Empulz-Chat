@@ -111,7 +111,7 @@ export function OnboardingChecklistCard({ workspaceId }: OnboardingChecklistCard
                   className="text-primary transition-all duration-300"
                 />
               </svg>
-              <span className="absolute text-[9.5px] font-mono font-semibold text-[var(--text-primary)]">
+              <span className="absolute text-[9.5px] font-semibold text-[var(--text-primary)]">
                 {percent}%
               </span>
             </div>

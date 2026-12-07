@@ -541,18 +541,18 @@ export function WorkspaceShell() {
                       >
                         <div className="min-w-0 space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-mono text-xs text-primary font-semibold">
+                            <span className=" text-xs text-primary font-semibold">
                               {channelLabel}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-[var(--accent-primary-soft)] text-primary font-mono text-[11px] font-bold tabular-nums">
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--accent-primary-soft)] text-primary text-[11px] font-bold tabular-nums">
                               {item.unreadCount} unread
                             </span>
                             {item.mentionCount > 0 && (
-                              <span className="px-2 py-0.5 rounded-full bg-danger text-danger-foreground font-mono text-[11px] font-bold tabular-nums">
+                              <span className="px-2 py-0.5 rounded-full bg-danger text-danger-foreground text-[11px] font-bold tabular-nums">
                                 @{item.mentionCount}
                               </span>
                             )}
-                            <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                            <span className=" text-[11px] text-[var(--text-muted)]">
                               {new Date(item.latestCreatedAt).toLocaleTimeString([], {
                                 hour: "2-digit",
                                 minute: "2-digit",
@@ -667,7 +667,7 @@ export function WorkspaceShell() {
                       >
                         <div className="min-w-0 space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-mono text-xs text-warning font-semibold">
+                            <span className=" text-xs text-warning font-semibold">
                               {channelLabel}
                             </span>
                             <span className="text-xs font-semibold text-[var(--text-primary)]">
@@ -678,7 +678,7 @@ export function WorkspaceShell() {
                                 ? `reacted ${item.emoji ?? ""}`
                                 : "mentioned you"}
                             </span>
-                            <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                            <span className=" text-[11px] text-[var(--text-muted)]">
                               {new Date(item.occurredAt).toLocaleTimeString([], {
                                 hour: "2-digit",
                                 minute: "2-digit",

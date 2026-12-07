@@ -1713,7 +1713,7 @@ export function MessageComposer({
             )}
           </div>
           {attachmentNotice && (
-            <div className="mb-2 text-[11px] font-mono text-danger" role="status">
+            <div className="mb-2 text-[11px] text-danger" role="status">
               {attachmentNotice}
             </div>
           )}
@@ -1743,10 +1743,10 @@ export function MessageComposer({
                       <FileText className="h-4 w-4 text-primary shrink-0" />
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="truncate font-mono text-[11.5px] font-medium text-[var(--text-primary)]">
+                      <div className="truncate text-[11.5px] font-medium text-[var(--text-primary)]">
                         {item.fileName}
                       </div>
-                      <div className="truncate font-mono text-[10px] text-[var(--text-muted)]">
+                      <div className="truncate text-[10.5px] text-[var(--text-muted)]">
                         {item.status === "error"
                           ? (item.error ?? "Upload failed")
                           : formatBytes(item.fileSize)}
@@ -1804,7 +1804,7 @@ export function MessageComposer({
             <div
               role="status"
               data-testid="slow-mode-banner"
-              className="mb-2 text-[11.5px] font-mono text-warning"
+              className="mb-2 text-[11.5px] text-warning"
             >
               ⏳ Slow mode is active. You can send another message in {cooldownSeconds}s
             </div>
@@ -1932,7 +1932,7 @@ export function MessageComposer({
             </div>
           )}
           <div className="flex items-center justify-between gap-2 pt-2 mt-1 flex-nowrap min-w-0">
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 aria-label="Attach files"
@@ -1940,7 +1940,7 @@ export function MessageComposer({
                 data-testid="attachment-button"
                 disabled={!workspaceId || pendingAttachments.length >= MAX_ATTACHMENTS_PER_MESSAGE}
                 onClick={() => fileInputRef.current?.click()}
-                className="relative w-8 h-8 rounded-full bg-subtle hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-text flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
+                className="relative w-8 h-8 rounded-full bg-transparent hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-hover)] text-muted hover:text-text flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
               >
                 <Paperclip className="h-4 w-4" />
                 {pendingAttachments.length > 0 && (
@@ -1952,12 +1952,17 @@ export function MessageComposer({
               <button
                 type="button"
                 aria-label="Insert emoji"
+                aria-expanded={emojiPickerOpen}
                 title="Insert emoji"
                 onClick={() => {
                   setGifPickerOpen(false);
                   setEmojiPickerOpen((o) => !o);
                 }}
-                className="w-8 h-8 rounded-full bg-subtle hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-text flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
+                className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0 ${
+                  emojiPickerOpen
+                    ? "bg-subtle text-text"
+                    : "bg-transparent hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-hover)] text-muted hover:text-text"
+                }`}
               >
                 <Smile className="h-4 w-4" />
               </button>
@@ -1965,12 +1970,17 @@ export function MessageComposer({
                 <button
                   type="button"
                   aria-label="Insert GIF"
+                  aria-expanded={gifPickerOpen}
                   title="Insert GIF"
                   onClick={() => {
                     setEmojiPickerOpen(false);
                     setGifPickerOpen((o) => !o);
                   }}
-                  className="px-2.5 h-8 rounded-full bg-subtle hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-text font-mono text-[12px] font-medium flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
+                  className={`px-2.5 h-8 rounded-full text-[12px] font-semibold flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0 ${
+                    gifPickerOpen
+                      ? "bg-subtle text-text"
+                      : "bg-transparent hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-hover)] text-muted hover:text-text"
+                  }`}
                 >
                   GIF
                 </button>
@@ -1980,7 +1990,7 @@ export function MessageComposer({
                 aria-label="Mention someone"
                 title="Mention (@user, @channel, @here)"
                 onClick={triggerMentionAutocomplete}
-                className="w-8 h-8 rounded-full bg-subtle hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-text flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
+                className="w-8 h-8 rounded-full bg-transparent hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-hover)] text-muted hover:text-text flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
               >
                 <AtSign className="h-4 w-4" />
               </button>
@@ -1988,12 +1998,13 @@ export function MessageComposer({
                 <button
                   type="button"
                   aria-label="Create Poll"
+                  aria-expanded={pollOpen}
                   title="Create Poll"
                   onClick={() => setPollOpen((o) => !o)}
                   className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0 ${
                     pollOpen
-                      ? "bg-[var(--accent-primary-soft)] text-primary"
-                      : "bg-subtle hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-text"
+                      ? "bg-subtle text-text"
+                      : "bg-transparent hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-hover)] text-muted hover:text-text"
                   }`}
                 >
                   <BarChart3 className="h-4 w-4" />
@@ -2010,7 +2021,9 @@ export function MessageComposer({
                 className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0 ${
                   isOneTimeView || ephemeralTtlSeconds
                     ? "bg-[var(--accent-primary-soft)] text-primary"
-                    : "bg-subtle hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-text"
+                    : privacyPopoverOpen
+                      ? "bg-subtle text-text"
+                      : "bg-transparent hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-hover)] text-muted hover:text-text"
                 }`}
               >
                 <Lock className="h-4 w-4" />
@@ -2028,7 +2041,7 @@ export function MessageComposer({
                 </span>
               ) : (
                 <span className="hidden md:inline text-[12px] text-muted">
-                  <kbd className="font-mono">Enter</kbd> to send
+                  <kbd className="font-sans">Enter</kbd> to send
                 </span>
               )}
               <div className="flex items-center gap-1 shrink-0">
@@ -2038,7 +2051,7 @@ export function MessageComposer({
                   title="Send message"
                   disabled={!canSend}
                   onClick={handleSubmit}
-                  className="w-9 h-9 rounded-full bg-primary hover:bg-primary-hover text-primary-foreground shadow-sm flex items-center justify-center transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
+                  className="w-9 h-9 rounded-full bg-primary hover:bg-primary-hover text-primary-foreground shadow-sm flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 disabled:hover:bg-primary disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
                 >
                   {hasUploadingAttachment ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -2051,10 +2064,15 @@ export function MessageComposer({
                     ref={scheduleButtonRef}
                     type="button"
                     aria-label="Send options"
+                    aria-expanded={scheduleMenuOpen}
                     title="Schedule message"
                     disabled={!canSend}
                     onClick={() => setScheduleMenuOpen((o) => !o)}
-                    className="w-7 h-8 rounded-full bg-subtle hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-text flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
+                    className={`w-7 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0 ${
+                      scheduleMenuOpen
+                        ? "bg-subtle text-text"
+                        : "bg-transparent hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] active:bg-[var(--bg-hover)] text-muted hover:text-text"
+                    }`}
                   >
                     <ChevronDown className="h-3.5 w-3.5" />
                   </button>
@@ -2162,7 +2180,7 @@ export function MessageComposer({
               </span>
             )}
             <span className="hidden sm:inline">
-              <kbd className="font-mono">Shift + Enter</kbd> for new line
+              <kbd className="font-sans">Shift + Enter</kbd> for new line
             </span>
           </div>
         </div>

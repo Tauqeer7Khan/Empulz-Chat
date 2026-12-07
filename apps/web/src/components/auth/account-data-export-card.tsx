@@ -168,7 +168,7 @@ export function AccountDataExportCard() {
                 <BadgeIcon className={`h-3.5 w-3.5 ${badge.spin ? "animate-spin" : ""}`} />
                 <span>{badge.label}</span>
               </span>
-              <span className="text-[11px] font-mono text-[var(--text-muted)]">
+              <span className="text-[11px] text-[var(--text-muted)]">
                 Requested {formatExportDate(job.createdAt)}
               </span>
             </div>
@@ -198,9 +198,7 @@ export function AccountDataExportCard() {
         )}
 
         {!job && !statusQuery.isLoading && (
-          <p className="text-xs font-mono text-[var(--text-muted)]">
-            No data export requested yet.
-          </p>
+          <p className="text-xs text-[var(--text-muted)]">No data export requested yet.</p>
         )}
 
         <div className="pt-1 flex justify-end">

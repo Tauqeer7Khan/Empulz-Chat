@@ -339,7 +339,7 @@ export function ChannelCanvasDrawer({
       title="Canvas"
       titleBadge={
         version > 0 ? (
-          <span className="px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[10px] text-[var(--text-muted)]">
+          <span className="px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[10px] text-[var(--text-muted)]">
             v{version}
           </span>
         ) : undefined
@@ -451,7 +451,7 @@ export function ChannelCanvasDrawer({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="font-mono text-[11px] font-semibold text-primary">
+                      <span className=" text-[11px] font-semibold text-primary">
                         v{item.version}
                       </span>
                       <span className="text-[11px] text-[var(--text-primary)] font-medium truncate">
