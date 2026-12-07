@@ -224,6 +224,8 @@ export function PasswordStrengthMeter({ password }: PasswordStrengthMeterProps) 
 export const AUTH_LABEL_CLASS =
   "block text-xs font-mono uppercase tracking-wider text-[var(--text-muted)]";
 
+export const AUTH_ERROR_CLASS = "text-xs text-danger font-medium mt-1";
+
 export function authInputClass(hasError?: boolean, extra = "") {
   return `w-full px-3 py-2 rounded-[var(--radius-control)] bg-background border text-sm text-text placeholder:text-muted transition-colors focus:outline-none focus-visible:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-focus-ring/30 ${
     hasError

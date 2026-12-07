@@ -1,8 +1,9 @@
 import React, { useState, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { startAuthentication } from "@simplewebauthn/browser";
-import { Eye, Fingerprint, EyeOff, Loader2 } from "lucide-react";
+import { Eye, Fingerprint, EyeOff } from "lucide-react";
 import { loginSchema } from "@empulz/shared";
+import { Button } from "../components/ui/button";
 import { useAuthStore, type AuthUser } from "../stores/auth";
 import { apiClient, ApiError } from "../lib/api-client";
 import { cancelAccountDeletion } from "../lib/auth-api";
@@ -10,6 +11,7 @@ import { formatAuthErrorMessage, type FormattedAuthError } from "../lib/error-fo
 import { sanitizeNext } from "../components/route-guards";
 import { LoginDemoPanel } from "../login-demo/LoginDemoPanel"; // LOGIN-DEMO (removable)
 import {
+  AUTH_ERROR_CLASS,
   AUTH_LABEL_CLASS,
   AuthAlertBanner,
   AuthBrandHeader,
@@ -248,21 +250,14 @@ export function LoginView() {
               </button>
             </div>
 
-            <button
+            <Button
               type="submit"
-              disabled={isSubmitting}
+              isLoading={isSubmitting}
               aria-busy={isSubmitting}
-              className="w-full py-2.5 px-4 rounded-[var(--radius-control)] bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-sm shadow-[var(--shadow-sm)] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 font-semibold"
             >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Verifying...</span>
-                </>
-              ) : (
-                <span>Verify</span>
-              )}
-            </button>
+              {isSubmitting ? "Verifying..." : "Verify"}
+            </Button>
           </form>
         ) : (
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
@@ -305,7 +300,7 @@ export function LoginView() {
                 placeholder="you@example.com"
               />
               {fieldErrors.email && (
-                <p id="email-error" role="alert" className="text-xs text-danger font-medium mt-1">
+                <p id="email-error" role="alert" className={AUTH_ERROR_CLASS}>
                   {fieldErrors.email}
                 </p>
               )}
@@ -349,32 +344,21 @@ export function LoginView() {
                 </button>
               </div>
               {fieldErrors.password && (
-                <p
-                  id="password-error"
-                  role="alert"
-                  className="text-xs text-danger font-medium mt-1"
-                >
+                <p id="password-error" role="alert" className={AUTH_ERROR_CLASS}>
                   {fieldErrors.password}
                 </p>
               )}
             </div>
 
             {/* Submit Button */}
-            <button
+            <Button
               type="submit"
-              disabled={isSubmitting}
+              isLoading={isSubmitting}
               aria-busy={isSubmitting}
-              className="w-full mt-2 py-2.5 px-4 rounded-[var(--radius-control)] bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-sm shadow-[var(--shadow-sm)] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full mt-2 py-2.5 font-semibold"
             >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Signing in...</span>
-                </>
-              ) : (
-                <span>Sign In</span>
-              )}
-            </button>
+              {isSubmitting ? "Signing in..." : "Sign In"}
+            </Button>
 
             <button
               type="button"

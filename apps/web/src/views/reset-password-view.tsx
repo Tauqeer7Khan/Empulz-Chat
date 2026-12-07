@@ -1,11 +1,13 @@
 import React, { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { resetPasswordConfirmSchema } from "@empulz/shared";
-import { CheckCircle2, Eye, EyeOff, Loader2, XCircle } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, XCircle } from "lucide-react";
+import { Button } from "../components/ui/button";
 import { confirmPasswordReset } from "../lib/auth-api";
 import { formatAuthErrorMessage } from "../lib/error-formatter";
 import { useAuthStore } from "../stores/auth";
 import {
+  AUTH_ERROR_CLASS,
   AUTH_LABEL_CLASS,
   AuthAlertBanner,
   AuthBrandHeader,
@@ -147,7 +149,7 @@ export function ResetPasswordView() {
               </div>
               <PasswordStrengthMeter password={newPassword} />
               {fieldErrors.newPassword && (
-                <p id="new-password-error" role="alert" className="text-xs text-danger font-medium">
+                <p id="new-password-error" role="alert" className={AUTH_ERROR_CLASS}>
                   {fieldErrors.newPassword}
                 </p>
               )}
@@ -172,31 +174,20 @@ export function ResetPasswordView() {
                 className={authInputClass(Boolean(fieldErrors.confirm), "font-mono")}
               />
               {fieldErrors.confirm && (
-                <p
-                  id="confirm-password-error"
-                  role="alert"
-                  className="text-xs text-danger font-medium"
-                >
+                <p id="confirm-password-error" role="alert" className={AUTH_ERROR_CLASS}>
                   {fieldErrors.confirm}
                 </p>
               )}
             </div>
 
-            <button
+            <Button
               type="submit"
-              disabled={isSubmitting}
+              isLoading={isSubmitting}
               aria-busy={isSubmitting}
-              className="w-full py-2.5 px-4 rounded-[var(--radius-control)] bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-sm shadow-[var(--shadow-sm)] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 font-semibold"
             >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Resetting password...</span>
-                </>
-              ) : (
-                <span>Reset Password</span>
-              )}
-            </button>
+              {isSubmitting ? "Resetting password..." : "Reset Password"}
+            </Button>
           </form>
         )}
       </AuthCard>

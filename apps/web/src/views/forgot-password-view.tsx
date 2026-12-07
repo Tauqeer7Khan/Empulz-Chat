@@ -1,10 +1,12 @@
 import React, { useRef, useState } from "react";
 import { Link } from "react-router";
 import { forgotPasswordRequestSchema } from "@empulz/shared";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
+import { Button } from "../components/ui/button";
 import { requestPasswordReset } from "../lib/auth-api";
 import { formatAuthErrorMessage } from "../lib/error-formatter";
 import {
+  AUTH_ERROR_CLASS,
   AUTH_LABEL_CLASS,
   AuthAlertBanner,
   AuthBrandHeader,
@@ -93,27 +95,20 @@ export function ForgotPasswordView() {
                 className={authInputClass(Boolean(fieldError))}
               />
               {fieldError && (
-                <p id="reset-email-error" role="alert" className="text-xs text-danger font-medium">
+                <p id="reset-email-error" role="alert" className={AUTH_ERROR_CLASS}>
                   {fieldError}
                 </p>
               )}
             </div>
 
-            <button
+            <Button
               type="submit"
-              disabled={isSubmitting}
+              isLoading={isSubmitting}
               aria-busy={isSubmitting}
-              className="w-full py-2.5 px-4 rounded-[var(--radius-control)] bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-sm shadow-[var(--shadow-sm)] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 font-semibold"
             >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Sending reset link...</span>
-                </>
-              ) : (
-                <span>Send Reset Link</span>
-              )}
-            </button>
+              {isSubmitting ? "Sending reset link..." : "Send Reset Link"}
+            </Button>
 
             <div className="text-center pt-2 border-t border-[var(--border-hairline)] text-xs text-muted">
               <Link

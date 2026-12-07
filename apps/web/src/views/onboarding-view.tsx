@@ -13,6 +13,7 @@ import {
   workspaceKeys,
 } from "../lib/workspace-api";
 import {
+  AUTH_ERROR_CLASS,
   AUTH_LABEL_CLASS,
   AuthAlertBanner,
   AuthBrandHeader,
@@ -149,11 +150,7 @@ export function OnboardingView() {
                   className={authInputClass(!!createError)}
                 />
                 {createError && (
-                  <p
-                    id="onboarding-create-error"
-                    role="alert"
-                    className="text-xs text-danger font-medium"
-                  >
+                  <p id="onboarding-create-error" role="alert" className={AUTH_ERROR_CLASS}>
                     {createError}
                   </p>
                 )}
@@ -208,11 +205,7 @@ export function OnboardingView() {
                   className={authInputClass(!!joinError, "font-mono text-xs")}
                 />
                 {joinError && !joinError.toLowerCase().includes("too many attempts") && (
-                  <p
-                    id="onboarding-join-error"
-                    role="alert"
-                    className="text-xs text-danger font-medium"
-                  >
+                  <p id="onboarding-join-error" role="alert" className={AUTH_ERROR_CLASS}>
                     {joinError}
                   </p>
                 )}
