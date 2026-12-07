@@ -790,7 +790,7 @@ export function WorkspaceShell() {
               }}
               className="fixed inset-0 z-30 bg-black/50 lg:hidden cursor-pointer"
             />
-            <div className="fixed inset-0 sm:left-auto sm:w-[380px] z-40 responsive-drawer-transition lg:static lg:z-auto lg:w-[380px] shrink-0 h-full bg-[var(--bg-sidebar)] flex flex-col overflow-hidden [&>aside]:w-full [&>aside]:flex-1 [&>aside]:h-full pt-[var(--safe-top)] pb-[var(--safe-bottom)] lg:pt-0 lg:pb-0">
+            <div className="fixed inset-x-0 bottom-0 max-h-[82vh] rounded-t-[var(--radius-modal)] sm:left-auto sm:w-[396px] z-40 responsive-drawer-transition lg:static lg:z-auto lg:w-[396px] lg:max-h-none lg:rounded-none shrink-0 h-full bg-surface flex flex-col overflow-hidden [&>aside]:w-full [&>aside]:flex-1 [&>aside]:h-full pt-[var(--safe-top)] pb-[var(--safe-bottom)] lg:pt-0 lg:pb-0">
               {drawerOpen && (
                 <ChannelMembersDrawer
                   workspaceId={workspaceId}

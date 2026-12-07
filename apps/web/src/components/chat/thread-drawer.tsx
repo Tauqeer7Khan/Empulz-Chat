@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, MessageSquare, RefreshCw, X } from "lucide-react";
+import { Loader2, MessageSquare, RefreshCw } from "lucide-react";
 import { Button } from "../ui/button";
+import { DrawerShell } from "../ui/drawer-shell";
 import { ApiError } from "../../lib/api-client";
 import type { MentionTarget } from "../../lib/markdown-lite";
 import {
@@ -288,35 +289,20 @@ export function ThreadDrawer({
   const replyCount = parentMessage?.replyCount ?? replies.filter((r) => !r.optimisticStatus).length;
 
   return (
-    <aside
-      aria-label="Thread drawer"
-      data-testid="thread-drawer"
-      className="w-full sm:w-[380px] shrink-0 h-full border-l border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col min-h-0"
+    <DrawerShell
+      ariaLabel="Thread drawer"
+      testId="thread-drawer"
+      icon={<MessageSquare className="h-4 w-4 text-primary shrink-0" />}
+      title="Thread"
+      subtitle={!isDm ? `#${channel.name}` : undefined}
+      closeAriaLabel="Close thread"
+      onClose={onClose}
+      scrollable={false}
     >
-      {/* Sticky 52px Header */}
-      <div className="h-[52px] border-b border-[var(--border-hairline)] flex items-center justify-between px-4 shrink-0 sticky top-0 z-10 bg-[var(--bg-sidebar)]">
-        <div className="flex items-center gap-2 min-w-0">
-          <MessageSquare className="h-4 w-4 text-indigo-400 shrink-0" />
-          <div className="min-w-0">
-            <h2 className="font-semibold text-[13.5px] text-[var(--text-primary)] leading-tight">
-              Thread
-            </h2>
-            {!isDm && (
-              <p className="font-mono text-[11px] text-[var(--text-muted)] truncate">
-                #{channel.name}
-              </p>
-            )}
-          </div>
-        </div>
-        <Button variant="ghost" size="icon" aria-label="Close thread" onClick={onClose}>
-          <X className="h-4 w-4" />
-        </Button>
-      </div>
-
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {threadQuery.isLoading ? (
           <div role="status" className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400" />
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
             Loading thread...
           </div>
         ) : threadQuery.isError || !parentMessage ? (
@@ -340,7 +326,7 @@ export function ThreadDrawer({
               className="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-1.5"
             >
               <div className="flex items-start gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 flex items-center justify-center text-xs font-bold shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-[var(--accent-primary-soft)] border border-primary/30 text-primary flex items-center justify-center text-xs font-bold shrink-0">
                   {getInitials(parentMessage.author.displayName)}
                 </div>
                 <div className="min-w-0 flex-1 space-y-1">
@@ -401,7 +387,7 @@ export function ThreadDrawer({
                           </span>
                         </div>
                       ) : (
-                        <div className="w-7 h-7 rounded-md bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">
+                        <div className="w-7 h-7 rounded-md bg-[var(--accent-primary-soft)] border border-primary/30 text-primary flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5">
                           {getInitials(reply.author.displayName)}
                         </div>
                       )}
@@ -416,9 +402,7 @@ export function ThreadDrawer({
                               {formatTimestamp(reply.createdAt)}
                             </span>
                             {isPending && (
-                              <span className="font-mono text-[11px] text-indigo-400">
-                                Sending...
-                              </span>
+                              <span className="font-mono text-[11px] text-primary">Sending...</span>
                             )}
                           </div>
                         )}
@@ -434,10 +418,10 @@ export function ThreadDrawer({
                           />
                         )}
                         {grouped && isPending && (
-                          <div className="font-mono text-[11px] text-indigo-400">Sending...</div>
+                          <div className="font-mono text-[11px] text-primary">Sending...</div>
                         )}
                         {isFailed && reply.clientMsgId && (
-                          <div className="flex items-center gap-2 text-xs font-mono text-rose-400 pt-0.5">
+                          <div className="flex items-center gap-2 text-xs font-mono text-danger pt-0.5">
                             <span>{reply.errorMessage ?? "Failed to send"}</span>
                             <Button
                               type="button"
@@ -497,6 +481,6 @@ export function ThreadDrawer({
         onJoinChannel={async () => {}}
         onSendMessage={handleSendReply}
       />
-    </aside>
+    </DrawerShell>
   );
 }
