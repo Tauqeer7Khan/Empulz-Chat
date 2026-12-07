@@ -79,22 +79,22 @@ export function ProfileView() {
   };
 
   return (
-    <div className="flex-1 h-full overflow-y-auto bg-[var(--bg-canvas)] text-[var(--text-primary)] select-text">
+    <div className="flex-1 h-full overflow-y-auto paper-canvas bg-[var(--bg-canvas)] text-[var(--text-primary)] select-text">
       {/* Sticky Top Bar */}
       <header className="min-h-[56px] px-3 sm:px-6 py-2 border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex items-center justify-between sticky top-0 z-10">
         <div className="flex items-center gap-3 min-w-0">
           <Link
             to="/"
             aria-label="Back to chat"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] text-[12.5px] font-medium text-[var(--text-primary)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 shrink-0"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] text-[12.5px] font-medium text-[var(--text-primary)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to Workspace</span>
           </Link>
           <div className="h-4 w-px bg-[var(--border-hairline)] shrink-0" />
-          <h1 className="text-[14.5px] font-semibold text-[var(--text-primary)] flex items-center gap-2 truncate">
+          <h1 className="font-display text-[17px] font-semibold text-[var(--text-primary)] flex items-center gap-2 truncate">
             <span className="truncate">Profile Settings</span>
-            <span className="hidden sm:inline-block px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/25 font-mono text-[11px] text-indigo-500 dark:text-indigo-300">
+            <span className="hidden sm:inline-block px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] border border-primary/25 font-mono text-[11px] text-primary">
               /settings/profile
             </span>
           </h1>
@@ -106,7 +106,7 @@ export function ProfileView() {
         {successMessage && (
           <div
             role="status"
-            className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-sm flex items-center gap-2"
+            className="p-3.5 rounded-lg bg-forest-soft border border-forest/30 text-forest text-sm flex items-center gap-2"
           >
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             <span>{successMessage}</span>
@@ -118,13 +118,13 @@ export function ProfileView() {
         )}
 
         {/* 1. Profile Identity Card */}
-        <section className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-4 sm:p-6 space-y-5 shadow-sm">
+        <section className="bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] p-4 sm:p-6 space-y-5 shadow-sm">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+            <h2 className="font-display text-[17px] font-semibold text-[var(--text-primary)]">
               Identity &amp; Profile
             </h2>
             {user?.emailVerified && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-mono text-[11px]">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-forest-soft border border-forest/30 text-forest font-mono text-[11px]">
                 <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 Verified Email
               </span>
@@ -135,7 +135,7 @@ export function ProfileView() {
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
               <div
                 aria-label="Avatar preview"
-                className="h-16 w-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-700 text-white flex items-center justify-center text-xl font-bold shadow-md shrink-0"
+                className="h-16 w-16 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center text-xl font-bold shadow-md shrink-0"
               >
                 {initials || <User className="h-7 w-7" />}
               </div>
@@ -162,7 +162,7 @@ export function ProfileView() {
                     <p
                       id="displayName-error"
                       role="alert"
-                      className="text-xs text-rose-500 font-medium mt-1"
+                      className="text-xs text-danger font-medium mt-1"
                     >
                       {fieldError}
                     </p>
@@ -192,7 +192,7 @@ export function ProfileView() {
                 type="submit"
                 disabled={isSubmitting || isUnchanged}
                 aria-busy={isSubmitting}
-                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 py-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer shrink-0"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 py-2 px-4 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer shrink-0"
               >
                 {isSubmitting ? (
                   <>

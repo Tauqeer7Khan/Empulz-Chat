@@ -114,17 +114,17 @@ export function ActiveSessionsCard() {
   return (
     <section
       aria-labelledby="active-sessions-heading"
-      className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-6 space-y-4 shadow-sm"
+      className="bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] p-4 sm:p-6 space-y-4 shadow-sm"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-2.5">
-          <div className="mt-0.5 p-2 rounded-lg bg-indigo-500/15 border border-indigo-500/25 text-indigo-500 dark:text-indigo-400">
+          <div className="mt-0.5 p-2 rounded-lg bg-[var(--accent-primary-soft)] border border-primary/25 text-primary">
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
           </div>
           <div>
             <h2
               id="active-sessions-heading"
-              className="text-[15px] font-semibold text-[var(--text-primary)] flex items-center gap-2"
+              className="font-display text-[17px] font-semibold text-[var(--text-primary)] flex items-center gap-2"
             >
               <span>Active Sessions</span>
               {sessions.length > 0 && (
@@ -144,7 +144,7 @@ export function ActiveSessionsCard() {
             type="button"
             onClick={() => setConfirmingOther(true)}
             disabled={revokeOthersMutation.isPending}
-            className="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 border border-rose-500/30 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-3 py-1.5 rounded-lg bg-[var(--status-danger-soft)] hover:opacity-90 text-danger border border-danger/30 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Sign out of all other sessions</span>
@@ -156,7 +156,7 @@ export function ActiveSessionsCard() {
         <div
           role="alertdialog"
           aria-label="Confirm revoking all other sessions"
-          className="p-3.5 rounded-lg border border-rose-500/30 bg-rose-500/10 flex flex-wrap items-center justify-between gap-3"
+          className="p-3.5 rounded-lg border border-danger/30 bg-[var(--status-danger-soft)] flex flex-wrap items-center justify-between gap-3"
         >
           <p className="text-xs text-[var(--text-primary)] font-medium">
             Sign out of {otherSessionsCount} other active{" "}
@@ -176,7 +176,7 @@ export function ActiveSessionsCard() {
               type="button"
               onClick={() => revokeOthersMutation.mutate()}
               disabled={revokeOthersMutation.isPending}
-              className="px-2.5 py-1.5 rounded-md bg-rose-600 text-white hover:bg-rose-500 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-2.5 py-1.5 rounded-md bg-danger text-danger-foreground hover:opacity-90 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {revokeOthersMutation.isPending && (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -195,7 +195,7 @@ export function ActiveSessionsCard() {
       ) : sessionsQuery.isError ? (
         <div
           role="alert"
-          className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs flex items-center justify-between gap-2"
+          className="p-3 rounded-lg bg-[var(--status-danger-soft)] border border-danger/30 text-danger text-xs flex items-center justify-between gap-2"
         >
           <span>{formatAuthErrorMessage(sessionsQuery.error).message}</span>
           <button
@@ -224,7 +224,7 @@ export function ActiveSessionsCard() {
                 className="p-3.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3"
               >
                 <div className="flex items-start gap-3 min-w-0">
-                  <div className="mt-0.5 p-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-indigo-500 dark:text-indigo-400 shrink-0">
+                  <div className="mt-0.5 p-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-primary shrink-0">
                     <DeviceIcon className="h-4 w-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0 space-y-0.5">
@@ -236,7 +236,7 @@ export function ActiveSessionsCard() {
                         {label}
                       </span>
                       {session.isCurrent && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full font-mono text-[10.5px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full font-mono text-[10.5px] font-semibold bg-forest-soft text-forest border border-forest/30">
                           Current Session
                         </span>
                       )}
@@ -260,7 +260,7 @@ export function ActiveSessionsCard() {
                     onClick={() => revokeOneMutation.mutate(session.id)}
                     disabled={isRevokingThis || revokeOthersMutation.isPending}
                     aria-label={`Revoke session ${label}`}
-                    className="px-3 py-1.5 rounded-md bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/25 text-xs font-medium transition-colors flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
+                    className="px-3 py-1.5 rounded-md bg-[var(--status-danger-soft)] hover:opacity-90 text-danger border border-danger/25 text-xs font-medium transition-colors flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
                   >
                     {isRevokingThis ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />

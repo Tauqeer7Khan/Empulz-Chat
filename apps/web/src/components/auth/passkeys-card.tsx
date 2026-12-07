@@ -80,13 +80,16 @@ export function PasskeysCard() {
   return (
     <section
       aria-labelledby="passkeys-heading"
-      className="bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-xl p-4 sm:p-6 shadow-sm space-y-4"
+      className="bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] p-4 sm:p-6 shadow-sm space-y-4"
     >
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Fingerprint className="h-4 w-4 text-indigo-400" />
-            <h2 id="passkeys-heading" className="text-base font-bold text-[var(--text-primary)]">
+            <Fingerprint className="h-4 w-4 text-primary" />
+            <h2
+              id="passkeys-heading"
+              className="font-display text-[17px] font-semibold text-[var(--text-primary)]"
+            >
               Passkeys / Biometrics
             </h2>
           </div>
@@ -146,7 +149,7 @@ export function PasskeysCard() {
                 aria-label={`Delete ${pk.name}`}
                 disabled={deletingId === pk.id}
                 onClick={() => void handleDeletePasskey(pk.id)}
-                className="text-rose-400 hover:bg-rose-500/10 h-7 px-2"
+                className="text-danger hover:bg-[var(--status-danger-soft)] h-7 px-2"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>

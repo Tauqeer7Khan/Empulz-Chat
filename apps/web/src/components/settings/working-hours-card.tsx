@@ -249,11 +249,11 @@ export function WorkingHoursCard() {
   };
 
   return (
-    <section className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-4 sm:p-6 space-y-5 shadow-sm">
+    <section className="bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] p-4 sm:p-6 space-y-5 shadow-sm">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1">
-          <h2 className="text-[15px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
-            <Clock className="h-4 w-4 text-indigo-500" aria-hidden="true" />
+          <h2 className="font-display text-[17px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+            <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
             <span>Working Hours &amp; Quiet Hours</span>
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
@@ -270,7 +270,7 @@ export function WorkingHoursCard() {
               setEnabled(e.target.checked);
             }}
             disabled={isLoading || isSaving}
-            className="h-4 w-4 rounded border-[var(--border-hairline)] text-indigo-600 focus:ring-indigo-500"
+            className="h-4 w-4 rounded border-[var(--border-hairline)] text-primary focus:ring-focus-ring"
           />
           <span className="text-xs font-medium text-[var(--text-primary)]">Enable Quiet Hours</span>
         </label>
@@ -282,8 +282,8 @@ export function WorkingHoursCard() {
           !enabled
             ? "bg-[var(--bg-canvas)] border-[var(--border-hairline)] text-[var(--text-muted)]"
             : preview.inQuietHours
-              ? "bg-indigo-500/10 border-indigo-500/30 text-indigo-700 dark:text-indigo-300"
-              : "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+              ? "bg-[var(--accent-primary-soft)] border-primary/30 text-primary"
+              : "bg-forest-soft border-forest/30 text-forest"
         }`}
       >
         {preview.inQuietHours && enabled ? (
@@ -297,7 +297,7 @@ export function WorkingHoursCard() {
       {error && (
         <div
           role="alert"
-          className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs"
+          className="p-3 rounded-lg bg-[var(--status-danger-soft)] border border-danger/30 text-danger text-xs"
         >
           {error}
         </div>
@@ -306,7 +306,7 @@ export function WorkingHoursCard() {
       {savedNotice && (
         <div
           role="status"
-          className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2"
+          className="p-3 rounded-lg bg-forest-soft border border-forest/30 text-forest text-xs flex items-center gap-2"
         >
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
           <span>Working hours schedule saved.</span>
@@ -334,7 +334,7 @@ export function WorkingHoursCard() {
                 setSavedNotice(false);
                 setTimezone(e.target.value);
               }}
-              className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-focus-ring"
             >
               {timezoneOptions.map((tz) => (
                 <option key={tz} value={tz}>
@@ -357,7 +357,7 @@ export function WorkingHoursCard() {
                       type="checkbox"
                       checked={day.active}
                       onChange={(e) => handleDayChange(key, { active: e.target.checked })}
-                      className="h-4 w-4 rounded border-[var(--border-hairline)] text-indigo-600 focus:ring-indigo-500"
+                      className="h-4 w-4 rounded border-[var(--border-hairline)] text-primary focus:ring-focus-ring"
                     />
                     <span className="text-xs font-medium text-[var(--text-primary)]">{label}</span>
                   </label>
@@ -391,7 +391,7 @@ export function WorkingHoursCard() {
               type="button"
               onClick={handleSave}
               disabled={isSaving}
-              className="py-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+              className="py-2 px-4 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 flex items-center gap-2 cursor-pointer"
             >
               {isSaving ? (
                 <>

@@ -91,17 +91,17 @@ export function NotificationSettingsCard({
   return (
     <section
       aria-labelledby="keyword-alerts-heading"
-      className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] shadow-sm overflow-hidden"
+      className="rounded-[var(--radius-card)] bg-surface border border-[var(--border-hairline)] shadow-sm overflow-hidden"
     >
       <div className="px-4 sm:px-6 py-4 border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500">
+          <div className="h-9 w-9 rounded-lg bg-[var(--status-warning-soft)] border border-warning/20 flex items-center justify-center text-warning">
             <BellRing className="h-4 w-4" />
           </div>
           <div>
             <h2
               id="keyword-alerts-heading"
-              className="text-sm font-semibold text-[var(--text-primary)]"
+              className="font-display text-[17px] font-semibold text-[var(--text-primary)]"
             >
               Keyword Highlight Alerts
             </h2>
@@ -137,12 +137,12 @@ export function NotificationSettingsCard({
             placeholder="Add keyword (e.g. urgent, deploy, security, p0)"
             aria-label="Keyword alert input"
             disabled={!resolvedWorkspaceId || isSubmitting}
-            className="flex-1 px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="flex-1 px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-focus-ring"
           />
           <button
             type="submit"
             disabled={!resolvedWorkspaceId || !inputValue.trim() || isSubmitting}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
           >
             {isSubmitting ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -167,7 +167,7 @@ export function NotificationSettingsCard({
             {alerts.map((alert) => (
               <span
                 key={alert.id}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-medium"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--status-warning-soft)] border border-warning/30 text-warning text-xs font-medium"
               >
                 <span>{alert.keyword}</span>
                 <button
@@ -175,7 +175,7 @@ export function NotificationSettingsCard({
                   onClick={() => void handleDelete(alert.id, alert.keyword)}
                   disabled={deletingId === alert.id}
                   aria-label={`Remove keyword ${alert.keyword}`}
-                  className="hover:text-rose-500 transition-colors cursor-pointer disabled:opacity-50"
+                  className="hover:text-danger transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <X className="h-3 w-3" />
                 </button>
