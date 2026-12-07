@@ -139,7 +139,7 @@ export function EmojiPicker({ onSelect, onClose, align = "right" }: EmojiPickerP
           onClose();
         }
       }}
-      className={`w-72 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl p-2.5 z-30 ${
+      className={`w-72 rounded-[var(--radius-card)] border border-[var(--border-hairline)] bg-surface shadow-lg p-2.5 z-30 ${
         align === "right" ? "right-0" : "left-0"
       }`}
     >
@@ -161,7 +161,7 @@ export function EmojiPicker({ onSelect, onClose, align = "right" }: EmojiPickerP
             }}
             className={`px-2 py-0.5 rounded-md font-mono text-[11px] font-medium cursor-pointer transition-colors ${
               category === catKey
-                ? "bg-[var(--bg-active)] text-indigo-400"
+                ? "bg-[var(--bg-active)] text-primary"
                 : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
             }`}
           >
@@ -179,7 +179,7 @@ export function EmojiPicker({ onSelect, onClose, align = "right" }: EmojiPickerP
           setFocusedIndex(0);
         }}
         placeholder="Filter Unicode emojis..."
-        className="w-full px-2.5 py-1.5 mb-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        className="w-full px-2.5 py-1.5 mb-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
       />
 
       <div
@@ -201,7 +201,7 @@ export function EmojiPicker({ onSelect, onClose, align = "right" }: EmojiPickerP
               data-emoji-idx={idx}
               aria-label={`Emoji ${item.name} ${item.emoji}`}
               onClick={() => onSelect(item.emoji)}
-              className={`h-7 w-7 flex items-center justify-center rounded-md text-base hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              className={`h-7 w-7 flex items-center justify-center rounded-md text-base hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                 idx === focusedIndex ? "bg-[var(--bg-hover)]" : ""
               }`}
             >

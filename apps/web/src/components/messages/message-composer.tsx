@@ -420,17 +420,18 @@ export function MessageComposer({
         codeBlock: {
           HTMLAttributes: {
             class:
-              "rounded-lg bg-black/35 border border-[var(--border-hairline)] px-3 py-2 font-mono text-[12.5px] my-1 overflow-x-auto",
+              "rounded-lg bg-[var(--code-bg)] border border-[var(--border-hairline)] px-3 py-2 font-mono text-[12.5px] my-1 overflow-x-auto",
           },
         },
         code: {
           HTMLAttributes: {
-            class: "rounded bg-black/30 px-1 py-0.5 font-mono text-[12.5px] text-indigo-300",
+            class:
+              "rounded bg-[var(--code-bg)] border border-[var(--border-hairline)] px-1 py-0.5 font-mono text-[12.5px] text-primary",
           },
         },
         blockquote: {
           HTMLAttributes: {
-            class: "border-l-2 border-indigo-400/60 pl-3 text-[var(--text-secondary)] italic my-1",
+            class: "border-l-2 border-primary/60 pl-3 text-[var(--text-secondary)] italic my-1",
           },
         },
         bulletList: {
@@ -450,7 +451,7 @@ export function MessageComposer({
       Mention.configure({
         HTMLAttributes: {
           class:
-            "inline-flex items-center rounded px-1 py-0.2 bg-indigo-500/20 text-indigo-300 font-medium",
+            "inline-flex items-center rounded px-1 py-0.2 bg-[var(--accent-primary-soft)] text-primary font-medium",
         },
         renderLabel({ node }) {
           return `@${node.attrs.label ?? node.attrs.id ?? ""}`;
@@ -1030,7 +1031,7 @@ export function MessageComposer({
   if (!isMember) {
     return (
       <div className="px-4 pb-3 pt-1 shrink-0">
-        <div className="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-indigo-500/35 flex items-center justify-between gap-3">
+        <div className="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-primary/35 flex items-center justify-between gap-3">
           <span className="text-[13px] text-[var(--text-secondary)]">
             You are previewing{" "}
             <strong className="text-[var(--text-primary)]">#{channelName}</strong>. Join to post
@@ -1054,7 +1055,7 @@ export function MessageComposer({
           className="p-3.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[13px] text-[var(--text-secondary)] flex flex-wrap items-center justify-between gap-2"
         >
           <div className="flex items-center gap-2">
-            <Archive className="h-4 w-4 text-amber-400 shrink-0" />
+            <Archive className="h-4 w-4 text-warning shrink-0" />
             <span>This channel is archived. It is read-only.</span>
           </div>
           {canUnarchive && onUnarchive && (
@@ -1108,7 +1109,7 @@ export function MessageComposer({
         <div
           role="status"
           data-testid="timed-out-composer-banner"
-          className="p-3.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-[13px] text-amber-800 dark:text-amber-200 flex items-center gap-2"
+          className="p-3.5 rounded-xl border border-warning/40 bg-[var(--status-warning-soft)] text-[13px] text-warning flex items-center gap-2"
         >
           <span>
             🔇 You are timed out from sending messages and reactions until{" "}
@@ -1300,9 +1301,9 @@ export function MessageComposer({
           {typingSummary && (
             <>
               <span className="inline-flex items-center gap-0.5 shrink-0" aria-hidden="true">
-                <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 typing-dot-1" />
-                <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 typing-dot-2" />
-                <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 typing-dot-3" />
+                <span className="w-1.5 h-1.5 rounded-full bg-primary typing-dot-1" />
+                <span className="w-1.5 h-1.5 rounded-full bg-primary typing-dot-2" />
+                <span className="w-1.5 h-1.5 rounded-full bg-primary typing-dot-3" />
               </span>
               <span className="truncate">{typingSummary}</span>
             </>
@@ -1312,9 +1313,9 @@ export function MessageComposer({
           <div
             className={`tabular-nums shrink-0 ${
               overLimit
-                ? "text-rose-400 font-semibold"
+                ? "text-danger font-semibold"
                 : body.length >= NEAR_LIMIT_THRESHOLD
-                  ? "text-amber-400 font-medium"
+                  ? "text-warning font-medium"
                   : "text-[var(--text-muted)]"
             }`}
           >
@@ -1327,7 +1328,7 @@ export function MessageComposer({
         <div
           role="status"
           data-testid="slash-command-ephemeral"
-          className="mb-2 rounded-xl border border-indigo-500/35 bg-indigo-500/10 p-3 text-xs text-[var(--text-primary)] flex items-start justify-between gap-2"
+          className="mb-2 rounded-xl border border-primary/35 bg-[var(--accent-primary-soft)] p-3 text-xs text-[var(--text-primary)] flex items-start justify-between gap-2"
         >
           <div className="whitespace-pre-wrap break-words flex-1">{ephemeralResponse}</div>
           <button
@@ -1359,7 +1360,7 @@ export function MessageComposer({
                 onClick={() => insertSlashCommand(cmd)}
                 className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                   isSelected
-                    ? "bg-[var(--bg-active)] text-indigo-400 font-medium"
+                    ? "bg-[var(--bg-active)] text-primary font-medium"
                     : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                 }`}
               >
@@ -1390,7 +1391,7 @@ export function MessageComposer({
             const isSelected = idx === selectedIndex;
             const rowClass = `w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-2 cursor-pointer transition-colors ${
               isSelected
-                ? "bg-[var(--bg-active)] text-indigo-400 font-medium"
+                ? "bg-[var(--bg-active)] text-primary font-medium"
                 : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
             }`;
             if (option.kind === "broadcast") {
@@ -1403,7 +1404,7 @@ export function MessageComposer({
                   onClick={() => insertMentionOption(option)}
                   className={rowClass}
                 >
-                  <span className="h-5 w-5 rounded bg-amber-500/20 text-amber-500 dark:text-amber-300 flex items-center justify-center text-[11px] font-bold shrink-0">
+                  <span className="h-5 w-5 rounded bg-[var(--status-warning-soft)] text-warning flex items-center justify-center text-[11px] font-bold shrink-0">
                     @
                   </span>
                   <span className="font-mono font-semibold shrink-0">@{option.handle}</span>
@@ -1424,7 +1425,7 @@ export function MessageComposer({
                 onClick={() => insertMentionOption(option)}
                 className={rowClass}
               >
-                <span className="h-5 w-5 rounded bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-[10px] font-semibold shrink-0">
+                <span className="h-5 w-5 rounded bg-[var(--accent-primary-soft)] text-primary flex items-center justify-center text-[10px] font-semibold shrink-0">
                   {getInitials(m.displayName)}
                 </span>
                 <PresenceDot online={online} />
@@ -1455,7 +1456,7 @@ export function MessageComposer({
                 onClick={() => insertEmojiShortcode(item)}
                 className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-2 cursor-pointer transition-colors ${
                   isSelected
-                    ? "bg-[var(--bg-active)] text-indigo-400 font-medium"
+                    ? "bg-[var(--bg-active)] text-primary font-medium"
                     : "text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                 }`}
               >
@@ -1503,14 +1504,14 @@ export function MessageComposer({
             handleFilesSelected(files);
           }
         }}
-        className={`rounded-xl border bg-[var(--bg-elevated)] transition-colors p-2.5 ${
+        className={`rounded-[var(--radius-card)] border bg-surface shadow-md transition-colors p-2.5 ${
           isDragOver
-            ? "border-indigo-500 ring-2 ring-indigo-500/25"
-            : "border-[var(--border-subtle)] focus-within:border-indigo-500"
+            ? "border-primary ring-2 ring-focus-ring/25"
+            : "border-[var(--border-hairline)] focus-within:border-primary"
         }`}
       >
         {attachmentNotice && (
-          <div className="mb-2 text-[11px] font-mono text-rose-400" role="status">
+          <div className="mb-2 text-[11px] font-mono text-danger" role="status">
             {attachmentNotice}
           </div>
         )}
@@ -1528,7 +1529,7 @@ export function MessageComposer({
                 <div
                   key={item.localId}
                   data-testid="pending-attachment-chip"
-                  className="flex items-center gap-2 rounded-lg border border-indigo-500/35 bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs max-w-[240px]"
+                  className="flex items-center gap-2 rounded-lg border border-primary/35 bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs max-w-[240px]"
                 >
                   {isImage && thumbUrl ? (
                     <img
@@ -1537,7 +1538,7 @@ export function MessageComposer({
                       className="h-7 w-7 rounded object-cover shrink-0"
                     />
                   ) : (
-                    <FileText className="h-4 w-4 text-indigo-400 shrink-0" />
+                    <FileText className="h-4 w-4 text-primary shrink-0" />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-mono text-[11.5px] font-medium text-[var(--text-primary)]">
@@ -1551,19 +1552,19 @@ export function MessageComposer({
                   </div>
                   {item.status === "uploading" && (
                     <Loader2
-                      className="h-3.5 w-3.5 animate-spin text-indigo-400 shrink-0"
+                      className="h-3.5 w-3.5 animate-spin text-primary shrink-0"
                       aria-label={`Uploading ${item.fileName}`}
                     />
                   )}
                   {item.status === "ready" && (
                     <Check
-                      className="h-3.5 w-3.5 text-emerald-400 shrink-0"
+                      className="h-3.5 w-3.5 text-forest shrink-0"
                       aria-label={`${item.fileName} uploaded`}
                     />
                   )}
                   {item.status === "error" && (
                     <AlertCircle
-                      className="h-3.5 w-3.5 text-rose-400 shrink-0"
+                      className="h-3.5 w-3.5 text-danger shrink-0"
                       aria-label={`${item.fileName} failed`}
                     />
                   )}
@@ -1571,7 +1572,7 @@ export function MessageComposer({
                     type="button"
                     aria-label={`Remove ${item.fileName}`}
                     onClick={() => removeAttachment(item.localId)}
-                    className="rounded p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-rose-400 cursor-pointer shrink-0"
+                    className="rounded p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-danger cursor-pointer shrink-0"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -1601,7 +1602,7 @@ export function MessageComposer({
           <div
             role="status"
             data-testid="slow-mode-banner"
-            className="mb-2 text-[11.5px] font-mono text-amber-600 dark:text-amber-300"
+            className="mb-2 text-[11.5px] font-mono text-warning"
           >
             ⏳ Slow mode is active. You can send another message in {cooldownSeconds}s
           </div>
@@ -1614,7 +1615,7 @@ export function MessageComposer({
           <div className="mb-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
-                <BarChart3 className="h-3.5 w-3.5 text-indigo-500" />
+                <BarChart3 className="h-3.5 w-3.5 text-primary" />
                 Create Poll
               </span>
               <button
@@ -1650,7 +1651,7 @@ export function MessageComposer({
                     <button
                       type="button"
                       onClick={() => setPollOptions(pollOptions.filter((_, i) => i !== idx))}
-                      className="text-xs text-[var(--text-muted)] hover:text-rose-500 cursor-pointer"
+                      className="text-xs text-[var(--text-muted)] hover:text-danger cursor-pointer"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -1661,7 +1662,7 @@ export function MessageComposer({
                 <button
                   type="button"
                   onClick={() => setPollOptions([...pollOptions, ""])}
-                  className="text-[11px] font-medium text-indigo-500 hover:underline cursor-pointer"
+                  className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
                 >
                   + Add option
                 </button>
@@ -1793,7 +1794,7 @@ export function MessageComposer({
                       type="checkbox"
                       checked={isOneTimeView}
                       onChange={(e) => setIsOneTimeView(e.target.checked)}
-                      className="mt-0.5 h-3.5 w-3.5 rounded text-indigo-600"
+                      className="mt-0.5 h-3.5 w-3.5 rounded text-primary"
                     />
                     <span className="text-[var(--text-secondary)]">
                       🔒 Send as One-Time Secret (burns upon viewing)
@@ -1818,7 +1819,7 @@ export function MessageComposer({
                           onClick={() => setEphemeralTtlSeconds(opt.val)}
                           className={`px-2 py-1 rounded border text-[11px] cursor-pointer ${
                             ephemeralTtlSeconds === opt.val
-                              ? "bg-indigo-600 text-white border-indigo-600"
+                              ? "bg-primary text-primary-foreground border-primary"
                               : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] border-[var(--border-hairline)]"
                           }`}
                         >
@@ -1897,7 +1898,7 @@ export function MessageComposer({
                   aria-label="Send options"
                   disabled={!canSend}
                   onClick={() => setScheduleMenuOpen((o) => !o)}
-                  className="min-h-[40px] sm:min-h-0 h-7 px-2 sm:px-1.5 rounded-l-none border-l border-white/20 shrink-0"
+                  className="min-h-[40px] sm:min-h-0 h-7 px-2 sm:px-1.5 rounded-l-none border-l border-primary-foreground/25 shrink-0"
                 >
                   <ChevronDown className="h-3.5 w-3.5" />
                 </Button>
@@ -1919,7 +1920,7 @@ export function MessageComposer({
                     }}
                     className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
                   >
-                    <Clock className="h-3.5 w-3.5 text-indigo-500" />
+                    <Clock className="h-3.5 w-3.5 text-primary" />
                     <span>Schedule message</span>
                   </button>
                 </div>
@@ -1932,7 +1933,7 @@ export function MessageComposer({
           <div className="mt-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
-                <Clock className="h-3.5 w-3.5 text-indigo-500" />
+                <Clock className="h-3.5 w-3.5 text-primary" />
                 Schedule message
               </span>
               <button
