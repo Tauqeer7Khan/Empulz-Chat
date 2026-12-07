@@ -21,6 +21,7 @@ import {
   type ChannelAction,
 } from "../authz/index.js";
 import { channelParamSchema, openApiDoc } from "../openapi.js";
+import { publishWorkspaceEvent } from "../realtime/events.js";
 import { withTenantContext } from "../security/rls-context.js";
 import { recordTenantAuditLog } from "../workspaces/audit.js";
 
@@ -354,6 +355,22 @@ export const canvasRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async
           },
         });
       }
+
+      await publishWorkspaceEvent(
+        valkey,
+        {
+          type: "canvas.updated",
+          workspaceId,
+          channelId,
+          ts: new Date().toISOString(),
+          data: {
+            version: result.canvas.version,
+            lastEditedByUserId: principal.userId,
+            updatedAt: result.canvas.updatedAt,
+          },
+        },
+        request.log,
+      );
 
       return reply.status(200).send({ canvas: result.canvas });
     },
