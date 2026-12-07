@@ -22,8 +22,9 @@ Private, tenant-isolated team messaging combining Slack's workflow/integrations,
 
 ## 🧭 Roadmap & Current Build Status
 **Status (`master` @ `HEAD`, migrations `0000`–`0045`, 46 total):** Tier D (Demo Cut), P0, Path B hardening, Phase 12 Moderation & Timeout, Phase 13 Smart Workflows, Phase 14 Privacy & Orientation, Phase 15 Governance & Onboarding, Phase 16 Admin Analytics, Phase 18 Slash Commands & Block Kit, Phase 20 Slack & Pumble Importer, GIF Picker, and Phase 22 AI Summaries & Search Synthesis complete.
-- **Current Phase:** `Pre-Production & Operational Checklist Items`
+- **Current Phase:** `Pre-Production & Operational Checklist Items` (Warm Paper UI migration in progress on branch `ui/warm-paper-migration`)
 - **Next Phase:** `Production Release & Atomic Git Commits`
+- **UI Migration Note:** Audio/video calling is planned; the mic/headphone/mute buttons in the sidebar footer are intentionally kept as visual placeholders for it during the Warm Paper UI migration.
 - **Execution order:**
   1. **Current Execution Queue:** Complete! (Phase 18 & Phase 20 shipped).
   2. **Post-Build High-Impact Queue:** Complete! (GIF Picker & Phase 22 AI Summaries shipped).
