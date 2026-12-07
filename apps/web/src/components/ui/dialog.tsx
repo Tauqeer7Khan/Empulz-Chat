@@ -15,7 +15,7 @@ export const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-black/60 backdrop-blur-xs transition-opacity",
+      "fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] transition-opacity",
       "motion-reduce:transition-none",
       className,
     )}
@@ -34,7 +34,7 @@ export const DialogContent = React.forwardRef<
       ref={ref}
       className={cn(
         "fixed left-1/2 top-1/2 z-50 w-[calc(100vw-1rem)] sm:w-full max-w-md max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh] overflow-y-auto -translate-x-1/2 -translate-y-1/2",
-        "rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 sm:p-6 pb-[max(1rem,var(--safe-bottom))] sm:pb-6 text-[var(--text-primary)] shadow-2xl",
+        "rounded-[var(--radius-modal)] border border-[var(--border-subtle)] bg-surface p-4 sm:p-6 pb-[max(1rem,var(--safe-bottom))] sm:pb-6 text-text shadow-[var(--shadow-lg)]",
         "focus:outline-none motion-reduce:transition-none",
         className,
       )}
@@ -43,7 +43,7 @@ export const DialogContent = React.forwardRef<
       {children}
       <DialogPrimitive.Close
         aria-label="Close dialog"
-        className="absolute right-4 top-4 rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors cursor-pointer"
+        className="absolute right-4 top-4 rounded-[var(--radius-row)] p-1 text-muted hover:text-text hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring transition-colors cursor-pointer"
       >
         <X className="h-4 w-4" />
       </DialogPrimitive.Close>
@@ -62,7 +62,7 @@ export const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn("text-[15px] font-semibold leading-tight text-[var(--text-primary)]", className)}
+    className={cn("font-display text-lg font-medium leading-tight text-text", className)}
     {...props}
   />
 ));

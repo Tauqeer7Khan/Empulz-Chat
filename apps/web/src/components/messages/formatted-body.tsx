@@ -79,22 +79,22 @@ function FencedCodeBlock({ language, code }: { language?: string; code: string }
   };
 
   return (
-    <div className="my-1.5 rounded-lg overflow-hidden border border-[var(--border-hairline)] bg-[var(--code-bg)] text-slate-100 font-mono text-xs">
-      <div className="flex items-center justify-between px-3 py-1.5 bg-white/[0.03] border-b border-white/[0.08] text-[11px] text-slate-400">
+    <div className="my-1.5 rounded-[var(--radius-control)] overflow-hidden border border-[var(--border-hairline)] bg-[var(--code-bg)] text-[var(--text-primary)] font-mono text-xs">
+      <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-hover)] border-b border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)]">
         <span className="flex items-center gap-1.5 uppercase tracking-wider font-semibold">
-          <Terminal className="h-3.5 w-3.5 text-indigo-400" />
+          <Terminal className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
           <span>{language || "code"}</span>
         </span>
         <button
           type="button"
           onClick={handleCopy}
           aria-label="Copy code snippet"
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
         >
           {copied ? (
             <>
-              <Check className="h-3 w-3 text-emerald-400" />
-              <span className="text-emerald-400">Copied</span>
+              <Check className="h-3 w-3 text-[var(--accent-secondary)]" />
+              <span className="text-[var(--accent-secondary)]">Copied</span>
             </>
           ) : (
             <>
@@ -104,7 +104,7 @@ function FencedCodeBlock({ language, code }: { language?: string; code: string }
           )}
         </button>
       </div>
-      <pre className="p-3 scrollable-code-block leading-[1.55] text-indigo-100/95">
+      <pre className="p-3 scrollable-code-block leading-[1.55] text-[var(--text-primary)]">
         <code>{code}</code>
       </pre>
     </div>
