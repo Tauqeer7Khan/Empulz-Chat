@@ -107,7 +107,7 @@ export function OnboardingChecklistCard({ workspaceId }: OnboardingChecklistCard
                 strokeDasharray={circumference}
                 strokeDashoffset={strokeDashoffset}
                 strokeLinecap="round"
-                className="text-indigo-500 transition-all duration-300"
+                className="text-primary transition-all duration-300"
               />
             </svg>
             <span className="absolute text-[9.5px] font-mono font-semibold text-[var(--text-primary)]">
@@ -142,15 +142,15 @@ export function OnboardingChecklistCard({ workspaceId }: OnboardingChecklistCard
             type="button"
             disabled={completeMutation.isPending}
             onClick={() => void handleStepAction(step)}
-            className={`flex items-center justify-between gap-2.5 text-left px-3 py-2 rounded-lg border transition-colors ${
+            className={`flex items-center justify-between gap-2.5 text-left px-3 py-2 rounded-[var(--radius-control)] border transition-colors ${
               step.completed
-                ? "border-emerald-500/25 bg-emerald-500/5 text-[var(--text-muted)]"
-                : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-indigo-500/40 text-[var(--text-primary)]"
+                ? "border-forest/25 bg-forest-soft text-muted"
+                : "border-[var(--border-hairline)] bg-background hover:border-primary/40 text-text"
             }`}
           >
             <div className="flex items-start gap-2 min-w-0">
               {step.completed ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                <CheckCircle2 className="h-4 w-4 text-forest shrink-0 mt-0.5" />
               ) : (
                 <Circle className="h-4 w-4 text-[var(--text-muted)] shrink-0 mt-0.5" />
               )}

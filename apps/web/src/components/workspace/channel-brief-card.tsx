@@ -133,10 +133,10 @@ export function ChannelBriefCard({
   return (
     <>
       {brief ? (
-        <div className="mx-3 sm:mx-5 mt-3 mb-1 rounded-xl border border-indigo-500/25 bg-[var(--bg-elevated)]/90 px-4 py-3 shadow-sm space-y-2">
+        <div className="mx-3 sm:mx-5 mt-3 mb-1 rounded-[var(--radius-card)] border border-[var(--border-hairline)] bg-surface px-4 py-3 shadow-[var(--shadow-sm)] space-y-2">
           <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--border-hairline)]">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-              <ClipboardList className="h-4 w-4 text-indigo-500 shrink-0" />
+            <div className="flex items-center gap-2 font-display text-sm font-medium text-text">
+              <ClipboardList className="h-4 w-4 text-primary shrink-0" />
               <span>Channel Brief: Welcome to #{channelName}</span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -171,7 +171,7 @@ export function ChannelBriefCard({
           <button
             type="button"
             onClick={openEditModal}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-indigo-500 cursor-pointer"
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-primary cursor-pointer"
           >
             <ClipboardList className="h-3 w-3" />
             <span>+ Add Channel Brief</span>
@@ -183,7 +183,7 @@ export function ChannelBriefCard({
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <ClipboardList className="h-4 w-4 text-indigo-500" />
+              <ClipboardList className="h-4 w-4 text-primary" />
               <span>Edit Channel Brief — #{channelName}</span>
             </DialogTitle>
             <DialogDescription>
@@ -200,13 +200,13 @@ export function ChannelBriefCard({
               placeholder={
                 "• Daily standup at 10:00 AM\n• PR reviews must follow the team checklist"
               }
-              className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 rounded-[var(--radius-control)] bg-background border border-[var(--border-hairline)] text-xs text-text font-mono focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
 
             {error && (
               <div
                 role="alert"
-                className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs"
+                className="p-2.5 rounded-[var(--radius-control)] bg-[var(--status-danger-soft)] border border-danger/30 text-danger text-xs"
               >
                 {error}
               </div>
@@ -220,7 +220,7 @@ export function ChannelBriefCard({
                   size="sm"
                   disabled={isSaving}
                   onClick={() => void handleDelete()}
-                  className="text-rose-500 hover:text-rose-600 gap-1"
+                  className="text-danger hover:text-danger/80 gap-1"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span>Delete Brief</span>

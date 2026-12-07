@@ -754,8 +754,8 @@ export function ChannelArea({
         </div>
       ) : (
         <>
-          {/* Channel Header (52px sticky bar) */}
-          <header className="min-h-[52px] border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/95 backdrop-blur-xs flex flex-wrap items-center justify-between gap-2 px-2.5 sm:px-4 py-1.5 shrink-0 sticky top-0 z-20">
+          {/* Channel Header (56px sticky bar) */}
+          <header className="min-h-[56px] border-b border-[var(--border-hairline)] bg-background/90 backdrop-blur-sm flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-1.5 shrink-0 sticky top-0 z-20">
             <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
               {onToggleMobileSidebar && (
                 <button
@@ -763,7 +763,7 @@ export function ChannelArea({
                   onClick={onToggleMobileSidebar}
                   aria-label={mobileSidebarOpen ? "Close channel menu" : "Open channel menu"}
                   aria-expanded={mobileSidebarOpen}
-                  className="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] -ml-1 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer shrink-0"
+                  className="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] -ml-1 rounded-[var(--radius-row)] text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer shrink-0"
                 >
                   <Menu className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -773,7 +773,7 @@ export function ChannelArea({
                 onClick={toggleSidebar}
                 aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
                 title={sidebarOpen ? "Collapse navigation sidebar" : "Expand navigation sidebar"}
-                className="hidden lg:inline-flex p-1.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer shrink-0"
+                className="hidden lg:inline-flex p-1.5 rounded-[var(--radius-row)] text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer shrink-0"
               >
                 {sidebarOpen ? (
                   <PanelLeftClose className="h-4 w-4" />
@@ -783,14 +783,14 @@ export function ChannelArea({
               </button>
 
               {isDm ? (
-                <MessageSquare className="h-4 w-4 text-indigo-400 shrink-0" />
+                <MessageSquare className="h-4 w-4 text-primary shrink-0" />
               ) : channel.type === "private" ? (
-                <Lock className="h-4 w-4 text-amber-400 shrink-0" aria-label="Private channel" />
+                <Lock className="h-4 w-4 text-warning shrink-0" aria-label="Private channel" />
               ) : (
-                <Hash className="h-4 w-4 text-[var(--text-muted)] shrink-0" />
+                <Hash className="h-4 w-4 text-primary shrink-0" />
               )}
 
-              <h1 className="font-bold text-[15px] text-[var(--text-primary)] truncate">
+              <h1 className="font-display font-semibold text-[20px] leading-none text-text truncate">
                 {displayName}
               </h1>
 
@@ -837,7 +837,7 @@ export function ChannelArea({
               )}
 
               {isArchived && (
-                <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 font-mono text-[10.5px] font-medium text-amber-400 shrink-0">
+                <span className="px-2 py-0.5 rounded bg-[var(--status-warning-soft)] border border-warning/30 font-mono text-[10.5px] font-medium text-warning shrink-0">
                   Archived
                 </span>
               )}
@@ -865,7 +865,7 @@ export function ChannelArea({
                         }}
                         maxLength={255}
                         placeholder="Add a topic"
-                        className="flex-1 px-2.5 py-1 rounded-md border border-indigo-500 bg-[var(--bg-elevated)] text-xs text-[var(--text-primary)] focus:outline-none"
+                        className="flex-1 px-2.5 py-1 rounded-[var(--radius-row)] border border-primary bg-surface text-xs text-text focus:outline-none"
                       />
                       <Button
                         type="submit"
@@ -875,7 +875,7 @@ export function ChannelArea({
                         disabled={isSavingTopic}
                         className="h-6 w-6"
                       >
-                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        <Check className="h-3.5 w-3.5 text-forest" />
                       </Button>
                       <Button
                         type="button"
@@ -902,7 +902,7 @@ export function ChannelArea({
                           onClick={startEditingTopic}
                           aria-label="Edit topic"
                           title="Edit topic"
-                          className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer shrink-0"
+                          className="p-1 rounded text-muted hover:text-text hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer shrink-0"
                         >
                           <Pencil className="h-3 w-3" />
                         </button>
@@ -975,7 +975,7 @@ export function ChannelArea({
                   aria-label={pinsOpen ? "Close pinned messages" : "Pinned messages"}
                   aria-pressed={pinsOpen}
                 >
-                  <Pin className="h-3.5 w-3.5 text-amber-400" />
+                  <Pin className="h-3.5 w-3.5 text-warning" />
                   {pinnedCount > 0 && (
                     <span
                       data-testid="channel-pins-count"
@@ -994,7 +994,7 @@ export function ChannelArea({
                   aria-label={savedItemsOpen ? "Close saved items" : "Saved items"}
                   aria-pressed={savedItemsOpen}
                 >
-                  <Bookmark className="h-3.5 w-3.5 text-indigo-400" />
+                  <Bookmark className="h-3.5 w-3.5 text-primary" />
                   {savedMessageIds.size > 0 && (
                     <span
                       data-testid="channel-saved-count"
@@ -1011,11 +1011,11 @@ export function ChannelArea({
                     size="sm"
                     data-testid="channel-catch-me-up-button"
                     onClick={() => setCatchMeUpOpen(true)}
-                    className="gap-1.5 text-xs"
+                    className="gap-1.5 text-xs bg-forest-soft hover:opacity-90 border-forest/25 text-forest"
                     aria-label="Catch me up"
                     title="Summarize channel activity"
                   >
-                    <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
+                    <Sparkles className="h-3.5 w-3.5" />
                     <span className="hidden xl:inline">Catch me up</span>
                   </Button>
                 )}
@@ -1030,7 +1030,7 @@ export function ChannelArea({
                     aria-label={canvasOpen ? "Close canvas" : "Canvas"}
                     aria-pressed={canvasOpen}
                   >
-                    <FileText className="h-3.5 w-3.5 text-indigo-400" />
+                    <FileText className="h-3.5 w-3.5 text-primary" />
                     <span className="hidden xl:inline">Canvas</span>
                   </Button>
                 )}
@@ -1040,23 +1040,25 @@ export function ChannelArea({
                   size="sm"
                   data-testid="open-search-button"
                   onClick={() => setSearchOpen(true)}
-                  className="gap-1.5 text-xs"
+                  className="gap-1.5 text-xs rounded-full"
                   aria-label="Search messages (Cmd+Shift+F)"
                   title="Search messages (⌘⇧F)"
                 >
                   <Search className="h-3.5 w-3.5" />
                   <span className="hidden xl:inline">Search</span>
-                  <kbd className="font-mono text-[10.5px] opacity-75">⌘⇧F</kbd>
+                  <kbd className="font-mono text-[10.5px] px-1.5 py-0.2 rounded bg-subtle text-[var(--text-secondary)]">
+                    ⌘⇧F
+                  </kbd>
                 </Button>
 
                 <Button
                   variant={drawerOpen ? "primary" : "outline"}
                   size="sm"
                   onClick={toggleDrawer}
-                  className="gap-1.5 text-xs"
+                  className="gap-1.5 text-xs rounded-full"
                   aria-label={drawerOpen ? "Close members drawer" : "Open members drawer"}
                 >
-                  <Users className="h-3.5 w-3.5 text-indigo-400" />
+                  <Users className="h-3.5 w-3.5 text-primary" />
                   <span>Members</span>
                   {memberCount > 0 && (
                     <span className="font-mono text-[11px] tabular-nums opacity-80">
@@ -1083,7 +1085,7 @@ export function ChannelArea({
                       <div
                         role="menu"
                         aria-label="Channel settings menu"
-                        className="absolute right-0 top-full mt-1.5 w-48 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-2xl p-1.5 z-40 text-[12.5px]"
+                        className="absolute right-0 top-full mt-1.5 w-48 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-surface shadow-[var(--shadow-lg)] p-1.5 z-40 text-[12.5px]"
                       >
                         {canEditTopic && (
                           <button
@@ -1093,9 +1095,9 @@ export function ChannelArea({
                               setSettingsMenuOpen(false);
                               startEditingTopic();
                             }}
-                            className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-primary)] cursor-pointer"
+                            className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-text cursor-pointer"
                           >
-                            <Pencil className="h-3.5 w-3.5 text-indigo-400" />
+                            <Pencil className="h-3.5 w-3.5 text-primary" />
                             <span>Edit Topic</span>
                           </button>
                         )}
@@ -1107,9 +1109,9 @@ export function ChannelArea({
                               setSettingsMenuOpen(false);
                               setPermissionsModalOpen(true);
                             }}
-                            className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-primary)] cursor-pointer"
+                            className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-text cursor-pointer"
                           >
-                            <Shield className="h-3.5 w-3.5 text-indigo-400" />
+                            <Shield className="h-3.5 w-3.5 text-primary" />
                             <span>Permissions</span>
                           </button>
                         )}
@@ -1121,7 +1123,7 @@ export function ChannelArea({
                               setSettingsMenuOpen(false);
                               setArchiveConfirmOpen(true);
                             }}
-                            className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-amber-400 cursor-pointer"
+                            className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-warning cursor-pointer"
                           >
                             <Archive className="h-3.5 w-3.5" />
                             <span>{isArchived ? "Unarchive Channel" : "Archive Channel"}</span>
@@ -1135,7 +1137,7 @@ export function ChannelArea({
                               setSettingsMenuOpen(false);
                               void handleLeaveChannel();
                             }}
-                            className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-lg hover:bg-rose-500/10 text-rose-400 cursor-pointer"
+                            className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-[var(--radius-row)] hover:bg-[var(--status-danger-soft)] text-danger cursor-pointer"
                           >
                             <LogOut className="h-3.5 w-3.5" />
                             <span>Leave Channel</span>
@@ -1202,7 +1204,7 @@ export function ChannelArea({
               <button
                 type="button"
                 onClick={() => setScheduledManagerOpen(true)}
-                className="text-indigo-500 hover:underline font-medium cursor-pointer"
+                className="text-primary hover:underline font-medium cursor-pointer"
               >
                 Manage
               </button>
@@ -1456,7 +1458,7 @@ export function ChannelArea({
                       );
                     }
                   }}
-                  className="text-rose-500 hover:text-rose-400 shrink-0 h-7 text-xs"
+                  className="text-danger hover:text-danger/80 shrink-0 h-7 text-xs"
                 >
                   Cancel
                 </Button>

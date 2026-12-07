@@ -195,7 +195,7 @@ export function MeetingBanner(props: MeetingBannerProps) {
             </span>
             <a
               href="/settings/profile"
-              className="font-semibold text-indigo-500 hover:underline shrink-0"
+              className="font-semibold text-primary hover:underline shrink-0"
             >
               Connect Google Calendar
             </a>
