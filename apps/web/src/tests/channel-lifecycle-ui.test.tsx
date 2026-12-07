@@ -149,21 +149,26 @@ describe("Channel Lifecycle UI Tests (Phase 2.2)", () => {
   it("admin sees Archive/Unarchive button in header for non-general channel", async () => {
     const channel = makeChannel({ archivedAt: null });
     renderChannelArea(channel, USER_ADMIN.id, "admin");
+    fireEvent.click(await screen.findByTestId("channel-settings-menu-button"));
     // canArchive = true for admin on non-DM, non-general channel
-    expect(await screen.findByRole("button", { name: /archive/i })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: /archive channel/i })).toBeInTheDocument();
   });
 
   it("admin sees Unarchive button when channel is archived", async () => {
     const channel = makeChannel({ archivedAt: new Date().toISOString() });
     renderChannelArea(channel, USER_ADMIN.id, "admin");
-    expect(await screen.findByRole("button", { name: /^unarchive$/i })).toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId("channel-settings-menu-button"));
+    expect(
+      await screen.findByRole("menuitem", { name: /^unarchive channel$/i }),
+    ).toBeInTheDocument();
   });
 
   it("non-admin member does NOT see Archive button", async () => {
     const channel = makeChannel({ archivedAt: null, createdBy: USER_ADMIN.id });
     renderChannelArea(channel, USER_MEMBER.id, "member");
+    fireEvent.click(await screen.findByTestId("channel-settings-menu-button"));
     await waitFor(() => {
-      expect(screen.queryByRole("button", { name: /archive/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("menuitem", { name: /archive channel/i })).not.toBeInTheDocument();
     });
   });
 
@@ -171,7 +176,8 @@ describe("Channel Lifecycle UI Tests (Phase 2.2)", () => {
     const channel = makeChannel({ archivedAt: null });
     renderChannelArea(channel, USER_ADMIN.id, "admin");
 
-    const archiveBtn = await screen.findByRole("button", { name: /^archive$/i });
+    fireEvent.click(await screen.findByTestId("channel-settings-menu-button"));
+    const archiveBtn = await screen.findByRole("menuitem", { name: /^archive channel$/i });
     fireEvent.click(archiveBtn);
 
     expect(await screen.findByRole("dialog")).toBeInTheDocument();

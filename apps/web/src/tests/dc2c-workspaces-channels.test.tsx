@@ -490,7 +490,8 @@ describe("DC-2c Workspaces, Invites, Channels, DMs UI", () => {
           <ChannelArea workspaceId="ws-1" myRole="member" currentUserId="u-1" channel={general} />
         </MemoryRouter>,
       );
-      expect(screen.queryByRole("button", { name: /leave channel/i })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("channel-settings-menu-button"));
+      expect(screen.queryByRole("menuitem", { name: /leave channel/i })).not.toBeInTheDocument();
 
       rerender(
         <QueryClientProvider client={queryClient}>
@@ -499,7 +500,7 @@ describe("DC-2c Workspaces, Invites, Channels, DMs UI", () => {
           </MemoryRouter>
         </QueryClientProvider>,
       );
-      expect(screen.queryByRole("button", { name: /leave channel/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("menuitem", { name: /leave channel/i })).not.toBeInTheDocument();
 
       rerender(
         <QueryClientProvider client={queryClient}>
@@ -508,9 +509,11 @@ describe("DC-2c Workspaces, Invites, Channels, DMs UI", () => {
           </MemoryRouter>
         </QueryClientProvider>,
       );
-      expect(screen.getByRole("button", { name: /leave channel/i })).toBeInTheDocument();
+      expect(screen.getByRole("menuitem", { name: /leave channel/i })).toBeInTheDocument();
       // Member who is not creator cannot archive #random
-      expect(screen.queryByRole("button", { name: /^archive$/i })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("menuitem", { name: /^archive channel$/i }),
+      ).not.toBeInTheDocument();
     });
   });
 

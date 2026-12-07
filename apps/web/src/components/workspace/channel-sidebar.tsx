@@ -6,6 +6,7 @@ import {
   AtSign,
   Bell,
   BellOff,
+  Bookmark,
   ChevronDown,
   ChevronRight,
   Compass,
@@ -30,6 +31,7 @@ import {
 } from "lucide-react";
 import { createChannelSchema, hasRole, type ChannelCategoryDto } from "@empulz/shared";
 import { MEETING_CHANNEL } from "../../features/meetings/meetingConfig";
+import { PreviewTools } from "../../features/meetings/PreviewTools";
 import { useUpcomingMeeting } from "../../features/meetings/useUpcomingMeeting";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
@@ -97,6 +99,8 @@ export function ChannelSidebar({
   const setStatusModalOpen = useUiStore((s) => s.setStatusModalOpen);
   const mainNavFilter = useUiStore((s) => s.mainNavFilter);
   const setMainNavFilter = useUiStore((s) => s.setMainNavFilter);
+  const savedItemsOpen = useUiStore((s) => s.savedItemsOpen);
+  const toggleSavedItems = useUiStore((s) => s.toggleSavedItems);
   const clearPendingInviteToken = useUiStore((s) => s.clearPendingInviteToken);
   const dismissToast = useUiStore((s) => s.dismissToast);
   const showToast = useUiStore((s) => s.showToast);
@@ -352,10 +356,10 @@ export function ChannelSidebar({
       aria-label="Channels and Direct Messages"
       className="w-full lg:w-[264px] shrink-0 h-full border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col select-none relative z-20"
     >
-      {/* Workspace Header (52px sticky bar) */}
+      {/* Workspace Header */}
       <div
         ref={dropdownRef}
-        className="h-[52px] px-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-1.5 shrink-0 relative"
+        className="px-3 pt-3 pb-2 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2 shrink-0 relative"
       >
         <button
           type="button"
@@ -363,15 +367,28 @@ export function ChannelSidebar({
           aria-expanded={workspaceDropdownOpen}
           aria-haspopup="menu"
           aria-label={`Workspace menu for ${workspace.name}`}
-          className="flex items-center gap-1.5 min-w-0 flex-1 py-1 px-1.5 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] transition-colors text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+          className="flex items-center justify-between gap-2 min-w-0 flex-1 py-1.5 px-2 rounded-[var(--radius-control)] hover:bg-[var(--bg-hover)] transition-colors text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
         >
-          <span
-            className="font-display font-semibold text-[16px] text-text truncate"
-            title={workspace.name}
-          >
-            {workspace.name}
-          </span>
-          <ChevronDown className="h-3.5 w-3.5 text-muted shrink-0" />
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className="font-display font-semibold text-[18px] tracking-tight text-text truncate leading-tight"
+                title={workspace.name}
+              >
+                {workspace.name}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 text-muted shrink-0" />
+            </div>
+            {workspace.role && membersList && (
+              <div className="flex items-center gap-1.5 text-[12px] text-muted leading-tight mt-0.5">
+                <span className="font-medium text-primary capitalize">{workspace.role}</span>
+                <span>·</span>
+                <span>
+                  {membersList.length} {membersList.length === 1 ? "member" : "members"}
+                </span>
+              </div>
+            )}
+          </div>
         </button>
 
         <button
@@ -380,10 +397,9 @@ export function ChannelSidebar({
           onClick={() => setQuickSwitcherOpen(true)}
           aria-label="Jump to channel or person (Cmd+K)"
           title="Quick Switcher (⌘K)"
-          className="px-2 py-1 rounded-[var(--radius-row)] bg-surface hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] font-mono text-[11px] text-muted hover:text-text transition-colors cursor-pointer shrink-0 flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring min-h-[36px] lg:min-h-0"
+          className="w-8 h-8 rounded-[var(--radius-row)] bg-surface hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] shadow-sm flex items-center justify-center text-[var(--text-secondary)] hover:text-primary transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
         >
-          <Search className="h-3 w-3" />
-          <span>⌘K</span>
+          <Search className="h-4 w-4" />
         </button>
 
         {onCloseMobile && (
@@ -463,29 +479,60 @@ export function ChannelSidebar({
               <LogOut className="h-3.5 w-3.5 shrink-0" />
               <span>Sign Out</span>
             </button>
+            <div className="h-px bg-[var(--border-hairline)] my-1" />
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 text-[11px] text-muted">
+              <Link
+                to="/status"
+                onClick={() => setWorkspaceDropdownOpen(false)}
+                className="hover:text-text transition-colors"
+              >
+                System Status
+              </Link>
+              <Link
+                to="/termsofconditions"
+                onClick={() => setWorkspaceDropdownOpen(false)}
+                className="hover:text-text transition-colors"
+              >
+                Terms
+              </Link>
+              <Link
+                to="/privacypolicy"
+                onClick={() => setWorkspaceDropdownOpen(false)}
+                className="hover:text-text transition-colors"
+              >
+                Privacy
+              </Link>
+            </div>
+            {import.meta.env.DEV && (
+              <div className="px-2 pt-1 border-t border-[var(--border-hairline)]">
+                <PreviewTools />
+              </div>
+            )}
           </div>
         )}
       </div>
 
       {/* Scrollable Navigation Tree */}
       <div className="flex-1 overflow-y-auto px-2 py-2.5 space-y-4">
-        {/* Quick Views: Unreads & Mentions */}
+        {/* Quick Views: Unreads, Mentions & Saved items */}
         <div className="space-y-0.5">
           <button
             type="button"
             onClick={() => setMainNavFilter(mainNavFilter === "unreads" ? "channel" : "unreads")}
             className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[var(--radius-row)] text-[13.5px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
               mainNavFilter === "unreads"
-                ? "bg-[var(--bg-active)] text-primary font-semibold"
+                ? "bg-surface shadow-sm text-text font-semibold"
                 : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-text"
             }`}
           >
-            <span className="flex items-center gap-2">
-              <Inbox className="h-4 w-4 text-primary shrink-0" />
+            <span className="flex items-center gap-2.5">
+              <Inbox
+                className={`h-4 w-4 shrink-0 ${mainNavFilter === "unreads" ? "text-primary" : "text-muted"}`}
+              />
               <span>Unreads</span>
             </span>
             {totalUnreadChannels > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-primary text-primary-foreground font-mono text-[10.5px] font-semibold tabular-nums">
+              <span className="text-[12px] font-medium text-muted tabular-nums">
                 {totalUnreadChannels > 99 ? "99+" : totalUnreadChannels}
               </span>
             )}
@@ -496,12 +543,14 @@ export function ChannelSidebar({
             onClick={() => setMainNavFilter(mainNavFilter === "mentions" ? "channel" : "mentions")}
             className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[var(--radius-row)] text-[13.5px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
               mainNavFilter === "mentions"
-                ? "bg-[var(--bg-active)] text-primary font-semibold"
+                ? "bg-surface shadow-sm text-text font-semibold"
                 : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-text"
             }`}
           >
-            <span className="flex items-center gap-2">
-              <AtSign className="h-4 w-4 text-warning shrink-0" />
+            <span className="flex items-center gap-2.5">
+              <AtSign
+                className={`h-4 w-4 shrink-0 ${mainNavFilter === "mentions" ? "text-primary" : "text-muted"}`}
+              />
               <span>Mentions &amp; Reactions</span>
             </span>
             {totalMentionCount > 0 && (
@@ -509,6 +558,24 @@ export function ChannelSidebar({
                 {totalMentionCount >= 100 ? "99+" : totalMentionCount}
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleSavedItems}
+            aria-pressed={savedItemsOpen}
+            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[var(--radius-row)] text-[13.5px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+              savedItemsOpen
+                ? "bg-surface shadow-sm text-text font-semibold"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-text"
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <Bookmark
+                className={`h-4 w-4 shrink-0 ${savedItemsOpen ? "text-primary" : "text-muted"}`}
+              />
+              <span>Saved items</span>
+            </span>
           </button>
         </div>
 
@@ -537,7 +604,7 @@ export function ChannelSidebar({
                       isChannelArchived ? "opacity-65 " : ""
                     }${
                       isActive
-                        ? "bg-[var(--bg-active)] text-primary font-semibold"
+                        ? "bg-surface shadow-sm text-text font-semibold"
                         : isMuted
                           ? "text-muted/60 opacity-60 hover:bg-[var(--bg-hover)]"
                           : isUnread
@@ -553,16 +620,19 @@ export function ChannelSidebar({
                         />
                       ) : ch.isAnnouncement ? (
                         <Megaphone
-                          className="h-3.5 w-3.5 shrink-0 text-warning"
+                          className={`h-3.5 w-3.5 shrink-0 ${isActive ? "text-primary" : "text-warning"}`}
                           aria-label="Announcement channel"
                         />
                       ) : ch.type === "private" ? (
                         <Lock
-                          className="h-3.5 w-3.5 shrink-0 text-warning/90"
+                          className={`h-3.5 w-3.5 shrink-0 ${isActive ? "text-primary" : "text-warning/90"}`}
                           aria-label="Private channel"
                         />
                       ) : (
-                        <Hash className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                        <Hash
+                          className={`h-3.5 w-3.5 shrink-0 ${isActive ? "text-primary" : "opacity-75"}`}
+                          aria-hidden="true"
+                        />
                       )}
                       <span className="truncate">{ch.name}</span>
                       {isMuted && (
@@ -574,7 +644,7 @@ export function ChannelSidebar({
                       {ch.isDefault && (
                         <span
                           title="Default workspace channel"
-                          className="px-1 py-0.2 rounded bg-[var(--accent-primary-soft)] border border-primary/25 font-mono text-[9px] uppercase text-primary shrink-0"
+                          className="px-1 py-0.2 rounded bg-subtle border border-[var(--border-hairline)] font-mono text-[9px] uppercase text-muted shrink-0"
                         >
                           DEF
                         </span>
@@ -585,14 +655,19 @@ export function ChannelSidebar({
                         </span>
                       )}
                     </span>
-                    {mentionCount > 0 && (
+                    {mentionCount > 0 ? (
                       <span
                         aria-label={`${mentionCount} unread mentions`}
-                        className="px-1.5 py-0.2 rounded-full bg-danger text-danger-foreground font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
+                        className="px-1.5 py-0.2 rounded-full bg-mention text-mention-text font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
                       >
                         {mentionCount >= 100 ? "99+" : mentionCount}
                       </span>
-                    )}
+                    ) : isUnread && !isActive && !isMuted ? (
+                      <span
+                        aria-hidden="true"
+                        className="w-1.5 h-1.5 rounded-full bg-primary shrink-0"
+                      />
+                    ) : null}
                   </Link>
                 );
               };
@@ -635,7 +710,7 @@ export function ChannelSidebar({
                                 [cat.id]: !isCollapsed,
                               }))
                             }
-                            className="flex items-center gap-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer min-w-0"
+                            className="flex items-center gap-1 font-display italic text-[13px] text-muted hover:text-text cursor-pointer min-w-0"
                           >
                             {isCollapsed ? (
                               <ChevronRight className="h-3.5 w-3.5 shrink-0" />
@@ -646,7 +721,7 @@ export function ChannelSidebar({
                             {isCollapsed && catMentions > 0 && (
                               <span
                                 data-testid={`category-mention-badge-${cat.id}`}
-                                className="ml-1 px-1.5 py-0.2 rounded-full bg-danger text-danger-foreground font-mono text-[10px] font-bold tabular-nums"
+                                className="ml-1 px-1.5 py-0.2 rounded-full bg-mention text-mention-text font-mono text-[10px] font-bold tabular-nums"
                               >
                                 {catMentions >= 100 ? "99+" : catMentions}
                               </span>
@@ -688,7 +763,7 @@ export function ChannelSidebar({
                       <button
                         type="button"
                         onClick={() => setChannelsExpanded((v) => !v)}
-                        className="flex items-center gap-1 font-display italic text-[13px] tracking-wide uppercase text-muted hover:text-text cursor-pointer"
+                        className="flex items-center gap-1 font-display italic text-[13px] text-muted hover:text-text cursor-pointer"
                       >
                         {channelsExpanded ? (
                           <ChevronDown className="h-3.5 w-3.5" />
@@ -741,7 +816,7 @@ export function ChannelSidebar({
                           type="button"
                           aria-expanded={meetingsExpanded}
                           onClick={() => setMeetingsExpanded((v) => !v)}
-                          className="flex items-center gap-1 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                          className="flex items-center gap-1 font-display italic text-[13px] text-muted hover:text-text cursor-pointer"
                         >
                           {meetingsExpanded ? (
                             <ChevronDown className="h-3.5 w-3.5" />
@@ -777,7 +852,7 @@ export function ChannelSidebar({
                               }${
                                 mainNavFilter === "channel" &&
                                 activeChannelId === MEETING_CHANNEL.slug
-                                  ? "bg-[var(--bg-active)] text-primary font-semibold"
+                                  ? "bg-surface shadow-sm text-text font-semibold"
                                   : meetingUnreadMention
                                     ? "text-text font-semibold hover:bg-[var(--bg-hover)]"
                                     : "text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)]"
@@ -785,7 +860,12 @@ export function ChannelSidebar({
                             >
                               <span className="flex items-center gap-2 min-w-0">
                                 <Hash
-                                  className="h-3.5 w-3.5 shrink-0 opacity-75"
+                                  className={`h-3.5 w-3.5 shrink-0 ${
+                                    mainNavFilter === "channel" &&
+                                    activeChannelId === MEETING_CHANNEL.slug
+                                      ? "text-primary"
+                                      : "opacity-75"
+                                  }`}
                                   aria-hidden="true"
                                 />
                                 <span className="truncate">{MEETING_CHANNEL.name}</span>
@@ -793,7 +873,7 @@ export function ChannelSidebar({
                               {meetingUnreadMention && (
                                 <span
                                   aria-hidden="true"
-                                  className="px-1.5 py-0.2 rounded-full bg-[var(--danger)] text-[var(--danger-foreground)] font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
+                                  className="px-1.5 py-0.2 rounded-full bg-mention text-mention-text font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
                                 >
                                   1
                                 </span>
@@ -825,7 +905,7 @@ export function ChannelSidebar({
                 <button
                   type="button"
                   onClick={() => setDmsExpanded((v) => !v)}
-                  className="flex items-center gap-1 font-display italic text-[13px] tracking-wide uppercase text-muted hover:text-text cursor-pointer"
+                  className="flex items-center gap-1 font-display italic text-[13px] text-muted hover:text-text cursor-pointer"
                 >
                   {dmsExpanded ? (
                     <ChevronDown className="h-3.5 w-3.5" />
@@ -887,7 +967,7 @@ export function ChannelSidebar({
                           aria-current={isActive ? "page" : undefined}
                           className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--radius-row)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                             isActive
-                              ? "bg-[var(--bg-active)] text-primary font-semibold"
+                              ? "bg-surface shadow-sm text-text font-semibold"
                               : isMuted
                                 ? "text-muted/60 opacity-60 hover:bg-[var(--bg-hover)]"
                                 : isUnread
@@ -933,14 +1013,19 @@ export function ChannelSidebar({
                               </span>
                             )}
                           </span>
-                          {mentionCount > 0 && (
+                          {mentionCount > 0 ? (
                             <span
                               aria-label={`${mentionCount} unread mentions`}
-                              className="px-1.5 py-0.2 rounded-full bg-danger text-danger-foreground font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
+                              className="px-1.5 py-0.2 rounded-full bg-mention text-mention-text font-mono text-[10px] font-bold leading-4 tabular-nums shrink-0"
                             >
                               {mentionCount >= 100 ? "99+" : mentionCount}
                             </span>
-                          )}
+                          ) : isUnread && !isActive && !isMuted ? (
+                            <span
+                              aria-hidden="true"
+                              className="w-1.5 h-1.5 rounded-full bg-primary shrink-0"
+                            />
+                          ) : null}
                         </Link>
                       );
                     })
@@ -1158,13 +1243,13 @@ export function ChannelSidebar({
 
       {/* Sidebar Footer: Status + Visual Audio Placeholders + Profile Settings */}
       {currentUser && (
-        <div className="p-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-sidebar)] shrink-0">
-          <div className="flex items-center justify-between px-2 py-1.5 rounded-[var(--radius-control)] bg-surface border border-[var(--border-hairline)] shadow-[var(--shadow-sm)] gap-1">
+        <div className="p-2 border-t border-[var(--border-hairline)] bg-[var(--bg-sidebar)] shrink-0">
+          <div className="flex items-center justify-between px-1.5 py-1.5 rounded-[var(--radius-control)] bg-surface border border-[var(--border-hairline)] shadow-[var(--shadow-sm)] gap-1">
             <button
               type="button"
               onClick={() => setStatusModalOpen(true)}
               aria-label="Set custom status"
-              className="flex items-center gap-2 min-w-0 flex-1 p-0.5 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              className="flex items-center gap-1.5 min-w-0 flex-1 p-0.5 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             >
               <div className="relative shrink-0">
                 <div className="w-7 h-7 rounded-full bg-forest flex items-center justify-center text-primary-foreground font-medium text-[12px]">
@@ -1188,7 +1273,7 @@ export function ChannelSidebar({
                     </span>
                   )}
                 </div>
-                <div className="text-[12px] text-muted leading-tight truncate">
+                <div className="text-[11.5px] text-muted leading-tight truncate">
                   {selfMember?.customStatusText ? selfMember.customStatusText : "Set a status"}
                 </div>
               </div>
@@ -1200,7 +1285,7 @@ export function ChannelSidebar({
                 aria-label="Toggle microphone"
                 aria-disabled="true"
                 title="Voice and video calls coming soon"
-                className="w-7 h-7 rounded-lg text-[var(--text-secondary)] opacity-50 cursor-not-allowed flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                className="w-6 h-6 rounded-lg text-[var(--text-secondary)] opacity-50 cursor-not-allowed flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
                 <Mic className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -1209,7 +1294,7 @@ export function ChannelSidebar({
                 aria-label="Toggle headphones"
                 aria-disabled="true"
                 title="Voice and video calls coming soon"
-                className="w-7 h-7 rounded-lg text-[var(--text-secondary)] opacity-50 cursor-not-allowed flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                className="w-6 h-6 rounded-lg text-[var(--text-secondary)] opacity-50 cursor-not-allowed flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
                 <Headphones className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -1218,7 +1303,7 @@ export function ChannelSidebar({
                 aria-label="Mute all notifications"
                 aria-disabled="true"
                 title="Voice and video calls coming soon"
-                className="w-7 h-7 rounded-lg text-[var(--text-secondary)] opacity-50 cursor-not-allowed flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                className="w-6 h-6 rounded-lg text-[var(--text-secondary)] opacity-50 cursor-not-allowed flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
                 <Bell className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -1226,7 +1311,7 @@ export function ChannelSidebar({
                 to="/settings/profile"
                 aria-label="Profile and session settings"
                 title="Profile & Active Sessions"
-                className="w-7 h-7 rounded-lg text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
+                className="w-6 h-6 rounded-lg text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
               >
                 <Settings className="w-3.5 h-3.5" />
               </Link>

@@ -119,6 +119,14 @@ interface ChannelAreaProps {
   onToggleMobileSidebar?: () => void;
 }
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  }
+  return name.trim().slice(0, 2).toUpperCase() || "U";
+}
+
 export function ChannelArea({
   workspaceId,
   myRole,
@@ -140,7 +148,6 @@ export function ChannelArea({
   const toggleDrawer = useUiStore((s) => s.toggleDrawer);
   const pinsOpen = useUiStore((s) => s.pinsOpen);
   const togglePins = useUiStore((s) => s.togglePins);
-  const savedItemsOpen = useUiStore((s) => s.savedItemsOpen);
   const toggleSavedItems = useUiStore((s) => s.toggleSavedItems);
   const canvasOpen = useUiStore((s) => s.canvasOpen);
   const toggleCanvas = useUiStore((s) => s.toggleCanvas);
@@ -782,135 +789,145 @@ export function ChannelArea({
                 )}
               </button>
 
-              {isDm ? (
-                <MessageSquare className="h-4 w-4 text-primary shrink-0" />
-              ) : channel.type === "private" ? (
-                <Lock className="h-4 w-4 text-warning shrink-0" aria-label="Private channel" />
-              ) : (
-                <Hash className="h-4 w-4 text-primary shrink-0" />
-              )}
-
-              <h1 className="font-display font-semibold text-[20px] leading-none text-text truncate">
-                {displayName}
-              </h1>
-
-              {isDm &&
-                !isGroupDm &&
-                channel.otherUser?.id &&
-                (() => {
-                  const peer = membersQuery.data?.find((m) => m.id === channel.otherUser?.id);
-                  if (!peer?.customStatusEmoji) return null;
-                  return (
-                    <span
-                      title={peer.customStatusText ?? "Status"}
-                      aria-label={peer.customStatusText ?? "Status"}
-                      className="text-sm shrink-0"
-                    >
-                      {peer.customStatusEmoji}
-                    </span>
-                  );
-                })()}
-
-              {isGroupDm && (
-                <>
-                  <button
-                    type="button"
-                    onClick={toggleDrawer}
-                    data-testid="group-dm-member-count"
-                    className="px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
-                  >
-                    {groupMembers.length} members
-                  </button>
-                  {groupMembers.length < 9 && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={toggleDrawer}
-                      className="gap-1 text-xs h-7 px-2 shrink-0"
-                    >
-                      <UserPlus className="h-3 w-3" />
-                      <span>Add People</span>
-                    </Button>
-                  )}
-                </>
-              )}
-
-              {isArchived && (
-                <span className="px-2 py-0.5 rounded bg-[var(--status-warning-soft)] border border-warning/30 font-mono text-[10.5px] font-medium text-warning shrink-0">
-                  Archived
-                </span>
-              )}
-
-              {/* Topic (inline editable for channel members/managers on non-DM channels) */}
-              {!isDm && (
-                <div className="flex items-center gap-2 min-w-0 ml-1 flex-1">
-                  <div className="h-3.5 w-px bg-[var(--border-hairline)] shrink-0" />
-                  {editingTopic ? (
-                    <form
-                      onSubmit={handleSaveTopic}
-                      className="flex items-center gap-1.5 flex-1 max-w-lg"
-                    >
-                      <input
-                        type="text"
-                        aria-label="Channel topic"
-                        autoFocus
-                        value={topicDraft}
-                        onChange={(e) => setTopicDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Escape") {
-                            e.preventDefault();
-                            setEditingTopic(false);
-                          }
-                        }}
-                        maxLength={255}
-                        placeholder="Add a topic"
-                        className="flex-1 px-2.5 py-1 rounded-[var(--radius-row)] border border-primary bg-surface text-xs text-text focus:outline-none"
-                      />
-                      <Button
-                        type="submit"
-                        size="icon"
-                        variant="ghost"
-                        aria-label="Save topic"
-                        disabled={isSavingTopic}
-                        className="h-6 w-6"
-                      >
-                        <Check className="h-3.5 w-3.5 text-forest" />
-                      </Button>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        aria-label="Cancel topic edit"
-                        onClick={() => setEditingTopic(false)}
-                        className="h-6 w-6"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </Button>
-                    </form>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 min-w-0">
+                  {isDm ? (
+                    <MessageSquare className="h-4 w-4 text-primary shrink-0" />
+                  ) : channel.type === "private" ? (
+                    <Lock className="h-4 w-4 text-warning shrink-0" aria-label="Private channel" />
                   ) : (
-                    <div className="flex items-center gap-1 min-w-0">
-                      <span
-                        className="text-[12.5px] text-[var(--text-muted)] truncate"
-                        data-testid="channel-topic-text"
-                      >
-                        {channel.topic || (canEditTopic ? "Add a topic" : "No topic set")}
-                      </span>
-                      {canEditTopic && (
-                        <button
-                          type="button"
-                          onClick={startEditingTopic}
-                          aria-label="Edit topic"
-                          title="Edit topic"
-                          className="p-1 rounded text-muted hover:text-text hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer shrink-0"
+                    <Hash className="h-4 w-4 text-primary shrink-0" />
+                  )}
+
+                  <h1 className="font-display font-semibold text-[20px] leading-none text-text shrink-0">
+                    {displayName}
+                  </h1>
+
+                  {!isDm && (
+                    <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] bg-subtle text-[var(--text-secondary)] border border-[var(--border-hairline)] shrink-0">
+                      {channel.type === "private" ? "Private" : "Public"}
+                    </span>
+                  )}
+
+                  {isDm &&
+                    !isGroupDm &&
+                    channel.otherUser?.id &&
+                    (() => {
+                      const peer = membersQuery.data?.find((m) => m.id === channel.otherUser?.id);
+                      if (!peer?.customStatusEmoji) return null;
+                      return (
+                        <span
+                          title={peer.customStatusText ?? "Status"}
+                          aria-label={peer.customStatusText ?? "Status"}
+                          className="text-sm shrink-0"
                         >
-                          <Pencil className="h-3 w-3" />
-                        </button>
+                          {peer.customStatusEmoji}
+                        </span>
+                      );
+                    })()}
+
+                  {isGroupDm && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={toggleDrawer}
+                        data-testid="group-dm-member-count"
+                        className="px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+                      >
+                        {groupMembers.length} members
+                      </button>
+                      {groupMembers.length < 9 && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={toggleDrawer}
+                          className="gap-1 text-xs h-7 px-2 shrink-0"
+                        >
+                          <UserPlus className="h-3 w-3" />
+                          <span>Add People</span>
+                        </Button>
                       )}
-                    </div>
+                    </>
+                  )}
+
+                  {isArchived && (
+                    <span className="px-2 py-0.5 rounded bg-[var(--status-warning-soft)] border border-warning/30 font-mono text-[10.5px] font-medium text-warning shrink-0">
+                      Archived
+                    </span>
                   )}
                 </div>
-              )}
+
+                {/* Topic on second line */}
+                {!isDm && (
+                  <div className="mt-0.5 flex items-center gap-1 min-w-0">
+                    {editingTopic ? (
+                      <form
+                        onSubmit={handleSaveTopic}
+                        className="flex items-center gap-1.5 flex-1 max-w-lg"
+                      >
+                        <input
+                          type="text"
+                          aria-label="Channel topic"
+                          autoFocus
+                          value={topicDraft}
+                          onChange={(e) => setTopicDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Escape") {
+                              e.preventDefault();
+                              setEditingTopic(false);
+                            }
+                          }}
+                          maxLength={255}
+                          placeholder="Add a topic"
+                          className="flex-1 px-2.5 py-0.5 rounded-[var(--radius-row)] border border-primary bg-surface text-xs text-text focus:outline-none"
+                        />
+                        <Button
+                          type="submit"
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Save topic"
+                          disabled={isSavingTopic}
+                          className="h-6 w-6"
+                        >
+                          <Check className="h-3.5 w-3.5 text-forest" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Cancel topic edit"
+                          onClick={() => setEditingTopic(false)}
+                          className="h-6 w-6"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      </form>
+                    ) : (
+                      <>
+                        <span
+                          className="text-[12.5px] text-muted truncate"
+                          data-testid="channel-topic-text"
+                          title={channel.topic || undefined}
+                        >
+                          {channel.topic || (canEditTopic ? "Add a topic" : "No topic set")}
+                        </span>
+                        {canEditTopic && (
+                          <button
+                            type="button"
+                            onClick={startEditingTopic}
+                            aria-label="Edit topic"
+                            title="Edit topic"
+                            className="p-0.5 rounded text-muted hover:text-text hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer shrink-0"
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Right Quick Action Cluster */}
@@ -929,53 +946,17 @@ export function ChannelArea({
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-1.5 shrink-0">
-                {!isDm && !isGeneral && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleLeaveChannel}
-                    disabled={isLeaving}
-                    className="gap-1.5 text-xs hidden sm:inline-flex"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    Leave channel
-                  </Button>
-                )}
-
-                {canArchive && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setArchiveConfirmOpen(true)}
-                    className="gap-1.5 text-xs hidden sm:inline-flex"
-                  >
-                    {isArchived ? (
-                      <>
-                        <ArchiveRestore className="h-3.5 w-3.5" />
-                        Unarchive
-                      </>
-                    ) : (
-                      <>
-                        <Archive className="h-3.5 w-3.5" />
-                        Archive
-                      </>
-                    )}
-                  </Button>
-                )}
-
-                <ChannelNotificationPopover workspaceId={workspaceId} channelId={channel.id} />
-
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <Button
                   variant={pinsOpen ? "primary" : "outline"}
                   size="sm"
                   data-testid="channel-pins-button"
                   onClick={togglePins}
-                  className="gap-1.5 text-xs"
+                  className="gap-1.5 text-xs rounded-[var(--radius-control)]"
                   aria-label={pinsOpen ? "Close pinned messages" : "Pinned messages"}
                   aria-pressed={pinsOpen}
                 >
-                  <Pin className="h-3.5 w-3.5 text-warning" />
+                  <Pin className="h-3.5 w-3.5 text-muted" />
                   {pinnedCount > 0 && (
                     <span
                       data-testid="channel-pins-count"
@@ -985,40 +966,6 @@ export function ChannelArea({
                     </span>
                   )}
                 </Button>
-                <Button
-                  variant={savedItemsOpen ? "primary" : "outline"}
-                  size="sm"
-                  data-testid="channel-saved-button"
-                  onClick={toggleSavedItems}
-                  className="gap-1.5 text-xs"
-                  aria-label={savedItemsOpen ? "Close saved items" : "Saved items"}
-                  aria-pressed={savedItemsOpen}
-                >
-                  <Bookmark className="h-3.5 w-3.5 text-primary" />
-                  {savedMessageIds.size > 0 && (
-                    <span
-                      data-testid="channel-saved-count"
-                      className="font-mono text-[11px] tabular-nums font-semibold"
-                    >
-                      {savedMessageIds.size}
-                    </span>
-                  )}
-                </Button>
-
-                {!isDm && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    data-testid="channel-catch-me-up-button"
-                    onClick={() => setCatchMeUpOpen(true)}
-                    className="gap-1.5 text-xs bg-forest-soft hover:opacity-90 border-forest/25 text-forest"
-                    aria-label="Catch me up"
-                    title="Summarize channel activity"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span className="hidden xl:inline">Catch me up</span>
-                  </Button>
-                )}
 
                 {!isDm && (
                   <Button
@@ -1026,14 +973,31 @@ export function ChannelArea({
                     size="sm"
                     data-testid="channel-canvas-button"
                     onClick={toggleCanvas}
-                    className="gap-1.5 text-xs"
+                    className="gap-1.5 text-xs rounded-[var(--radius-control)] hidden md:inline-flex"
                     aria-label={canvasOpen ? "Close canvas" : "Canvas"}
                     aria-pressed={canvasOpen}
                   >
                     <FileText className="h-3.5 w-3.5 text-primary" />
-                    <span className="hidden xl:inline">Canvas</span>
+                    <span>Canvas</span>
                   </Button>
                 )}
+
+                {!isDm && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    data-testid="channel-catch-me-up-button"
+                    onClick={() => setCatchMeUpOpen(true)}
+                    className="gap-1.5 text-xs rounded-[var(--radius-control)] bg-forest-soft hover:opacity-90 border-forest/25 text-forest"
+                    aria-label="Catch me up"
+                    title="Summarize channel activity"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Catch me up</span>
+                  </Button>
+                )}
+
+                <ChannelNotificationPopover workspaceId={workspaceId} channelId={channel.id} />
 
                 <Button
                   variant={searchOpen ? "primary" : "outline"}
@@ -1051,102 +1015,148 @@ export function ChannelArea({
                   </kbd>
                 </Button>
 
-                <Button
-                  variant={drawerOpen ? "primary" : "outline"}
-                  size="sm"
+                <button
+                  type="button"
                   onClick={toggleDrawer}
-                  className="gap-1.5 text-xs rounded-full"
                   aria-label={drawerOpen ? "Close members drawer" : "Open members drawer"}
+                  aria-pressed={drawerOpen}
+                  title="View Channel Members"
+                  className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border text-xs transition-colors cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+                    drawerOpen
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-surface hover:bg-subtle border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-text"
+                  }`}
                 >
-                  <Users className="h-3.5 w-3.5 text-primary" />
-                  <span>Members</span>
-                  {memberCount > 0 && (
-                    <span className="font-mono text-[11px] tabular-nums opacity-80">
-                      {memberCount}
+                  {membersQuery.data && membersQuery.data.length > 0 ? (
+                    <span className="flex items-center -space-x-1.5">
+                      {membersQuery.data.slice(0, 3).map((m) => (
+                        <span
+                          key={m.id}
+                          className="w-5 h-5 rounded-full bg-[var(--accent-primary-soft)] border border-surface text-primary text-[9.5px] font-semibold flex items-center justify-center"
+                        >
+                          {getInitials(m.displayName)}
+                        </span>
+                      ))}
                     </span>
+                  ) : (
+                    <Users className="h-3.5 w-3.5 text-primary" />
                   )}
-                </Button>
+                  <span className="font-mono text-[11px] tabular-nums font-medium">
+                    {memberCount}
+                  </span>
+                </button>
 
-                {!isDm && (
-                  <div className="relative">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      data-testid="channel-settings-menu-button"
-                      aria-label="Channel settings"
-                      aria-expanded={settingsMenuOpen}
-                      aria-haspopup="menu"
-                      onClick={() => setSettingsMenuOpen((open) => !open)}
-                      className="h-8 w-8"
+                <div className="relative">
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    data-testid="channel-settings-menu-button"
+                    aria-label="Channel settings"
+                    aria-expanded={settingsMenuOpen}
+                    aria-haspopup="menu"
+                    onClick={() => setSettingsMenuOpen((open) => !open)}
+                    className="h-8 w-8 rounded-[var(--radius-control)]"
+                  >
+                    <MoreHorizontal className="h-4 w-4" />
+                  </Button>
+                  {settingsMenuOpen && (
+                    <div
+                      role="menu"
+                      aria-label="Channel settings menu"
+                      className="absolute right-0 top-full mt-1.5 w-52 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-surface shadow-[var(--shadow-lg)] p-1.5 z-40 text-[12.5px]"
                     >
-                      <MoreHorizontal className="h-4 w-4" />
-                    </Button>
-                    {settingsMenuOpen && (
-                      <div
-                        role="menu"
-                        aria-label="Channel settings menu"
-                        className="absolute right-0 top-full mt-1.5 w-48 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-surface shadow-[var(--shadow-lg)] p-1.5 z-40 text-[12.5px]"
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="channel-saved-button"
+                        onClick={() => {
+                          setSettingsMenuOpen(false);
+                          toggleSavedItems();
+                        }}
+                        className="w-full flex items-center justify-between gap-2 text-left px-3 py-1.5 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-text cursor-pointer"
                       >
-                        {canEditTopic && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setSettingsMenuOpen(false);
-                              startEditingTopic();
-                            }}
-                            className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-text cursor-pointer"
+                        <span className="flex items-center gap-2">
+                          <Bookmark className="h-3.5 w-3.5 text-primary" />
+                          <span>Saved items</span>
+                        </span>
+                        {savedMessageIds.size > 0 && (
+                          <span
+                            data-testid="channel-saved-count"
+                            className="font-mono text-[11px] tabular-nums text-muted"
                           >
-                            <Pencil className="h-3.5 w-3.5 text-primary" />
-                            <span>Edit Topic</span>
-                          </button>
+                            {savedMessageIds.size}
+                          </span>
                         )}
-                        {canManage && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setSettingsMenuOpen(false);
-                              setPermissionsModalOpen(true);
-                            }}
-                            className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-text cursor-pointer"
-                          >
-                            <Shield className="h-3.5 w-3.5 text-primary" />
-                            <span>Permissions</span>
-                          </button>
-                        )}
-                        {canArchive && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setSettingsMenuOpen(false);
-                              setArchiveConfirmOpen(true);
-                            }}
-                            className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-warning cursor-pointer"
-                          >
-                            <Archive className="h-3.5 w-3.5" />
-                            <span>{isArchived ? "Unarchive Channel" : "Archive Channel"}</span>
-                          </button>
-                        )}
-                        {!isGeneral && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setSettingsMenuOpen(false);
-                              void handleLeaveChannel();
-                            }}
-                            className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-[var(--radius-row)] hover:bg-[var(--status-danger-soft)] text-danger cursor-pointer"
-                          >
-                            <LogOut className="h-3.5 w-3.5" />
-                            <span>Leave Channel</span>
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
+                      </button>
+                      {!isDm && canEditTopic && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setSettingsMenuOpen(false);
+                            startEditingTopic();
+                          }}
+                          className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-text cursor-pointer"
+                        >
+                          <Pencil className="h-3.5 w-3.5 text-primary" />
+                          <span>Edit Topic</span>
+                        </button>
+                      )}
+                      {!isDm && canManage && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setSettingsMenuOpen(false);
+                            setPermissionsModalOpen(true);
+                          }}
+                          className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-text cursor-pointer"
+                        >
+                          <Shield className="h-3.5 w-3.5 text-primary" />
+                          <span>Permissions</span>
+                        </button>
+                      )}
+                      {!isDm && canArchive && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setSettingsMenuOpen(false);
+                            setArchiveConfirmOpen(true);
+                          }}
+                          className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-[var(--radius-row)] hover:bg-[var(--bg-hover)] text-warning cursor-pointer"
+                        >
+                          {isArchived ? (
+                            <>
+                              <ArchiveRestore className="h-3.5 w-3.5" />
+                              <span>Unarchive Channel</span>
+                            </>
+                          ) : (
+                            <>
+                              <Archive className="h-3.5 w-3.5" />
+                              <span>Archive Channel</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                      {!isDm && !isGeneral && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={isLeaving}
+                          onClick={() => {
+                            setSettingsMenuOpen(false);
+                            void handleLeaveChannel();
+                          }}
+                          className="w-full flex items-center gap-2 text-left px-3 py-1.5 rounded-[var(--radius-row)] hover:bg-[var(--status-danger-soft)] text-danger cursor-pointer disabled:opacity-50"
+                        >
+                          <LogOut className="h-3.5 w-3.5" />
+                          <span>Leave Channel</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </header>
