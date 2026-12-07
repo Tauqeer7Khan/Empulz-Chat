@@ -12,7 +12,6 @@ import {
   workspaceKeys,
   type WorkspaceDto,
 } from "../../lib/workspace-api";
-import { getWorkspaceBadgeTone } from "../../lib/workspace-colors";
 import { useAuthStore } from "../../stores/auth";
 import { useRealtimeStore } from "../../stores/realtime";
 import { useThemeStore } from "../../stores/theme";
@@ -109,15 +108,14 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
       <div className="flex flex-col items-center gap-2.5 w-full">
         {workspaces.map((ws, idx) => {
           const isActive = ws.id === activeWorkspaceId;
-          const badgeTone = getWorkspaceBadgeTone(ws.id || ws.name);
           return (
             <div key={ws.id} className="relative flex items-center justify-center w-full group">
               <span
                 aria-hidden="true"
-                className={`w-1 ${badgeTone.indicator} rounded-r-full absolute left-0 transition-all duration-150 ${
+                className={`w-1 bg-primary rounded-r-full absolute left-0 transition-all duration-150 ${
                   isActive
-                    ? "h-8 opacity-100"
-                    : "h-2 opacity-0 group-hover:h-5 group-hover:opacity-70"
+                    ? "h-6 opacity-100"
+                    : "h-0 opacity-0 group-hover:h-4 group-hover:opacity-70"
                 }`}
               />
               <Link
@@ -130,8 +128,10 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
                 aria-current={isActive ? "page" : undefined}
                 aria-label={ws.name}
                 title={ws.name}
-                className={`h-11 w-11 rounded-[var(--radius-card)] flex items-center justify-center font-display font-semibold text-[15px] tracking-tight transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-                  isActive ? badgeTone.active : badgeTone.inactive
+                className={`h-11 w-11 rounded-2xl flex items-center justify-center font-display tracking-tight transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+                  isActive
+                    ? "bg-primary text-primary-foreground font-semibold text-lg shadow-sm scale-[1.04] ring-2 ring-primary ring-offset-2 ring-offset-[var(--bg-rail)]"
+                    : "bg-surface text-[var(--text-secondary)] hover:text-text border border-[var(--border-hairline)] font-medium text-base shadow-sm hover:scale-[1.03]"
                 }`}
               >
                 {getInitials(ws.name)}
@@ -140,7 +140,7 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
           );
         })}
 
-        <div className="w-8 h-px bg-[var(--border-subtle)] my-0.5" />
+        <div className="w-7 h-px bg-[var(--border-subtle)] my-0.5" />
 
         <button
           ref={(el) => {
@@ -151,7 +151,7 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
           onKeyDown={(e) => handleKeyDown(workspaces.length, e)}
           aria-label="Create workspace"
           title="Create workspace"
-          className="h-11 w-11 rounded-[var(--radius-card)] border border-dashed border-[var(--border-subtle)] bg-surface hover:bg-[var(--bg-active)] hover:border-primary/50 text-[var(--text-secondary)] hover:text-primary flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
+          className="h-11 w-11 rounded-2xl border border-dashed border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-primary hover:border-primary hover:bg-surface/60 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
         >
           <Plus className="h-4 w-4" />
         </button>

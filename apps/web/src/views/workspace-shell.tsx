@@ -14,7 +14,6 @@ import { ChannelCanvasDrawer } from "../components/workspace/channel-canvas-draw
 import { SavedItemsDrawer } from "../components/workspace/drawers/saved-items-drawer";
 import { MessageSearchModal } from "../components/workspace/message-search-modal";
 import { ApiError } from "../lib/api-client";
-import { getWorkspaceBadgeTone } from "../lib/workspace-colors";
 import {
   clearWorkspaceCache,
   getChannel,
@@ -395,7 +394,6 @@ export function WorkspaceShell() {
         >
           {workspaces.map((ws) => {
             const isActive = ws.id === workspaceId;
-            const tone = getWorkspaceBadgeTone(ws.id || ws.name);
             return (
               <button
                 key={ws.id}
@@ -411,7 +409,7 @@ export function WorkspaceShell() {
                 aria-current={isActive ? "page" : undefined}
                 className={`px-2.5 min-h-[36px] rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                   isActive
-                    ? tone.active
+                    ? "bg-primary text-primary-foreground shadow-xs"
                     : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >

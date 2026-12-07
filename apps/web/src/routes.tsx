@@ -88,104 +88,108 @@ export function RootLayout() {
         .toUpperCase()
     : "U";
 
+  const isWorkspaceRoute = location.pathname.startsWith("/w/");
+
   return (
     <div className="flex flex-col h-dvh overflow-hidden overflow-x-hidden bg-background text-text safe-area-shell">
       <SkipLink />
-      {/* Top Application Bar */}
-      <header className="min-h-12 border-b border-border bg-surface px-2.5 sm:px-4 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
-          <Link
-            to="/"
-            className="flex items-center gap-2 font-bold text-sm tracking-tight text-text hover:text-primary transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none rounded shrink-0"
-          >
-            <div className="h-6 w-6 rounded bg-primary text-primary-foreground flex items-center justify-center text-xs font-black">
-              E
-            </div>
-            <span className="hidden sm:inline">{BRAND_NAME}</span>
-          </Link>
-          <nav aria-label="Main Navigation" className="flex items-center gap-1 text-xs min-w-0">
+      {/* Top Application Bar (hidden on workspace routes so the 3-pane shell fills the viewport) */}
+      {!isWorkspaceRoute && (
+        <header className="min-h-12 border-b border-border bg-surface px-2.5 sm:px-4 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
             <Link
               to="/"
-              className={`px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none ${
-                location.pathname === "/" || location.pathname.startsWith("/w/")
-                  ? "bg-surface/80 text-primary font-semibold"
-                  : "text-muted hover:text-text hover:bg-surface/40"
-              }`}
+              className="flex items-center gap-2 font-bold text-sm tracking-tight text-text hover:text-primary transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none rounded shrink-0"
             >
-              <span className="flex items-center gap-1.5">
-                <MessageSquare className="h-3.5 w-3.5" />
-                Chat Shell
-              </span>
+              <div className="h-6 w-6 rounded bg-primary text-primary-foreground flex items-center justify-center text-xs font-black">
+                E
+              </div>
+              <span className="hidden sm:inline">{BRAND_NAME}</span>
             </Link>
-            <Link
-              to="/status"
-              className={`px-2.5 py-1.5 rounded-md font-medium transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none ${
-                location.pathname === "/status"
-                  ? "bg-surface/80 text-primary font-semibold"
-                  : "text-muted hover:text-text hover:bg-surface/40"
-              }`}
-            >
-              <span className="flex items-center gap-1.5">
-                <Activity className="h-3.5 w-3.5" />
-                System Status
-              </span>
-            </Link>
-            <Link
-              to="/termsofconditions"
-              className="hidden md:inline-flex px-2 py-1.5 rounded-md font-medium text-muted hover:text-text hover:bg-surface/40 transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none"
-            >
-              Terms
-            </Link>
-            <Link
-              to="/privacypolicy"
-              className="hidden md:inline-flex px-2 py-1.5 rounded-md font-medium text-muted hover:text-text hover:bg-surface/40 transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none"
-            >
-              Privacy
-            </Link>
-          </nav>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <PreviewTools />
-          <ThemeToggle />
-
-          {/* User Menu / Auth Controls */}
-          {status === "authed" && user ? (
-            <div className="flex items-center gap-2 pl-2 border-l border-border">
+            <nav aria-label="Main Navigation" className="flex items-center gap-1 text-xs min-w-0">
               <Link
-                to="/settings/profile"
-                className="flex items-center gap-2 py-1 px-2 rounded-lg hover:bg-surface border border-transparent hover:border-border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring text-xs text-text font-medium"
-                aria-label={`Profile settings for ${user.displayName}`}
+                to="/"
+                className={`px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none ${
+                  location.pathname === "/" || location.pathname.startsWith("/w/")
+                    ? "bg-surface/80 text-primary font-semibold"
+                    : "text-muted hover:text-text hover:bg-surface/40"
+                }`}
               >
-                <div className="h-6 w-6 rounded-full bg-primary/10 border border-primary/20 text-primary flex items-center justify-center text-xs font-bold shrink-0">
-                  {userInitials}
-                </div>
-                <span className="hidden sm:inline-block max-w-[120px] truncate">
-                  {user.displayName}
+                <span className="flex items-center gap-1.5">
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  Chat Shell
                 </span>
               </Link>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="p-1.5 rounded-lg text-muted hover:text-danger hover:bg-danger/10 border border-transparent hover:border-danger/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
-                aria-label="Log out"
-                title="Log out"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            </div>
-          ) : status === "guest" ? (
-            <div className="flex items-center gap-2 pl-2 border-l border-border">
               <Link
-                to="/login"
-                className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                to="/status"
+                className={`px-2.5 py-1.5 rounded-md font-medium transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none ${
+                  location.pathname === "/status"
+                    ? "bg-surface/80 text-primary font-semibold"
+                    : "text-muted hover:text-text hover:bg-surface/40"
+                }`}
               >
-                Sign In
+                <span className="flex items-center gap-1.5">
+                  <Activity className="h-3.5 w-3.5" />
+                  System Status
+                </span>
               </Link>
-            </div>
-          ) : null}
-        </div>
-      </header>
+              <Link
+                to="/termsofconditions"
+                className="hidden md:inline-flex px-2 py-1.5 rounded-md font-medium text-muted hover:text-text hover:bg-surface/40 transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none"
+              >
+                Terms
+              </Link>
+              <Link
+                to="/privacypolicy"
+                className="hidden md:inline-flex px-2 py-1.5 rounded-md font-medium text-muted hover:text-text hover:bg-surface/40 transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none"
+              >
+                Privacy
+              </Link>
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <PreviewTools />
+            <ThemeToggle />
+
+            {/* User Menu / Auth Controls */}
+            {status === "authed" && user ? (
+              <div className="flex items-center gap-2 pl-2 border-l border-border">
+                <Link
+                  to="/settings/profile"
+                  className="flex items-center gap-2 py-1 px-2 rounded-lg hover:bg-surface border border-transparent hover:border-border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring text-xs text-text font-medium"
+                  aria-label={`Profile settings for ${user.displayName}`}
+                >
+                  <div className="h-6 w-6 rounded-full bg-primary/10 border border-primary/20 text-primary flex items-center justify-center text-xs font-bold shrink-0">
+                    {userInitials}
+                  </div>
+                  <span className="hidden sm:inline-block max-w-[120px] truncate">
+                    {user.displayName}
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="p-1.5 rounded-lg text-muted hover:text-danger hover:bg-danger/10 border border-transparent hover:border-danger/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
+                  aria-label="Log out"
+                  title="Log out"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              </div>
+            ) : status === "guest" ? (
+              <div className="flex items-center gap-2 pl-2 border-l border-border">
+                <Link
+                  to="/login"
+                  className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                >
+                  Sign In
+                </Link>
+              </div>
+            ) : null}
+          </div>
+        </header>
+      )}
 
       {/* Global Toast Banner */}
       {toast ? (
