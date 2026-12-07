@@ -53,6 +53,7 @@ export const pushNotificationJobSchema = z.object({
   title: z.string().min(1).max(160),
   body: z.string().max(500),
   icon: z.string().optional(),
+  silent: z.boolean().optional(),
   data: z.record(z.string(), z.unknown()).optional(),
 });
 

@@ -11,7 +11,7 @@ export type MeetingReminder = {
   title: string;
   startsAt: Date;
   endsAt: Date;
-  timezone: "IST";
+  timezone: string;
   attendees: MeetingUser[];
   invitedUserIds: string[];
   description: string;

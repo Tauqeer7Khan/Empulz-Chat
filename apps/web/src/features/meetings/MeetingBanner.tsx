@@ -17,6 +17,7 @@ type MeetingBannerProps = {
   now: number;
   isSnoozed: boolean;
   expanded: boolean;
+  calendarConnected?: boolean;
   onExpandedChange: (expanded: boolean) => void;
   onSnooze: (minutes: number | "until-start") => void;
   onMute: () => void;
@@ -118,16 +119,18 @@ function MeetingBannerDetails({
         </div>
 
         <div className="meeting-actions">
-          <a
-            className="meeting-btn meeting-btn-primary"
-            href={meeting.meetUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={onJoin}
-          >
-            <Video size={16} aria-hidden="true" />
-            Join Google Meet
-          </a>
+          {meeting.meetUrl && (
+            <a
+              className="meeting-btn meeting-btn-primary"
+              href={meeting.meetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={onJoin}
+            >
+              <Video size={16} aria-hidden="true" />
+              {meeting.meetUrl.includes("meet.google.com") ? "Join Google Meet" : "Join Call"}
+            </a>
+          )}
           <SnoozeMenu onSnooze={onSnooze} />
           <button className="meeting-btn meeting-btn-secondary" type="button" onClick={onMute}>
             <VolumeX size={15} aria-hidden="true" />
@@ -175,6 +178,32 @@ export function MeetingBanner(props: MeetingBannerProps) {
   useEffect(() => {
     if (isSnoozed && expanded) onExpandedChange(false);
   }, [expanded, isSnoozed, onExpandedChange]);
+
+  if (!meeting && props.calendarConnected === false) {
+    return (
+      <section
+        className="meeting-region"
+        role="region"
+        aria-label="Google Calendar integration"
+        data-testid="upcoming-meeting-banner-disconnected"
+      >
+        <div className="meeting-region-inner">
+          <div className="meeting-banner flex items-center justify-between gap-3 px-4 py-2 text-xs">
+            <span className="flex items-center gap-2 text-[var(--text-secondary)]">
+              <CalendarClock size={15} aria-hidden="true" />
+              <span>Connect Google Calendar in Settings to see upcoming meetings.</span>
+            </span>
+            <a
+              href="/settings/profile"
+              className="font-semibold text-indigo-500 hover:underline shrink-0"
+            >
+              Connect Google Calendar
+            </a>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   if (!meeting || meeting.isMuted || isSnoozed || (meeting.status === "ended" && endedRemoved)) {
     return null;

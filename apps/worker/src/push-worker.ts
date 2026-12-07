@@ -2,7 +2,12 @@ import * as webpush from "web-push";
 import { Worker, type Job } from "bullmq";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
-import { withTenantContext } from "@empulz/api/integrations";
+import {
+  evaluateQuietHours,
+  isDesktopHeartbeatActive,
+  withTenantContext,
+  type NotificationScheduleConfig,
+} from "@empulz/api/integrations";
 import {
   PUSH_DELIVERY_QUEUE_NAME,
   pushNotificationJobSchema,
@@ -124,6 +129,7 @@ export async function processPushNotificationJob(
   rawPayload: PushNotificationJobPayload,
   deps: {
     db: PushDatabaseDependency;
+    valkey?: Redis;
     vapidPublicKey?: string;
     vapidPrivateKey?: string;
     vapidSubject?: string;
@@ -131,7 +137,13 @@ export async function processPushNotificationJob(
     logger?: PushWorkerLogger;
     now?: Date;
   },
-): Promise<{ sent: number; removed: number; total: number }> {
+): Promise<{
+  sent: number;
+  removed: number;
+  total: number;
+  suppressed?: boolean;
+  reason?: string;
+}> {
   const payload = pushNotificationJobSchema.parse(rawPayload);
   const now = deps.now ?? new Date();
   const channelId =
@@ -226,6 +238,24 @@ export async function processPushNotificationJob(
     }
   }
 
+  // Check user-level work-hour quiet hours schedule
+  const workScheduleRes = await queryTenant(
+    `SELECT enabled, timezone, schedule
+     FROM notification_schedules
+     WHERE user_id = $1
+     LIMIT 1`,
+    [payload.userId],
+  );
+  const workSchedule = (workScheduleRes.rows?.[0] ?? null) as NotificationScheduleConfig | null;
+  if (workSchedule && evaluateQuietHours(workSchedule, now)) {
+    return { sent: 0, removed: 0, total: 0, suppressed: true, reason: "quiet_hours" };
+  }
+
+  // Suppress mobile push if the user has an active desktop heartbeat within the last 45s
+  if (deps.valkey && (await isDesktopHeartbeatActive(deps.valkey, payload.userId, now.getTime()))) {
+    return { sent: 0, removed: 0, total: 0, suppressed: true, reason: "desktop_active" };
+  }
+
   const vapid = vapidConfigSchema.parse({
     VAPID_PUBLIC_KEY: deps.vapidPublicKey,
     VAPID_PRIVATE_KEY: deps.vapidPrivateKey,
@@ -317,6 +347,7 @@ export function createPushNotificationWorker(
     async (job: Job<PushNotificationJobPayload>) => {
       return processPushNotificationJob(job.data, {
         db: options.db,
+        valkey: options.connection,
         vapidPublicKey: options.vapidPublicKey,
         vapidPrivateKey: options.vapidPrivateKey,
         vapidSubject: options.vapidSubject,

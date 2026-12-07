@@ -15,6 +15,7 @@ const CALENDAR_SCOPES = [
 export interface GoogleCalendarEventItem {
   id: string;
   status?: string;
+  eventType?: string;
   summary?: string;
   description?: string;
   location?: string;

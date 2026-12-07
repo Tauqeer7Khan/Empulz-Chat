@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import { syncOooMemberStatus } from "../../messages/ooo-auto-reply.js";
 import { withTenantContext } from "../../security/rls-context.js";
 import { decryptOAuthToken, encryptOAuthToken } from "./crypto.js";
 import {
@@ -114,6 +115,8 @@ export async function syncUserCalendar(
   const syncedAt = new Date(nowMs);
   let syncedCount = 0;
 
+  let oooSyncAction: { enabled: boolean; endTime: Date | null } | null = null;
+
   await withTenantContext(pool, { userId }, async (_tx, client) => {
     for (const item of items) {
       if (!item.id) continue;
@@ -182,7 +185,67 @@ export async function syncUserCalendar(
        WHERE id = $3 AND user_id = $4`,
       [syncedAt, nextSyncToken ?? null, connectionId, userId],
     );
+
+    // Sync active Google Calendar OOO events when auto_sync_gcal is enabled
+    const oooRes = await client.query<{ enabled: boolean; auto_sync_gcal: boolean }>(
+      `SELECT enabled, auto_sync_gcal
+       FROM user_out_of_office
+       WHERE user_id = $1
+       LIMIT 1`,
+      [userId],
+    );
+    const oooRow = oooRes.rows[0];
+    if (oooRow?.auto_sync_gcal === true) {
+      const activeOooEvent = items.find((item) => {
+        if (item.status === "cancelled") return false;
+        const isOooSummary = /\b(out of office|ooo)\b/i.test(item.summary ?? "");
+        const isOooType = item.eventType === "outOfOffice";
+        if (!isOooSummary && !isOooType) return false;
+        const startRaw = item.start?.dateTime ?? item.start?.date;
+        const endRaw = item.end?.dateTime ?? item.end?.date ?? startRaw;
+        if (!startRaw || !endRaw) return false;
+        const sMs = new Date(startRaw).getTime();
+        const eMs = new Date(endRaw).getTime();
+        return sMs <= nowMs && eMs > nowMs;
+      });
+
+      if (activeOooEvent) {
+        const startRaw = activeOooEvent.start?.dateTime ?? activeOooEvent.start?.date;
+        const endRaw = activeOooEvent.end?.dateTime ?? activeOooEvent.end?.date ?? startRaw;
+        const oooStart = startRaw ? new Date(startRaw) : syncedAt;
+        const oooEnd = endRaw ? new Date(endRaw) : null;
+        await client.query(
+          `UPDATE user_out_of_office
+           SET enabled = true,
+               status_emoji = '🌴',
+               start_time = $2,
+               end_time = $3,
+               updated_at = now()
+           WHERE user_id = $1`,
+          [userId, oooStart, oooEnd],
+        );
+        oooSyncAction = { enabled: true, endTime: oooEnd };
+      } else if (oooRow.enabled) {
+        await client.query(
+          `UPDATE user_out_of_office
+           SET enabled = false,
+               updated_at = now()
+           WHERE user_id = $1`,
+          [userId],
+        );
+        oooSyncAction = { enabled: false, endTime: null };
+      }
+    }
   });
+
+  if (oooSyncAction !== null) {
+    await syncOooMemberStatus(pool, userId, {
+      enabled: (oooSyncAction as { enabled: boolean; endTime: Date | null }).enabled,
+      statusEmoji: "🌴",
+      endTime: (oooSyncAction as { enabled: boolean; endTime: Date | null }).endTime,
+      source: "calendar",
+    });
+  }
 
   return {
     syncedEventsCount: syncedCount,

@@ -33,3 +33,9 @@ export {
   processCalendarDailyDigests,
   processCalendarEarlyReminders,
 } from "./google/calendar-workers.js";
+export { evaluateQuietHours, type NotificationScheduleConfig } from "../authz/quiet-hours.js";
+export { purgeExpiredEphemeralMessages } from "../messages/ephemeral-purge.js";
+export { purgeExpiredGuestMemberships } from "../workspaces/guest-expiry.js";
+export { runDailyAnalyticsRollup } from "../analytics/rollup-service.js";
+export { IMPORTER_QUEUE_NAME, processWorkspaceImport } from "../importer/import-service.js";
+export { isDesktopHeartbeatActive } from "../notifications/push-suppression.js";

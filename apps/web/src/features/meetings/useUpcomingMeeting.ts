@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
+import { queryClient } from "../../lib/query-client";
 import { useAuthStore } from "../../stores/auth";
 import { useUiStore } from "../../stores/ui";
 import { MEETING_CHANNEL } from "./meetingConfig";
 import {
+  fetchLiveCalendarState,
   getMeetingAccess,
   getMockMeetingSource,
   resolveMeetingUserId,
+  selectNextUpcomingMeeting,
   type MeetingAccess,
 } from "./meetingService";
 import type { MeetingPreviewState, MeetingReminder, MeetingStatus } from "./meetingTypes";
@@ -172,8 +176,9 @@ export const useMeetingStore = create<MeetingStoreState>((set, get) => ({
   setLastAction: (action) => set({ lastAction: action }),
 }));
 
-export function useUpcomingMeeting(options?: { enableTicker?: boolean }) {
+export function useUpcomingMeeting(options?: { enableTicker?: boolean; workspaceId?: string }) {
   const enableTicker = options?.enableTicker ?? false;
+  const activeWorkspaceId = options?.workspaceId;
   const authUser = useAuthStore((s) => s.user);
 
   const previewUserId = useMeetingStore((s) => s.previewUserId);
@@ -205,10 +210,29 @@ export function useUpcomingMeeting(options?: { enableTicker?: boolean }) {
     [authUser, previewUserId],
   );
 
-  const access = useMemo(() => getMeetingAccess(userId), [userId]);
-  const meetingSource = access.isInvited ? access.meeting : null;
+  const calendarQuery = useQuery(
+    {
+      queryKey: ["meetings", "google-calendar", activeWorkspaceId ?? "global"],
+      queryFn: fetchLiveCalendarState,
+      refetchOnWindowFocus: true,
+      retry: false,
+      staleTime: 60_000,
+      enabled: Boolean(authUser),
+    },
+    queryClient,
+  );
 
   const effectiveNow = clock + previewOffset;
+
+  const liveMeeting = useMemo(() => {
+    if (!calendarQuery.data?.connected) return null;
+    return selectNextUpcomingMeeting(calendarQuery.data.events, effectiveNow);
+  }, [calendarQuery.data, effectiveNow]);
+
+  const access = useMemo(() => getMeetingAccess(userId), [userId]);
+  const useLiveSource = previewState === "live" || Boolean(liveMeeting);
+  const meetingSource = useLiveSource ? liveMeeting : access.isInvited ? access.meeting : null;
+
   const status = meetingSource ? statusForMeeting(meetingSource, effectiveNow) : "upcoming";
   const isMutedInPreview = previewState === "muted";
   const isSnoozedInPreview = previewState === "snoozed";
@@ -216,7 +240,7 @@ export function useUpcomingMeeting(options?: { enableTicker?: boolean }) {
     isSnoozedInPreview || Boolean(snoozedUntil && snoozedUntil.getTime() > effectiveNow);
 
   const meeting = useMemo(() => {
-    if (!meetingSource || !access.isInvited) return null;
+    if (!meetingSource || (!useLiveSource && !access.isInvited)) return null;
     return {
       ...meetingSource,
       status,
@@ -232,6 +256,7 @@ export function useUpcomingMeeting(options?: { enableTicker?: boolean }) {
     remindBeforeMinutes,
     snoozedUntil,
     status,
+    useLiveSource,
   ]);
 
   useEffect(() => {
@@ -277,9 +302,16 @@ export function useUpcomingMeeting(options?: { enableTicker?: boolean }) {
   }, [storeMarkMentionsAsRead, userId]);
 
   const accessWithState: MeetingAccess =
-    access.isInvited && meeting
-      ? { isInvited: true, meeting, meetUrl: access.meetUrl }
+    (useLiveSource || access.isInvited) && meeting
+      ? { isInvited: true, meeting, meetUrl: meeting.meetUrl }
       : { isInvited: false, meeting: null, meetUrl: undefined };
+
+  const joinCall = useCallback(() => {
+    storeJoin(userId);
+    if (meeting?.meetUrl) {
+      window.open(meeting.meetUrl, "_blank", "noopener,noreferrer");
+    }
+  }, [meeting, storeJoin, userId]);
 
   return {
     userId,
@@ -287,7 +319,9 @@ export function useUpcomingMeeting(options?: { enableTicker?: boolean }) {
     setPreviewUserId,
     access: accessWithState,
     meeting,
-    isInvited: access.isInvited,
+    isInvited: useLiveSource ? Boolean(meeting) : access.isInvited,
+    calendarConnected: calendarQuery.data?.connected ?? false,
+    calendarLoading: calendarQuery.isLoading,
     isMuted: Boolean(meeting?.isMuted),
     isSnoozed,
     expanded,
@@ -303,6 +337,7 @@ export function useUpcomingMeeting(options?: { enableTicker?: boolean }) {
     unmute,
     toggleReminder,
     join,
+    joinCall,
     openChannel,
     markMentionsAsRead,
   };
