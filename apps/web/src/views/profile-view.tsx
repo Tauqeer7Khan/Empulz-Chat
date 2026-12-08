@@ -1,8 +1,19 @@
 import React, { useState, useRef } from "react";
 import { Link } from "react-router";
-import { ArrowLeft, BadgeCheck, CheckCircle2, Loader2, User } from "lucide-react";
+import {
+  ArrowLeft,
+  BadgeCheck,
+  CheckCircle2,
+  Loader2,
+  Monitor,
+  Moon,
+  Sun,
+  User,
+} from "lucide-react";
 import { displayNameSchema } from "@empulz/shared";
 import { useAuthStore, type AuthUser } from "../stores/auth";
+import { useThemeStore, type Theme } from "../stores/theme";
+import { SETTINGS_CARD_CLASS } from "../components/settings/settings-styles";
 import { apiClient } from "../lib/api-client";
 import { formatAuthErrorMessage, type FormattedAuthError } from "../lib/error-formatter";
 import { ActiveSessionsCard } from "../components/auth/active-sessions-card";
@@ -18,6 +29,7 @@ import { NotificationSettingsCard } from "../components/settings/notification-se
 import { OutOfOfficeCard } from "../components/settings/out-of-office-card";
 import { SecurityAccessLogsCard } from "../components/settings/security-access-logs-card";
 import { WorkingHoursCard } from "../components/settings/working-hours-card";
+import { SiteFooter } from "../components/site-footer";
 
 interface UpdateUserResponse {
   user: AuthUser;
@@ -26,6 +38,8 @@ interface UpdateUserResponse {
 export function ProfileView() {
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
+  const theme = useThemeStore((s) => s.theme);
+  const setTheme = useThemeStore((s) => s.setTheme);
 
   const [displayName, setDisplayName] = useState(user?.displayName || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -79,22 +93,22 @@ export function ProfileView() {
   };
 
   return (
-    <div className="flex-1 h-full overflow-y-auto bg-[var(--bg-canvas)] text-[var(--text-primary)] select-text">
+    <div className="flex-1 h-full overflow-y-auto paper-canvas bg-[var(--bg-canvas)] text-[var(--text-primary)] select-text">
       {/* Sticky Top Bar */}
       <header className="min-h-[56px] px-3 sm:px-6 py-2 border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex items-center justify-between sticky top-0 z-10">
         <div className="flex items-center gap-3 min-w-0">
           <Link
             to="/"
             aria-label="Back to chat"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] text-[12.5px] font-medium text-[var(--text-primary)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 shrink-0"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-hairline)] text-[12.5px] font-medium text-[var(--text-primary)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring shrink-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to Workspace</span>
           </Link>
           <div className="h-4 w-px bg-[var(--border-hairline)] shrink-0" />
-          <h1 className="text-[14.5px] font-semibold text-[var(--text-primary)] flex items-center gap-2 truncate">
+          <h1 className="font-display text-[17px] font-semibold text-[var(--text-primary)] flex items-center gap-2 truncate">
             <span className="truncate">Profile Settings</span>
-            <span className="hidden sm:inline-block px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/25 font-mono text-[11px] text-indigo-500 dark:text-indigo-300">
+            <span className="hidden sm:inline-block px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] border border-primary/25 font-mono text-[11px] text-primary">
               /settings/profile
             </span>
           </h1>
@@ -106,7 +120,7 @@ export function ProfileView() {
         {successMessage && (
           <div
             role="status"
-            className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-sm flex items-center gap-2"
+            className="p-3.5 rounded-lg bg-forest-soft border border-forest/30 text-forest text-sm flex items-center gap-2"
           >
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             <span>{successMessage}</span>
@@ -118,13 +132,13 @@ export function ProfileView() {
         )}
 
         {/* 1. Profile Identity Card */}
-        <section className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-4 sm:p-6 space-y-5 shadow-sm">
+        <section className="bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] p-4 sm:p-6 space-y-5 shadow-sm">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">
+            <h2 className="font-display text-[17px] font-semibold text-[var(--text-primary)]">
               Identity &amp; Profile
             </h2>
             {user?.emailVerified && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-mono text-[11px]">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-forest-soft border border-forest/30 text-forest text-[11px] font-medium">
                 <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 Verified Email
               </span>
@@ -135,7 +149,7 @@ export function ProfileView() {
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
               <div
                 aria-label="Avatar preview"
-                className="h-16 w-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-700 text-white flex items-center justify-center text-xl font-bold shadow-md shrink-0"
+                className="h-16 w-16 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center text-xl font-bold shadow-md shrink-0"
               >
                 {initials || <User className="h-7 w-7" />}
               </div>
@@ -162,7 +176,7 @@ export function ProfileView() {
                     <p
                       id="displayName-error"
                       role="alert"
-                      className="text-xs text-rose-500 font-medium mt-1"
+                      className="text-xs text-danger font-medium mt-1"
                     >
                       {fieldError}
                     </p>
@@ -178,7 +192,7 @@ export function ProfileView() {
                     type="email"
                     disabled
                     value={user?.email || ""}
-                    className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)]/70 border border-[var(--border-hairline)] font-mono text-[12.5px] text-[var(--text-muted)] cursor-not-allowed select-none"
+                    className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)]/70 border border-[var(--border-hairline)] text-[13px] text-[var(--text-muted)] cursor-not-allowed select-none"
                   />
                 </div>
               </div>
@@ -192,7 +206,7 @@ export function ProfileView() {
                 type="submit"
                 disabled={isSubmitting || isUnchanged}
                 aria-busy={isSubmitting}
-                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 py-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer shrink-0"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 py-2 px-4 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer shrink-0"
               >
                 {isSubmitting ? (
                   <>
@@ -205,6 +219,51 @@ export function ProfileView() {
               </button>
             </div>
           </form>
+        </section>
+
+        {/* 1b. Appearance */}
+        <section className={`${SETTINGS_CARD_CLASS} space-y-4`}>
+          <div>
+            <h2 className="font-display text-[17px] font-semibold text-[var(--text-primary)]">
+              Appearance
+            </h2>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+              Choose Warm Paper light, dark espresso, or match your system preference.
+            </p>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label="Appearance"
+            className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+          >
+            {(
+              [
+                { value: "light", label: "Light", icon: Sun },
+                { value: "dark", label: "Dark", icon: Moon },
+                { value: "system", label: "Match system", icon: Monitor },
+              ] as const satisfies ReadonlyArray<{ value: Theme; label: string; icon: typeof Sun }>
+            ).map((option) => {
+              const Icon = option.icon;
+              const selected = theme === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setTheme(option.value)}
+                  className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-[var(--radius-control)] border text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+                    selected
+                      ? "bg-[var(--accent-primary-soft)] border-primary text-primary"
+                      : "bg-[var(--bg-canvas)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{option.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </section>
 
         {/* 2. Active Multi-Device Sessions & Security Access Log */}
@@ -231,6 +290,7 @@ export function ProfileView() {
           <DeleteAccountCard />
         </div>
       </div>
+      <SiteFooter className="mt-8 bg-surface" />
     </div>
   );
 }

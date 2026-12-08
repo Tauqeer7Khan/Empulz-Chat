@@ -1,8 +1,9 @@
 import React, { useState, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { startAuthentication } from "@simplewebauthn/browser";
-import { Eye, Fingerprint, EyeOff, Loader2 } from "lucide-react";
+import { Eye, Fingerprint, EyeOff } from "lucide-react";
 import { loginSchema } from "@empulz/shared";
+import { Button } from "../components/ui/button";
 import { useAuthStore, type AuthUser } from "../stores/auth";
 import { apiClient, ApiError } from "../lib/api-client";
 import { cancelAccountDeletion } from "../lib/auth-api";
@@ -10,6 +11,7 @@ import { formatAuthErrorMessage, type FormattedAuthError } from "../lib/error-fo
 import { sanitizeNext } from "../components/route-guards";
 import { LoginDemoPanel } from "../login-demo/LoginDemoPanel"; // LOGIN-DEMO (removable)
 import {
+  AUTH_ERROR_CLASS,
   AUTH_LABEL_CLASS,
   AuthAlertBanner,
   AuthBrandHeader,
@@ -231,7 +233,7 @@ export function LoginView() {
                   setMfaCode("");
                   setFormError(null);
                 }}
-                className="text-indigo-500 dark:text-indigo-400 hover:underline cursor-pointer"
+                className="text-primary hover:underline cursor-pointer"
               >
                 {useRecoveryCode ? "Use authenticator code" : "Use recovery code"}
               </button>
@@ -248,28 +250,21 @@ export function LoginView() {
               </button>
             </div>
 
-            <button
+            <Button
               type="submit"
-              disabled={isSubmitting}
+              isLoading={isSubmitting}
               aria-busy={isSubmitting}
-              className="w-full py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 font-semibold"
             >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Verifying...</span>
-                </>
-              ) : (
-                <span>Verify</span>
-              )}
-            </button>
+              {isSubmitting ? "Verifying..." : "Verify"}
+            </Button>
           </form>
         ) : (
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
             {pendingDeletionPrompt && (
               <div
                 role="alert"
-                className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 space-y-2"
+                className="rounded-[var(--radius-control)] border border-warning/40 bg-[var(--status-warning-soft)] p-3 text-xs text-warning space-y-2"
               >
                 <p>
                   Your account is scheduled for deletion. Do you want to cancel deletion and restore
@@ -279,7 +274,7 @@ export function LoginView() {
                   type="button"
                   disabled={isSubmitting}
                   onClick={handleReactivateAccount}
-                  className="px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
+                  className="px-3 py-1.5 rounded-[var(--radius-row)] bg-warning hover:opacity-90 text-primary-foreground font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
                 >
                   Cancel Deletion & Restore Account
                 </button>
@@ -305,7 +300,7 @@ export function LoginView() {
                 placeholder="you@example.com"
               />
               {fieldErrors.email && (
-                <p id="email-error" role="alert" className="text-xs text-rose-500 font-medium mt-1">
+                <p id="email-error" role="alert" className={AUTH_ERROR_CLASS}>
                   {fieldErrors.email}
                 </p>
               )}
@@ -319,7 +314,7 @@ export function LoginView() {
                 </label>
                 <Link
                   to="/forgot-password"
-                  className="text-xs font-medium text-indigo-500 dark:text-indigo-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded px-1"
+                  className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded px-1"
                 >
                   Forgot password?
                 </Link>
@@ -343,57 +338,46 @@ export function LoginView() {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute inset-y-0 right-0 px-3 flex items-center text-[var(--text-muted)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-r-lg cursor-pointer"
+                  className="absolute inset-y-0 right-0 px-3 flex items-center text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-r-[var(--radius-control)] cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
               {fieldErrors.password && (
-                <p
-                  id="password-error"
-                  role="alert"
-                  className="text-xs text-rose-500 font-medium mt-1"
-                >
+                <p id="password-error" role="alert" className={AUTH_ERROR_CLASS}>
                   {fieldErrors.password}
                 </p>
               )}
             </div>
 
             {/* Submit Button */}
-            <button
+            <Button
               type="submit"
-              disabled={isSubmitting}
+              isLoading={isSubmitting}
               aria-busy={isSubmitting}
-              className="w-full mt-2 py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full mt-2 py-2.5 font-semibold"
             >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Signing in...</span>
-                </>
-              ) : (
-                <span>Sign In</span>
-              )}
-            </button>
+              {isSubmitting ? "Signing in..." : "Sign In"}
+            </Button>
 
             <button
               type="button"
               disabled={isSubmitting}
               onClick={() => void handlePasskeySignIn()}
-              className="w-full py-2 px-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2 px-4 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-surface hover:bg-[var(--bg-hover)] text-text font-medium text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Fingerprint className="h-4 w-4 text-indigo-400" />
+              <Fingerprint className="h-4 w-4 text-primary" />
               <span>Sign in with Passkey</span>
             </button>
           </form>
         )}
         <LoginDemoPanel /> {/* LOGIN-DEMO (removable) */}
         {/* Footer Link */}
-        <div className="text-center pt-2 border-t border-[var(--border-hairline)] text-xs text-[var(--text-muted)]">
+        <div className="text-center pt-2 border-t border-[var(--border-hairline)] text-xs text-muted">
           Don&apos;t have an account?{" "}
           <Link
             to={signupLink}
-            className="font-semibold text-indigo-500 dark:text-indigo-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded px-1"
+            className="font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded px-1"
           >
             Create account
           </Link>

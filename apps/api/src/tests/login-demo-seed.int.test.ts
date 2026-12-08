@@ -12,7 +12,7 @@ import {
   getTestValkeyUrl,
   setupTestDatabase,
 } from "../db/test-setup.js";
-import { LOGIN_DEMO_EMAIL_DOMAIN, LOGIN_DEMO_PERSONAS } from "../login-demo/personas.js";
+import { LOGIN_DEMO_EMAIL_DOMAIN, LOGIN_DEMO_OWNER } from "../login-demo/personas.js";
 import {
   LOGIN_DEMO_WORKSPACES,
   LOGIN_DEMO_WORKSPACE_SLUGS,
@@ -168,7 +168,7 @@ describe("Login Demo Seed & Reset Integration Tests (sub-phase 2)", () => {
 
     expect(secondCounts).toEqual(firstCounts);
     expect(firstCounts.workspaces).toBe(3);
-    expect(firstCounts.users).toBe(5);
+    expect(firstCounts.users).toBe(2);
     expect(firstCounts.attachments).toBe(1);
     expect(firstCounts.link_unfurls).toBe(1);
 
@@ -177,7 +177,7 @@ describe("Login Demo Seed & Reset Integration Tests (sub-phase 2)", () => {
     }
   });
 
-  it("b. logs in all 4 roles via /login-demo/login, lists 3 workspaces, and reads channels/diagram/unfurl", async () => {
+  it("b. logs in owner via /login-demo/login, lists 3 workspaces, and reads channels/diagram/unfurl", async () => {
     await runLoginDemoSeed({ targetUrl: adminUrl, storageDir: tempStorageDir });
     const app = await buildApp(
       { db: appPool, valkey, config: baseTestConfig, storageDir: tempStorageDir },
@@ -186,101 +186,89 @@ describe("Login Demo Seed & Reset Integration Tests (sub-phase 2)", () => {
 
     try {
       const empulzId = LOGIN_DEMO_WORKSPACES[0]!.id;
-      for (const persona of LOGIN_DEMO_PERSONAS) {
-        const loginRes = await app.inject({
-          method: "POST",
-          url: "/api/v1/login-demo/login",
-          remoteAddress: nextIp(),
-          headers: { origin: baseTestConfig.WEB_ORIGIN },
-          payload: { role: persona.key },
-        });
-        expect(loginRes.statusCode).toBe(200);
-        const { accessToken } = loginRes.json<{ accessToken: string }>();
+      const loginRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/login-demo/login",
+        remoteAddress: nextIp(),
+        headers: { origin: baseTestConfig.WEB_ORIGIN },
+      });
+      expect(loginRes.statusCode).toBe(200);
+      const { accessToken } = loginRes.json<{ accessToken: string }>();
 
-        const wsRes = await app.inject({
-          method: "GET",
-          url: "/api/v1/workspaces",
-          remoteAddress: nextIp(),
-          headers: { authorization: `Bearer ${accessToken}` },
-        });
-        expect(wsRes.statusCode).toBe(200);
-        const workspaces = wsRes.json<{ workspaces: Array<{ id: string; name: string }> }>()
-          .workspaces;
-        expect(workspaces).toHaveLength(3);
-        expect(workspaces.map((w) => w.name).sort()).toEqual([
-          "Chronos Security",
-          "Empulz Core",
-          "Kernel Cloud",
-        ]);
+      const wsRes = await app.inject({
+        method: "GET",
+        url: "/api/v1/workspaces",
+        remoteAddress: nextIp(),
+        headers: { authorization: `Bearer ${accessToken}` },
+      });
+      expect(wsRes.statusCode).toBe(200);
+      const workspaces = wsRes.json<{ workspaces: Array<{ id: string; name: string }> }>()
+        .workspaces;
+      expect(workspaces).toHaveLength(3);
+      expect(workspaces.map((w) => w.name).sort()).toEqual([
+        "Chronos Security",
+        "Empulz Core",
+        "Kernel Cloud",
+      ]);
 
-        const chRes = await app.inject({
-          method: "GET",
-          url: `/api/v1/workspaces/${empulzId}/channels`,
-          remoteAddress: nextIp(),
-          headers: { authorization: `Bearer ${accessToken}` },
-        });
-        expect(chRes.statusCode).toBe(200);
-        const channels = chRes.json<{
-          channels: Array<{
-            id: string;
-            name: string | null;
-            isMember: boolean;
-            hasUnread?: boolean;
-            mentionCount?: number;
-          }>;
-        }>().channels;
+      const chRes = await app.inject({
+        method: "GET",
+        url: `/api/v1/workspaces/${empulzId}/channels`,
+        remoteAddress: nextIp(),
+        headers: { authorization: `Bearer ${accessToken}` },
+      });
+      expect(chRes.statusCode).toBe(200);
+      const channels = chRes.json<{
+        channels: Array<{
+          id: string;
+          name: string | null;
+          isMember: boolean;
+          hasUnread?: boolean;
+          mentionCount?: number;
+        }>;
+      }>().channels;
 
-        const incidentCh = channels.find((c) => c.name === "incident-response");
-        expect(incidentCh).toBeDefined();
-        if (persona.key === "owner") {
-          expect(incidentCh?.hasUnread).toBe(false);
-          expect(incidentCh?.mentionCount).toBe(0);
-        } else {
-          expect(incidentCh?.hasUnread).toBe(true);
-          expect(incidentCh?.mentionCount).toBe(1);
-        }
+      const incidentCh = channels.find((c) => c.name === "incident-response");
+      expect(incidentCh).toBeDefined();
+      expect(incidentCh?.hasUnread).toBe(false);
+      expect(incidentCh?.mentionCount).toBe(0);
 
-        const engineeringCh = channels.find((c) => c.name === "engineering");
-        expect(engineeringCh).toBeDefined();
-        if (persona.key === "owner") {
-          const msgRes = await app.inject({
-            method: "GET",
-            url: `/api/v1/workspaces/${empulzId}/channels/${engineeringCh!.id}/messages`,
-            remoteAddress: nextIp(),
-            headers: { authorization: `Bearer ${accessToken}` },
-          });
-          expect(msgRes.statusCode).toBe(200);
-          const messages = msgRes.json<{
-            messages: Array<{
-              attachments?: Array<{ url: string; mimeType: string }>;
-              unfurls?: Array<{ url: string; kind: string }>;
-            }>;
-          }>().messages;
-          const imgAtt = messages
-            .flatMap((m) => m.attachments ?? [])
-            .find((a) => a.mimeType === "image/png");
-          expect(imgAtt).toBeDefined();
-          const fileRes = await app.inject({
-            method: "GET",
-            url: imgAtt!.url,
-            remoteAddress: nextIp(),
-          });
-          expect(fileRes.statusCode).toBe(200);
-          expect(fileRes.rawPayload.subarray(0, 4).equals(Buffer.from([137, 80, 78, 71]))).toBe(
-            true,
-          );
-          const prUnfurl = messages
-            .flatMap((m) => m.unfurls ?? [])
-            .find((u) => u.url.includes("github.com"));
-          expect(prUnfurl).toBeDefined();
-        }
-      }
+      const engineeringCh = channels.find((c) => c.name === "engineering");
+      expect(engineeringCh).toBeDefined();
+      const msgRes = await app.inject({
+        method: "GET",
+        url: `/api/v1/workspaces/${empulzId}/channels/${engineeringCh!.id}/messages`,
+        remoteAddress: nextIp(),
+        headers: { authorization: `Bearer ${accessToken}` },
+      });
+      expect(msgRes.statusCode).toBe(200);
+      const messages = msgRes.json<{
+        messages: Array<{
+          attachments?: Array<{ url: string; mimeType: string }>;
+          unfurls?: Array<{ url: string; kind: string }>;
+        }>;
+      }>().messages;
+      const imgAtt = messages
+        .flatMap((m) => m.attachments ?? [])
+        .find((a) => a.mimeType === "image/png");
+      expect(imgAtt).toBeDefined();
+      const fileRes = await app.inject({
+        method: "GET",
+        url: imgAtt!.url,
+        remoteAddress: nextIp(),
+      });
+      expect(fileRes.statusCode).toBe(200);
+      expect(fileRes.rawPayload.subarray(0, 4).equals(Buffer.from([137, 80, 78, 71]))).toBe(true);
+      const prUnfurl = messages
+        .flatMap((m) => m.unfurls ?? [])
+        .find((u) => u.url.includes("github.com"));
+      expect(prUnfurl).toBeDefined();
     } finally {
       await app.close();
     }
   });
 
-  it("c. hides/denies private #leadership for Priya & Marcus while Alex & Elena can read it", async () => {
+  it("c. allows owner to read private #leadership", async () => {
     await runLoginDemoSeed({ targetUrl: adminUrl, storageDir: tempStorageDir });
     const app = await buildApp(
       { db: appPool, valkey, config: baseTestConfig, storageDir: tempStorageDir },
@@ -289,75 +277,32 @@ describe("Login Demo Seed & Reset Integration Tests (sub-phase 2)", () => {
 
     try {
       const empulzId = LOGIN_DEMO_WORKSPACES[0]!.id;
-      const leadershipId = "01936d00-0001-7000-8000-00000000006a";
+      const loginRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/login-demo/login",
+        remoteAddress: nextIp(),
+        headers: { origin: baseTestConfig.WEB_ORIGIN },
+      });
+      const { accessToken } = loginRes.json<{ accessToken: string }>();
 
-      for (const role of ["owner", "admin"] as const) {
-        const loginRes = await app.inject({
-          method: "POST",
-          url: "/api/v1/login-demo/login",
-          remoteAddress: nextIp(),
-          headers: { origin: baseTestConfig.WEB_ORIGIN },
-          payload: { role },
-        });
-        const { accessToken } = loginRes.json<{ accessToken: string }>();
+      const chList = await app.inject({
+        method: "GET",
+        url: `/api/v1/workspaces/${empulzId}/channels`,
+        remoteAddress: nextIp(),
+        headers: { authorization: `Bearer ${accessToken}` },
+      });
+      const leadership = chList
+        .json<{ channels: Array<{ id: string; name: string | null }> }>()
+        .channels.find((c) => c.name === "leadership");
+      expect(leadership).toBeDefined();
 
-        const chList = await app.inject({
-          method: "GET",
-          url: `/api/v1/workspaces/${empulzId}/channels`,
-          remoteAddress: nextIp(),
-          headers: { authorization: `Bearer ${accessToken}` },
-        });
-        const leadership = chList
-          .json<{ channels: Array<{ id: string; name: string | null }> }>()
-          .channels.find((c) => c.name === "leadership");
-        expect(leadership).toBeDefined();
-
-        const msgRes = await app.inject({
-          method: "GET",
-          url: `/api/v1/workspaces/${empulzId}/channels/${leadership!.id}/messages`,
-          remoteAddress: nextIp(),
-          headers: { authorization: `Bearer ${accessToken}` },
-        });
-        expect(msgRes.statusCode).toBe(200);
-      }
-
-      // Resolve exact #leadership ID from DB for non-member read test
-      const dbLeadershipRes = await adminClient.query<{ id: string }>(
-        `SELECT id FROM channels WHERE workspace_id = $1 AND name = 'leadership'`,
-        [empulzId],
-      );
-      const targetChannelId = dbLeadershipRes.rows[0]?.id ?? leadershipId;
-
-      for (const role of ["moderator", "member"] as const) {
-        const loginRes = await app.inject({
-          method: "POST",
-          url: "/api/v1/login-demo/login",
-          remoteAddress: nextIp(),
-          headers: { origin: baseTestConfig.WEB_ORIGIN },
-          payload: { role },
-        });
-        const { accessToken } = loginRes.json<{ accessToken: string }>();
-
-        const chList = await app.inject({
-          method: "GET",
-          url: `/api/v1/workspaces/${empulzId}/channels`,
-          remoteAddress: nextIp(),
-          headers: { authorization: `Bearer ${accessToken}` },
-        });
-        expect(
-          chList
-            .json<{ channels: Array<{ name: string | null }> }>()
-            .channels.some((c) => c.name === "leadership"),
-        ).toBe(false);
-
-        const msgRes = await app.inject({
-          method: "GET",
-          url: `/api/v1/workspaces/${empulzId}/channels/${targetChannelId}/messages`,
-          remoteAddress: nextIp(),
-          headers: { authorization: `Bearer ${accessToken}` },
-        });
-        expect([403, 404]).toContain(msgRes.statusCode);
-      }
+      const msgRes = await app.inject({
+        method: "GET",
+        url: `/api/v1/workspaces/${empulzId}/channels/${leadership!.id}/messages`,
+        remoteAddress: nextIp(),
+        headers: { authorization: `Bearer ${accessToken}` },
+      });
+      expect(msgRes.statusCode).toBe(200);
     } finally {
       await app.close();
     }
@@ -399,7 +344,6 @@ describe("Login Demo Seed & Reset Integration Tests (sub-phase 2)", () => {
         url: "/api/v1/login-demo/login",
         remoteAddress: nextIp(),
         headers: { origin: baseTestConfig.WEB_ORIGIN },
-        payload: { role: "owner" },
       });
       const { accessToken } = loginRes.json<{ accessToken: string }>();
 
@@ -442,7 +386,6 @@ describe("Login Demo Seed & Reset Integration Tests (sub-phase 2)", () => {
         url: "/api/v1/login-demo/login",
         remoteAddress: nextIp(),
         headers: { origin: baseTestConfig.WEB_ORIGIN },
-        payload: { role: "admin" },
       });
       expect(loginRes.statusCode).toBe(200);
       const refreshCookie = loginRes.cookies.find((c) => c.name === "refresh_token");
@@ -450,7 +393,7 @@ describe("Login Demo Seed & Reset Integration Tests (sub-phase 2)", () => {
 
       const resetRes = await runLoginDemoReset({ targetUrl: adminUrl, storageDir: tempStorageDir });
       expect(resetRes.deletedWorkspaces).toBe(3);
-      expect(resetRes.deletedUsers).toBe(5);
+      expect(resetRes.deletedUsers).toBe(2);
       expect(resetRes.deletedSessions).toBeGreaterThanOrEqual(1);
 
       const refreshAfterReset = await app.inject({
@@ -481,7 +424,7 @@ describe("Login Demo Seed & Reset Integration Tests (sub-phase 2)", () => {
     }
   });
 
-  it("f. standard password login rejects all seeded demo emails with 401", async () => {
+  it("f. standard password login rejects seeded demo owner email with 401", async () => {
     await runLoginDemoSeed({ targetUrl: adminUrl, storageDir: tempStorageDir });
     const app = await buildApp(
       { db: appPool, valkey, config: baseTestConfig, storageDir: tempStorageDir },
@@ -489,19 +432,17 @@ describe("Login Demo Seed & Reset Integration Tests (sub-phase 2)", () => {
     );
 
     try {
-      for (const persona of LOGIN_DEMO_PERSONAS) {
-        const res = await app.inject({
-          method: "POST",
-          url: "/api/v1/auth/login",
-          remoteAddress: nextIp(),
-          headers: { origin: baseTestConfig.WEB_ORIGIN },
-          payload: {
-            email: persona.email,
-            password: "Password123!",
-          },
-        });
-        expect(res.statusCode).toBe(401);
-      }
+      const res = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        remoteAddress: nextIp(),
+        headers: { origin: baseTestConfig.WEB_ORIGIN },
+        payload: {
+          email: LOGIN_DEMO_OWNER.email,
+          password: "Password123!",
+        },
+      });
+      expect(res.statusCode).toBe(401);
     } finally {
       await app.close();
     }

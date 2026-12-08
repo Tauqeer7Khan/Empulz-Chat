@@ -13,6 +13,7 @@ import {
   workspaceKeys,
 } from "../lib/workspace-api";
 import {
+  AUTH_ERROR_CLASS,
   AUTH_LABEL_CLASS,
   AuthAlertBanner,
   AuthBrandHeader,
@@ -114,22 +115,21 @@ export function OnboardingView() {
           {/* Card 1: Create a workspace */}
           <section
             aria-labelledby="create-workspace-heading"
-            className="bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-2xl p-6 shadow-2xl flex flex-col justify-between space-y-5"
+            className="bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow-sm)] flex flex-col justify-between space-y-5"
           >
             <div className="space-y-2">
-              <div className="h-10 w-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-500 dark:text-indigo-400 flex items-center justify-center">
+              <div className="h-10 w-10 rounded-[var(--radius-control)] bg-[var(--accent-primary-soft)] border border-primary/30 text-primary flex items-center justify-center">
                 <Building2 className="h-5 w-5" />
               </div>
               <h2
                 id="create-workspace-heading"
-                className="text-lg font-semibold text-[var(--text-primary)]"
+                className="font-display text-lg font-medium text-text"
               >
                 Create a workspace
               </h2>
-              <p className="text-xs text-[var(--text-muted)]">
+              <p className="text-xs text-muted">
                 Start fresh with a new workspace and auto-created{" "}
-                <code className="font-mono text-indigo-500 dark:text-indigo-300">#general</code>{" "}
-                channel.
+                <code className="font-mono text-primary">#general</code> channel.
               </p>
             </div>
 
@@ -150,17 +150,13 @@ export function OnboardingView() {
                   className={authInputClass(!!createError)}
                 />
                 {createError && (
-                  <p
-                    id="onboarding-create-error"
-                    role="alert"
-                    className="text-xs text-rose-500 font-medium"
-                  >
+                  <p id="onboarding-create-error" role="alert" className={AUTH_ERROR_CLASS}>
                     {createError}
                   </p>
                 )}
               </div>
 
-              <div className="px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-[11.5px] text-indigo-500 dark:text-indigo-300 truncate">
+              <div className="px-3 py-2 rounded-[var(--radius-control)] bg-subtle border border-[var(--border-hairline)] font-mono text-[11.5px] text-primary truncate">
                 empulz.chat/w/{previewSlug || "workspace"}
               </div>
 
@@ -174,16 +170,13 @@ export function OnboardingView() {
           {/* Card 2: Join with an invite link */}
           <section
             aria-labelledby="join-invite-heading"
-            className="bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-2xl p-6 shadow-2xl flex flex-col justify-between space-y-5"
+            className="bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] p-6 shadow-[var(--shadow-sm)] flex flex-col justify-between space-y-5"
           >
             <div className="space-y-2">
-              <div className="h-10 w-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-500 dark:text-indigo-400 flex items-center justify-center">
+              <div className="h-10 w-10 rounded-[var(--radius-control)] bg-[var(--accent-primary-soft)] border border-primary/30 text-primary flex items-center justify-center">
                 <Link2 className="h-5 w-5" />
               </div>
-              <h2
-                id="join-invite-heading"
-                className="text-lg font-semibold text-[var(--text-primary)]"
-              >
+              <h2 id="join-invite-heading" className="font-display text-lg font-medium text-text">
                 Join with an invite link
               </h2>
               <p className="text-xs text-[var(--text-muted)]">
@@ -212,11 +205,7 @@ export function OnboardingView() {
                   className={authInputClass(!!joinError, "font-mono text-xs")}
                 />
                 {joinError && !joinError.toLowerCase().includes("too many attempts") && (
-                  <p
-                    id="onboarding-join-error"
-                    role="alert"
-                    className="text-xs text-rose-500 font-medium"
-                  >
+                  <p id="onboarding-join-error" role="alert" className={AUTH_ERROR_CLASS}>
                     {joinError}
                   </p>
                 )}

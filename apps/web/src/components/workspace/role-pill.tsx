@@ -22,7 +22,7 @@ function buildCustomRoleStyle(color: string): CSSProperties {
 /** Compact uppercase badge used in both the members drawer and message headers. */
 export function RolePill({ role, color }: RolePillProps) {
   const baseClass =
-    "px-1.5 py-0.5 rounded font-mono text-[10px] uppercase tracking-wider font-semibold border leading-none";
+    "px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wider font-semibold border leading-none";
 
   if (color) {
     return (
@@ -34,11 +34,13 @@ export function RolePill({ role, color }: RolePillProps) {
 
   const normalized = role.toLowerCase();
   const tone =
-    normalized === "owner"
-      ? "bg-indigo-500/20 text-indigo-300 border-indigo-500/35"
-      : normalized === "admin"
-        ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-        : "bg-white/[0.04] text-[var(--text-secondary)] border-[var(--border-hairline)]";
+    normalized === "owner" || normalized === "admin"
+      ? "bg-[var(--accent-primary-soft)] text-primary border-primary/35"
+      : normalized === "moderator"
+        ? "bg-[var(--status-info-soft)] text-info border-info/30"
+        : normalized === "guest"
+          ? "bg-[var(--status-warning-soft)] text-warning border-[var(--status-warning)]/30"
+          : "bg-[var(--bg-hover)] text-[var(--text-secondary)] border-[var(--border-hairline)]";
 
   return <span className={`${baseClass} ${tone}`}>{role}</span>;
 }

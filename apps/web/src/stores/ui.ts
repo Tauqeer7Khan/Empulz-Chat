@@ -8,7 +8,7 @@ export interface ToastMessage {
   onAction?: () => void;
 }
 
-export type MainNavFilter = "channel" | "unreads" | "mentions";
+export type MainNavFilter = "channel" | "unreads" | "mentions" | "meetings";
 
 export interface UiState {
   sidebarOpen: boolean;

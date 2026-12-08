@@ -60,7 +60,7 @@ export function GifPickerPopover({ workspaceId, onSelect, onClose }: GifPickerPo
       data-testid="gif-picker-popover"
       role="dialog"
       aria-label="GIF Picker"
-      className="w-80 sm:w-96 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-xl overflow-hidden"
+      className="w-80 sm:w-96 rounded-[var(--radius-card)] border border-[var(--border-hairline)] bg-surface shadow-lg overflow-hidden"
     >
       {/* Header + Search */}
       <div className="p-2.5 border-b border-[var(--border-hairline)] space-y-2">
@@ -84,7 +84,7 @@ export function GifPickerPopover({ workspaceId, onSelect, onClose }: GifPickerPo
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search GIFs..."
             autoFocus
-            className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] pl-8 pr-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-indigo-500"
+            className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] pl-8 pr-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-primary"
           />
         </div>
 
@@ -99,7 +99,7 @@ export function GifPickerPopover({ workspaceId, onSelect, onClose }: GifPickerPo
                 onClick={() => setSearchInput(active ? "" : tag.query)}
                 className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
                   active
-                    ? "bg-indigo-600 text-white"
+                    ? "bg-primary text-primary-foreground"
                     : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                 }`}
               >
@@ -130,7 +130,7 @@ export function GifPickerPopover({ workspaceId, onSelect, onClose }: GifPickerPo
                 type="button"
                 onClick={() => onSelect(gif)}
                 title={gif.title}
-                className="group relative overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+                className="group relative overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
               >
                 <img
                   src={gif.previewUrl}

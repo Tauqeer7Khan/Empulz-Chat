@@ -61,7 +61,7 @@ function renderTextWithHighlights(
       <mark
         key={`${keyPrefix}-kw-${i}`}
         data-testid="keyword-highlight-mark"
-        className="px-1 py-0.2 rounded bg-amber-400/25 text-amber-800 dark:text-amber-200 border border-amber-400/40 font-medium"
+        className="px-1 py-0.2 rounded bg-[var(--status-warning-soft)] text-warning border border-[var(--status-warning)]/40 font-medium"
       >
         {seg}
       </mark>
@@ -79,22 +79,22 @@ function FencedCodeBlock({ language, code }: { language?: string; code: string }
   };
 
   return (
-    <div className="my-1.5 rounded-lg overflow-hidden border border-[var(--border-hairline)] bg-[var(--code-bg)] text-slate-100 font-mono text-xs">
-      <div className="flex items-center justify-between px-3 py-1.5 bg-white/[0.03] border-b border-white/[0.08] text-[11px] text-slate-400">
+    <div className="my-1.5 rounded-[var(--radius-control)] overflow-hidden border border-[var(--border-hairline)] bg-[var(--code-bg)] text-[var(--text-primary)] font-mono text-xs">
+      <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-hover)] border-b border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)]">
         <span className="flex items-center gap-1.5 uppercase tracking-wider font-semibold">
-          <Terminal className="h-3.5 w-3.5 text-indigo-400" />
+          <Terminal className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
           <span>{language || "code"}</span>
         </span>
         <button
           type="button"
           onClick={handleCopy}
           aria-label="Copy code snippet"
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
         >
           {copied ? (
             <>
-              <Check className="h-3 w-3 text-emerald-400" />
-              <span className="text-emerald-400">Copied</span>
+              <Check className="h-3 w-3 text-[var(--accent-secondary)]" />
+              <span className="text-[var(--accent-secondary)]">Copied</span>
             </>
           ) : (
             <>
@@ -104,7 +104,7 @@ function FencedCodeBlock({ language, code }: { language?: string; code: string }
           )}
         </button>
       </div>
-      <pre className="p-3 scrollable-code-block leading-[1.55] text-indigo-100/95">
+      <pre className="p-3 scrollable-code-block leading-[1.55] text-[var(--text-primary)]">
         <code>{code}</code>
       </pre>
     </div>
@@ -131,7 +131,7 @@ function renderInline(
         return (
           <code
             key={key}
-            className="px-1.5 py-0.5 mx-0.5 rounded bg-[var(--code-bg)] border border-indigo-500/20 font-mono text-xs text-indigo-400"
+            className="px-1.5 py-0.5 mx-0.5 rounded bg-[var(--code-bg)] border border-[var(--border-hairline)] font-mono text-xs text-primary"
           >
             {node.value}
           </code>
@@ -161,7 +161,7 @@ function renderInline(
             href={node.href}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-indigo-400 underline underline-offset-2 hover:text-indigo-300 break-all"
+            className="text-primary underline underline-offset-2 hover:text-primary-hover break-all"
           >
             {node.label}
           </a>
@@ -171,7 +171,7 @@ function renderInline(
           <span
             key={key}
             data-testid="broadcast-mention-pill"
-            className="inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded bg-amber-500/20 border border-amber-500/35 text-amber-600 dark:text-amber-300 font-semibold text-[12.5px]"
+            className="inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded bg-[var(--status-warning-soft)] border border-[var(--status-warning)]/35 text-warning font-semibold text-[12.5px]"
           >
             @{node.handle}
           </span>
@@ -179,8 +179,8 @@ function renderInline(
       case "mention": {
         const isCurrentUser = Boolean(currentUserId && node.userId === currentUserId);
         const mentionClassName = isCurrentUser
-          ? "inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded bg-primary/20 text-indigo-400 border border-indigo-500/35 font-semibold text-[12.5px]"
-          : "inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/25 font-medium text-[12.5px]";
+          ? "inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded bg-mention text-mention-text border border-warning/35 font-semibold text-[12.5px]"
+          : "inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded bg-[var(--accent-primary-soft)] hover:bg-[var(--bg-active)] text-primary border border-primary/25 font-medium text-[12.5px]";
         if (node.userId && onMentionClick) {
           return (
             <button
@@ -226,7 +226,7 @@ function renderBlock(
       return (
         <blockquote
           key={keyPrefix}
-          className="pl-3 py-1 my-1 border-l-2 border-indigo-500/70 bg-indigo-500/[0.04] rounded-r text-[var(--text-secondary)] space-y-1"
+          className="pl-3 py-1 my-1 border-l-2 border-primary/70 bg-[var(--accent-primary-soft)] rounded-r text-[var(--text-secondary)] space-y-1"
         >
           {block.blocks.map((inner, idx) =>
             renderBlock(

@@ -8,6 +8,7 @@ import {
   listWorkspaceCommands,
 } from "../../lib/commands-api";
 import { Button } from "../ui/button";
+import { SETTINGS_CARD_CLASS, SETTINGS_SUCCESS_BANNER_CLASS } from "./settings-styles";
 
 export interface SlashCommandsCardProps {
   workspaceId: string;
@@ -69,12 +70,12 @@ export function SlashCommandsCard({ workspaceId }: SlashCommandsCardProps) {
   };
 
   return (
-    <div className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-5 space-y-4 shadow-sm lg:col-span-2">
+    <div className={`${SETTINGS_CARD_CLASS} space-y-4 lg:col-span-2`}>
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Terminal className="h-4 w-4 text-indigo-500" aria-hidden="true" />
-            <h3 className="text-[14.5px] font-semibold text-[var(--text-primary)]">
+            <Terminal className="h-4 w-4 text-primary" aria-hidden="true" />
+            <h3 className="font-display text-[16px] font-semibold text-[var(--text-primary)]">
               Custom Slash Commands
             </h3>
           </div>
@@ -89,7 +90,7 @@ export function SlashCommandsCard({ workspaceId }: SlashCommandsCardProps) {
         <div className="sm:col-span-3 space-y-1">
           <label
             htmlFor="slash-cmd-name"
-            className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+            className="block text-[11px] uppercase text-[var(--text-muted)]"
           >
             Command
           </label>
@@ -106,7 +107,7 @@ export function SlashCommandsCard({ workspaceId }: SlashCommandsCardProps) {
         <div className="sm:col-span-3 space-y-1">
           <label
             htmlFor="slash-cmd-desc"
-            className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+            className="block text-[11px] uppercase text-[var(--text-muted)]"
           >
             Description
           </label>
@@ -123,7 +124,7 @@ export function SlashCommandsCard({ workspaceId }: SlashCommandsCardProps) {
         <div className="sm:col-span-2 space-y-1">
           <label
             htmlFor="slash-cmd-hint"
-            className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+            className="block text-[11px] uppercase text-[var(--text-muted)]"
           >
             Usage hint
           </label>
@@ -141,7 +142,7 @@ export function SlashCommandsCard({ workspaceId }: SlashCommandsCardProps) {
           <div className="flex-1 space-y-1">
             <label
               htmlFor="slash-cmd-url"
-              className="block text-[11px] font-mono uppercase text-[var(--text-muted)]"
+              className="block text-[11px] uppercase text-[var(--text-muted)]"
             >
               Webhook URL
             </label>
@@ -162,13 +163,13 @@ export function SlashCommandsCard({ workspaceId }: SlashCommandsCardProps) {
       </form>
 
       {errorMessage && (
-        <p role="alert" className="text-xs text-rose-500">
+        <p role="alert" className="text-xs text-danger">
           {errorMessage}
         </p>
       )}
 
       {createdSecret && (
-        <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-700 dark:text-emerald-300 font-mono">
+        <div className={`${SETTINGS_SUCCESS_BANNER_CLASS}`}>
           Signing secret (copy once): {createdSecret}
         </div>
       )}
@@ -203,7 +204,7 @@ export function SlashCommandsCard({ workspaceId }: SlashCommandsCardProps) {
                   disabled={deleteMutation.isPending}
                   onClick={() => deleteMutation.mutate(cmd.id!)}
                 >
-                  <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                  <Trash2 className="h-3.5 w-3.5 text-danger" />
                 </Button>
               )}
             </div>

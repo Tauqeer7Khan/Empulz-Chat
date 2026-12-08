@@ -176,8 +176,8 @@ describe("Phase 3.3 Mentions Autocomplete & Navigation Web UI Tests", () => {
     // Current user @Alice Tester highlight vs @Bob Builder mention button
     const aliceMentionBtn = screen.getByRole("button", { name: "@Alice Tester" });
     const bobMentionBtn = screen.getByRole("button", { name: "@Bob Builder" });
-    expect(aliceMentionBtn.className).toContain("bg-primary/20");
-    expect(bobMentionBtn.className).not.toContain("bg-primary/20");
+    expect(aliceMentionBtn.className).toContain("bg-mention");
+    expect(bobMentionBtn.className).not.toContain("bg-mention");
 
     // Click @Bob Builder mention -> opens profile dialog with role, online dot & custom status
     fireEvent.click(bobMentionBtn);

@@ -46,9 +46,9 @@ export function BlockKitRenderer({
       const isPending = pendingActionKey === key;
       const variantClass =
         el.style === "primary"
-          ? "bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-600"
+          ? "bg-primary hover:bg-primary-hover text-primary-foreground border-primary"
           : el.style === "danger"
-            ? "bg-rose-600 hover:bg-rose-500 text-white border-rose-600"
+            ? "bg-danger hover:opacity-90 text-danger-foreground border-danger"
             : "bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border-[var(--border-hairline)]";
       return (
         <button

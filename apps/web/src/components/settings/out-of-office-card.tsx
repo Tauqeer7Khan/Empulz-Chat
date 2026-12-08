@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { CalendarSync, CheckCircle2, Loader2, Palmtree } from "lucide-react";
 import { apiClient } from "../../lib/api-client";
+import {
+  SETTINGS_CARD_CLASS,
+  SETTINGS_ERROR_BANNER_CLASS,
+  SETTINGS_SUCCESS_BANNER_CLASS,
+} from "./settings-styles";
 
 interface OutOfOfficeResponse {
   enabled: boolean;
@@ -91,14 +96,14 @@ export function OutOfOfficeCard() {
   };
 
   return (
-    <section className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-4 sm:p-6 space-y-5 shadow-sm">
+    <section className={`${SETTINGS_CARD_CLASS} space-y-5`}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1">
-          <h2 className="text-[15px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
-            <Palmtree className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+          <h2 className="font-display text-[17px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+            <Palmtree className="h-4 w-4 text-forest" aria-hidden="true" />
             <span>Out of Office</span>
             {enabled && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-medium">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-forest-soft border border-forest/30 text-forest text-[11px] font-medium">
                 {statusEmoji || "🌴"} Active
               </span>
             )}
@@ -118,7 +123,7 @@ export function OutOfOfficeCard() {
               setEnabled(e.target.checked);
             }}
             disabled={isLoading || isSaving}
-            className="h-4 w-4 rounded border-[var(--border-hairline)] text-indigo-600 focus:ring-indigo-500"
+            className="h-4 w-4 rounded border-[var(--border-hairline)] text-primary focus:ring-focus-ring"
           />
           <span className="text-xs font-medium text-[var(--text-primary)]">
             Out of Office Auto-Reply
@@ -127,19 +132,13 @@ export function OutOfOfficeCard() {
       </div>
 
       {error && (
-        <div
-          role="alert"
-          className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs"
-        >
+        <div role="alert" className={SETTINGS_ERROR_BANNER_CLASS}>
           {error}
         </div>
       )}
 
       {savedNotice && (
-        <div
-          role="status"
-          className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2"
-        >
+        <div role="status" className={SETTINGS_SUCCESS_BANNER_CLASS}>
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
           <span>Out-of-Office settings saved.</span>
         </div>
@@ -169,7 +168,7 @@ export function OutOfOfficeCard() {
                 setMessage(e.target.value);
               }}
               placeholder={DEFAULT_MESSAGE}
-              className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
 
@@ -189,7 +188,7 @@ export function OutOfOfficeCard() {
                   setSavedNotice(false);
                   setStartDate(e.target.value);
                 }}
-                className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-focus-ring"
               />
             </div>
 
@@ -208,7 +207,7 @@ export function OutOfOfficeCard() {
                   setSavedNotice(false);
                   setEndDate(e.target.value);
                 }}
-                className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-focus-ring"
               />
             </div>
 
@@ -228,7 +227,7 @@ export function OutOfOfficeCard() {
                   setSavedNotice(false);
                   setStatusEmoji(e.target.value);
                 }}
-                className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-focus-ring"
               />
             </div>
           </div>
@@ -241,9 +240,9 @@ export function OutOfOfficeCard() {
                 setSavedNotice(false);
                 setAutoSyncGcal(e.target.checked);
               }}
-              className="h-4 w-4 rounded border-[var(--border-hairline)] text-indigo-600 focus:ring-indigo-500"
+              className="h-4 w-4 rounded border-[var(--border-hairline)] text-primary focus:ring-focus-ring"
             />
-            <CalendarSync className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" />
+            <CalendarSync className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
             <span className="text-xs text-[var(--text-primary)]">
               Sync automatically with Google Calendar OOO events
             </span>
@@ -254,7 +253,7 @@ export function OutOfOfficeCard() {
               type="button"
               onClick={handleSave}
               disabled={isSaving}
-              className="py-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+              className="py-2 px-4 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 flex items-center gap-2 cursor-pointer"
             >
               {isSaving ? (
                 <>

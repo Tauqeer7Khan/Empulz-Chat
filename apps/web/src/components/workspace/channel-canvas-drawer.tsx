@@ -17,8 +17,8 @@ import {
   List,
   Loader2,
   RotateCcw,
-  X,
 } from "lucide-react";
+import { DrawerShell } from "../ui/drawer-shell";
 import { hasRole, type CanvasVersionDto, type WorkspaceRole } from "@empulz/shared";
 import { ApiError } from "../../lib/api-client";
 import {
@@ -332,54 +332,38 @@ export function ChannelCanvasDrawer({
   const lastEditorName = lastEditor?.displayName ?? (updatedBy ? "Teammate" : null);
 
   return (
-    <aside
-      aria-label="Channel canvas"
-      data-testid="channel-canvas-drawer"
-      className="w-full sm:w-[380px] border-l border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col shrink-0 h-full overflow-hidden"
+    <DrawerShell
+      ariaLabel="Channel canvas"
+      testId="channel-canvas-drawer"
+      icon={<FileText className="h-4 w-4 text-primary shrink-0" />}
+      title="Canvas"
+      titleBadge={
+        version > 0 ? (
+          <span className="px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[10px] text-[var(--text-muted)]">
+            v{version}
+          </span>
+        ) : undefined
+      }
+      subtitle={`#${channel.name}`}
+      headerActions={
+        <Button
+          type="button"
+          variant={showRevisions ? "primary" : "outline"}
+          size="sm"
+          data-testid="canvas-revisions-button"
+          onClick={() => setShowRevisions((prev) => !prev)}
+          className="gap-1 text-xs h-7 px-2"
+          aria-label="Revisions"
+          aria-pressed={showRevisions}
+        >
+          <Clock className="h-3.5 w-3.5" />
+          <span>Revisions</span>
+        </Button>
+      }
+      closeAriaLabel="Close canvas"
+      onClose={onClose}
+      scrollable={false}
     >
-      {/* Header */}
-      <div className="px-4 py-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-indigo-400 shrink-0" />
-            <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] truncate">
-              Canvas
-            </h2>
-            {version > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[10px] text-[var(--text-muted)]">
-                v{version}
-              </span>
-            )}
-          </div>
-          <p className="text-[11px] text-[var(--text-muted)] truncate">#{channel.name}</p>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <Button
-            type="button"
-            variant={showRevisions ? "primary" : "outline"}
-            size="sm"
-            data-testid="canvas-revisions-button"
-            onClick={() => setShowRevisions((prev) => !prev)}
-            className="gap-1 text-xs h-7 px-2"
-            aria-label="Revisions"
-            aria-pressed={showRevisions}
-          >
-            <Clock className="h-3.5 w-3.5" />
-            <span>Revisions</span>
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onClose}
-            aria-label="Close canvas"
-            className="h-7 w-7 p-0"
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-
       {/* Collaborator & Save Status Bar */}
       <div className="px-4 py-2 border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)]/60 flex items-center justify-between gap-2 text-[11px]">
         <div className="flex items-center gap-1.5 min-w-0">
@@ -387,7 +371,7 @@ export function ChannelCanvasDrawer({
             <>
               <span
                 aria-hidden="true"
-                className="h-5 w-5 rounded-md bg-indigo-600/20 text-indigo-400 font-bold text-[10px] flex items-center justify-center shrink-0"
+                className="h-5 w-5 rounded-md bg-[var(--accent-primary-soft)] text-primary font-bold text-[10px] flex items-center justify-center shrink-0"
               >
                 {getInitials(lastEditorName)}
               </span>
@@ -414,7 +398,7 @@ export function ChannelCanvasDrawer({
           {saveState === "saved" && (
             <span
               data-testid="canvas-save-status"
-              className="inline-flex items-center gap-1 text-emerald-500"
+              className="inline-flex items-center gap-1 text-forest"
             >
               <Check className="h-3 w-3" />
               Saved
@@ -425,14 +409,14 @@ export function ChannelCanvasDrawer({
               type="button"
               data-testid="canvas-conflict-reload"
               onClick={() => void handleReloadAfterConflict()}
-              className="inline-flex items-center gap-1 text-amber-400 hover:underline font-medium cursor-pointer"
+              className="inline-flex items-center gap-1 text-warning hover:underline font-medium cursor-pointer"
             >
               <AlertTriangle className="h-3 w-3" />
               Conflict detected — click to reload
             </button>
           )}
           {saveState === "error" && (
-            <span data-testid="canvas-save-status" className="text-rose-400">
+            <span data-testid="canvas-save-status" className="text-danger">
               Save failed
             </span>
           )}
@@ -467,7 +451,7 @@ export function ChannelCanvasDrawer({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="font-mono text-[11px] font-semibold text-indigo-400">
+                      <span className=" text-[11px] font-semibold text-primary">
                         v{item.version}
                       </span>
                       <span className="text-[11px] text-[var(--text-primary)] font-medium truncate">
@@ -513,7 +497,7 @@ export function ChannelCanvasDrawer({
                 onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
                 className={`p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] cursor-pointer ${
                   editor.isActive("heading", { level: 1 })
-                    ? "bg-[var(--bg-active)] text-indigo-400"
+                    ? "bg-[var(--bg-active)] text-primary"
                     : ""
                 }`}
               >
@@ -525,7 +509,7 @@ export function ChannelCanvasDrawer({
                 onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
                 className={`p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] cursor-pointer ${
                   editor.isActive("heading", { level: 2 })
-                    ? "bg-[var(--bg-active)] text-indigo-400"
+                    ? "bg-[var(--bg-active)] text-primary"
                     : ""
                 }`}
               >
@@ -536,7 +520,7 @@ export function ChannelCanvasDrawer({
                 aria-label="Bold"
                 onClick={() => editor.chain().focus().toggleBold().run()}
                 className={`p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] cursor-pointer ${
-                  editor.isActive("bold") ? "bg-[var(--bg-active)] text-indigo-400" : ""
+                  editor.isActive("bold") ? "bg-[var(--bg-active)] text-primary" : ""
                 }`}
               >
                 <Bold className="h-3.5 w-3.5" />
@@ -546,7 +530,7 @@ export function ChannelCanvasDrawer({
                 aria-label="Italic"
                 onClick={() => editor.chain().focus().toggleItalic().run()}
                 className={`p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] cursor-pointer ${
-                  editor.isActive("italic") ? "bg-[var(--bg-active)] text-indigo-400" : ""
+                  editor.isActive("italic") ? "bg-[var(--bg-active)] text-primary" : ""
                 }`}
               >
                 <Italic className="h-3.5 w-3.5" />
@@ -556,7 +540,7 @@ export function ChannelCanvasDrawer({
                 aria-label="Bullet list"
                 onClick={() => editor.chain().focus().toggleBulletList().run()}
                 className={`p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] cursor-pointer ${
-                  editor.isActive("bulletList") ? "bg-[var(--bg-active)] text-indigo-400" : ""
+                  editor.isActive("bulletList") ? "bg-[var(--bg-active)] text-primary" : ""
                 }`}
               >
                 <List className="h-3.5 w-3.5" />
@@ -574,7 +558,7 @@ export function ChannelCanvasDrawer({
                 aria-label="Code block"
                 onClick={() => editor.chain().focus().toggleCodeBlock().run()}
                 className={`p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] cursor-pointer ${
-                  editor.isActive("codeBlock") ? "bg-[var(--bg-active)] text-indigo-400" : ""
+                  editor.isActive("codeBlock") ? "bg-[var(--bg-active)] text-primary" : ""
                 }`}
               >
                 <Code className="h-3.5 w-3.5" />
@@ -594,6 +578,6 @@ export function ChannelCanvasDrawer({
           </div>
         </div>
       )}
-    </aside>
+    </DrawerShell>
   );
 }

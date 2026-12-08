@@ -13,17 +13,18 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   default:
-    "bg-[var(--accent-primary)] text-white hover:bg-[var(--accent-hover)] shadow-xs border border-transparent",
+    "bg-primary text-primary-foreground hover:bg-primary-hover shadow-[var(--shadow-sm)] border border-transparent",
   primary:
-    "bg-[var(--accent-primary)] text-white hover:bg-[var(--accent-hover)] shadow-xs border border-transparent",
+    "bg-primary text-primary-foreground hover:bg-primary-hover shadow-[var(--shadow-sm)] border border-transparent",
   secondary:
-    "bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-hairline)] hover:bg-[var(--bg-hover)] hover:border-[var(--border-subtle)]",
+    "bg-surface text-text border border-[var(--border-hairline)] hover:bg-[var(--bg-hover)] hover:border-[var(--border-subtle)]",
   outline:
-    "border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] hover:border-[var(--border-subtle)]",
-  ghost: "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]",
+    "border border-[var(--border-hairline)] bg-surface text-text hover:bg-[var(--bg-hover)] hover:border-[var(--border-subtle)]",
+  ghost: "text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)]",
   destructive:
-    "bg-danger text-danger-foreground hover:bg-danger/90 shadow-xs border border-transparent",
-  danger: "bg-danger text-danger-foreground hover:bg-danger/90 shadow-xs border border-transparent",
+    "bg-danger text-danger-foreground hover:bg-danger/90 shadow-[var(--shadow-sm)] border border-transparent",
+  danger:
+    "bg-danger text-danger-foreground hover:bg-danger/90 shadow-[var(--shadow-sm)] border border-transparent",
 };
 
 const SIZE_CLASSES: Record<NonNullable<ButtonProps["size"]>, string> = {
@@ -53,8 +54,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         type={type}
         disabled={disabled || isLoading}
         className={cn(
-          "inline-flex items-center justify-center font-medium rounded-lg transition-colors duration-150",
-          "focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none",
+          "inline-flex items-center justify-center font-medium rounded-[var(--radius-control)] transition-colors duration-150",
+          "focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none",
           "motion-reduce:transition-none disabled:opacity-50 disabled:pointer-events-none cursor-pointer",
           VARIANT_CLASSES[variant],
           SIZE_CLASSES[size],

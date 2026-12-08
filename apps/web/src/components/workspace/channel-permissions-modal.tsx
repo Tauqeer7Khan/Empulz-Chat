@@ -117,7 +117,7 @@ export function ChannelPermissionsModal({
       <DialogContent className="sm:max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[85dvh] flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Shield className="h-4 w-4 text-indigo-400" />
+            <Shield className="h-4 w-4 text-primary" />
             <span>Channel Settings — #{channelName}</span>
           </DialogTitle>
           <DialogDescription>
@@ -126,7 +126,7 @@ export function ChannelPermissionsModal({
         </DialogHeader>
 
         <div className="border-b border-[var(--border-hairline)] pb-2 flex items-center gap-2">
-          <span className="px-2.5 py-1 rounded-md bg-indigo-500/15 text-indigo-400 text-xs font-semibold">
+          <span className="px-2.5 py-1 rounded-md bg-[var(--accent-primary-soft)] text-primary text-xs font-semibold">
             Permissions
           </span>
           {roles.length > 0 && (
@@ -183,8 +183,8 @@ export function ChannelPermissionsModal({
                       onClick={() => setDraftOverrides((p) => ({ ...p, [perm.key]: "allow" }))}
                       className={`h-7 w-7 rounded flex items-center justify-center border cursor-pointer ${
                         state === "allow"
-                          ? "bg-emerald-500/20 border-emerald-500 text-emerald-400"
-                          : "border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-emerald-400"
+                          ? "bg-forest-soft border-forest text-forest"
+                          : "border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-forest"
                       }`}
                     >
                       <Check className="h-3.5 w-3.5" />
@@ -207,8 +207,8 @@ export function ChannelPermissionsModal({
                       onClick={() => setDraftOverrides((p) => ({ ...p, [perm.key]: "deny" }))}
                       className={`h-7 w-7 rounded flex items-center justify-center border cursor-pointer ${
                         state === "deny"
-                          ? "bg-rose-500/20 border-rose-500 text-rose-400"
-                          : "border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-rose-400"
+                          ? "bg-[var(--status-danger-soft)] border-danger text-danger"
+                          : "border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-danger"
                       }`}
                     >
                       <X className="h-3.5 w-3.5" />
@@ -220,7 +220,7 @@ export function ChannelPermissionsModal({
           )}
         </div>
 
-        {error && <p className="text-xs text-rose-400">{error}</p>}
+        {error && <p className="text-xs text-danger">{error}</p>}
 
         <div className="sticky bottom-0 bg-[var(--bg-elevated)] flex justify-end gap-2 pt-3 pb-1 border-t border-[var(--border-hairline)]">
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>

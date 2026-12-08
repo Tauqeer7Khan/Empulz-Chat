@@ -80,96 +80,98 @@ export function OnboardingChecklistCard({ workspaceId }: OnboardingChecklistCard
   };
 
   return (
-    <div
-      data-testid="onboarding-checklist-card"
-      className="mx-4 mt-3 mb-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4 shadow-sm"
-    >
-      <div className="flex items-center justify-between gap-3 mb-3">
-        <div className="flex items-center gap-3">
-          <div className="relative w-9 h-9 shrink-0 flex items-center justify-center">
-            <svg className="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
-              <circle
-                cx="18"
-                cy="18"
-                r={radius}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                className="text-[var(--border-hairline)]"
-              />
-              <circle
-                cx="18"
-                cy="18"
-                r={radius}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeDasharray={circumference}
-                strokeDashoffset={strokeDashoffset}
-                strokeLinecap="round"
-                className="text-indigo-500 transition-all duration-300"
-              />
-            </svg>
-            <span className="absolute text-[9.5px] font-mono font-semibold text-[var(--text-primary)]">
-              {percent}%
-            </span>
+    <div className="max-w-[760px] mx-auto w-full px-3 sm:px-5 mt-3 mb-1">
+      <div
+        data-testid="onboarding-checklist-card"
+        className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4 shadow-sm"
+      >
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div className="flex items-center gap-3">
+            <div className="relative w-9 h-9 shrink-0 flex items-center justify-center">
+              <svg className="w-9 h-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+                <circle
+                  cx="18"
+                  cy="18"
+                  r={radius}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  className="text-[var(--border-hairline)]"
+                />
+                <circle
+                  cx="18"
+                  cy="18"
+                  r={radius}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  strokeDasharray={circumference}
+                  strokeDashoffset={strokeDashoffset}
+                  strokeLinecap="round"
+                  className="text-primary transition-all duration-300"
+                />
+              </svg>
+              <span className="absolute text-[9.5px] font-semibold text-[var(--text-primary)]">
+                {percent}%
+              </span>
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                Get started in this workspace
+              </h3>
+              <p className="text-xs text-[var(--text-muted)]">
+                {completed} of {total} steps completed • {percent}%
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-              Get started in this workspace
-            </h3>
-            <p className="text-xs text-[var(--text-muted)]">
-              {completed} of {total} steps completed • {percent}%
-            </p>
-          </div>
+
+          <button
+            type="button"
+            onClick={handleDismiss}
+            aria-label="Dismiss onboarding checklist"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            Hide
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={handleDismiss}
-          aria-label="Dismiss onboarding checklist"
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-        >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
-          Hide
-        </button>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {data.steps.map((step) => (
-          <button
-            key={step.id}
-            type="button"
-            disabled={completeMutation.isPending}
-            onClick={() => void handleStepAction(step)}
-            className={`flex items-center justify-between gap-2.5 text-left px-3 py-2 rounded-lg border transition-colors ${
-              step.completed
-                ? "border-emerald-500/25 bg-emerald-500/5 text-[var(--text-muted)]"
-                : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-indigo-500/40 text-[var(--text-primary)]"
-            }`}
-          >
-            <div className="flex items-start gap-2 min-w-0">
-              {step.completed ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-              ) : (
-                <Circle className="h-4 w-4 text-[var(--text-muted)] shrink-0 mt-0.5" />
-              )}
-              <div className="min-w-0">
-                <div
-                  className={`text-xs font-medium truncate ${step.completed ? "line-through" : ""}`}
-                >
-                  {step.title}
-                </div>
-                <div className="text-[11px] text-[var(--text-muted)] truncate">
-                  {step.description}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {data.steps.map((step) => (
+            <button
+              key={step.id}
+              type="button"
+              disabled={completeMutation.isPending}
+              onClick={() => void handleStepAction(step)}
+              className={`flex items-center justify-between gap-2.5 text-left px-3 py-2 rounded-[var(--radius-control)] border transition-colors ${
+                step.completed
+                  ? "border-forest/25 bg-forest-soft text-muted"
+                  : "border-[var(--border-hairline)] bg-background hover:border-primary/40 text-text"
+              }`}
+            >
+              <div className="flex items-start gap-2 min-w-0">
+                {step.completed ? (
+                  <CheckCircle2 className="h-4 w-4 text-forest shrink-0 mt-0.5" />
+                ) : (
+                  <Circle className="h-4 w-4 text-[var(--text-muted)] shrink-0 mt-0.5" />
+                )}
+                <div className="min-w-0">
+                  <div
+                    className={`text-xs font-medium truncate ${step.completed ? "line-through" : ""}`}
+                  >
+                    {step.title}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)] truncate">
+                    {step.description}
+                  </div>
                 </div>
               </div>
-            </div>
-            {!step.completed && (
-              <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
-            )}
-          </button>
-        ))}
+              {!step.completed && (
+                <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+              )}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

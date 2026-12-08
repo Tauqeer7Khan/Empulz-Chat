@@ -95,18 +95,18 @@ export function VerifyEmailView() {
 
         {state === "loading" && (
           <div role="status" className="space-y-3 py-4">
-            <Loader2 className="h-8 w-8 animate-spin text-indigo-500 mx-auto" />
+            <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto" />
             <p className="text-sm text-[var(--text-secondary)]">Verifying your email address...</p>
           </div>
         )}
 
         {state === "success" && (
           <div className="space-y-4 py-2">
-            <div className="mx-auto h-12 w-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
-              <CheckCircle2 className="h-7 w-7 text-emerald-500" />
+            <div className="mx-auto h-12 w-12 rounded-[var(--radius-card)] bg-forest-soft border border-forest/30 flex items-center justify-center">
+              <CheckCircle2 className="h-7 w-7 text-forest" />
             </div>
             <div className="space-y-1">
-              <h2 className="text-lg font-semibold text-[var(--text-primary)]">Email verified</h2>
+              <h2 className="font-display text-lg font-medium text-text">Email verified</h2>
               <p className="text-sm text-[var(--text-secondary)]">
                 Your email address has been confirmed successfully.
               </p>
@@ -115,14 +115,14 @@ export function VerifyEmailView() {
               {authStatus === "authed" ? (
                 <Link
                   to="/"
-                  className="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+                  className="inline-flex items-center justify-center rounded-[var(--radius-control)] bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
                 >
                   Go to Chat
                 </Link>
               ) : (
                 <Link
                   to="/login"
-                  className="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+                  className="inline-flex items-center justify-center rounded-[var(--radius-control)] bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
                 >
                   Sign In
                 </Link>
@@ -133,11 +133,11 @@ export function VerifyEmailView() {
 
         {(state === "error" || state === "missing") && (
           <div className="space-y-4 py-2">
-            <div className="mx-auto h-12 w-12 rounded-2xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] flex items-center justify-center">
+            <div className="mx-auto h-12 w-12 rounded-[var(--radius-card)] bg-background border border-[var(--border-hairline)] flex items-center justify-center">
               {state === "error" ? (
-                <XCircle className="h-6 w-6 text-rose-500" />
+                <XCircle className="h-6 w-6 text-danger" />
               ) : (
-                <MailWarning className="h-6 w-6 text-[var(--text-muted)]" />
+                <MailWarning className="h-6 w-6 text-muted" />
               )}
             </div>
             <div className="space-y-1">

@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, LogOut, Search, UserMinus, UserPlus, Users, X } from "lucide-react";
+import { Loader2, LogOut, Search, UserMinus, UserPlus, Users } from "lucide-react";
 import { hasRole, type WorkspaceRole } from "@empulz/shared";
 import { Button } from "../ui/button";
+import { DrawerShell } from "../ui/drawer-shell";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import {
   addChannelMember,
@@ -19,6 +20,7 @@ import { useAuthStore } from "../../stores/auth";
 import { useUiStore } from "../../stores/ui";
 import { useRealtimeStore } from "../../stores/realtime";
 import { PresenceDot } from "./presence-dot";
+import { getAvatarTone } from "../../lib/avatar-colors";
 import { RolePill } from "./role-pill";
 
 interface ChannelMembersDrawerProps {
@@ -167,7 +169,9 @@ export function ChannelMembersDrawer({
       >
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div className="relative shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 flex items-center justify-center text-xs font-bold">
+            <div
+              className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold ${getAvatarTone(member.userId)}`}
+            >
               {getInitials(member.displayName)}
             </div>
             <span className="absolute -bottom-0.5 -right-0.5">
@@ -192,7 +196,7 @@ export function ChannelMembersDrawer({
                     {statusEmoji ?? "💬"} {statusText}
                   </span>
                 ) : (
-                  <span className="font-mono text-[11px] truncate">{member.email}</span>
+                  <span className=" text-[11px] truncate">{member.email}</span>
                 )}
               </div>
             )}
@@ -210,7 +214,7 @@ export function ChannelMembersDrawer({
                 displayName: member.displayName,
               })
             }
-            className="h-7 w-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[var(--text-muted)] hover:text-rose-400 hover:bg-rose-500/10"
+            className="h-7 w-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[var(--text-muted)] hover:text-danger hover:bg-[var(--status-danger-soft)]"
           >
             <UserMinus className="h-3.5 w-3.5" />
           </Button>
@@ -220,28 +224,15 @@ export function ChannelMembersDrawer({
   };
 
   return (
-    <aside
-      aria-label="Channel members drawer"
-      className="w-full sm:w-[380px] shrink-0 h-full border-l border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col min-h-0"
+    <DrawerShell
+      ariaLabel="Channel members drawer"
+      icon={<Users className="h-4 w-4 text-primary shrink-0" />}
+      title={`Members${channelMembersQuery.isSuccess ? ` (${channelMembers.length})` : ""}`}
+      subtitle={channel.type === "private" ? "🔒 Private ACL" : `#${channel.name ?? "dm"}`}
+      closeAriaLabel="Close drawer"
+      onClose={onClose}
+      scrollable={false}
     >
-      {/* Sticky 52px Header */}
-      <div className="h-[52px] border-b border-[var(--border-hairline)] flex items-center justify-between px-4 shrink-0 sticky top-0 z-10 bg-[var(--bg-sidebar)]">
-        <div className="flex items-center gap-2 min-w-0">
-          <Users className="h-4 w-4 text-indigo-400 shrink-0" />
-          <div className="min-w-0">
-            <h2 className="font-semibold text-[13.5px] text-[var(--text-primary)] leading-tight">
-              Members {channelMembersQuery.isSuccess ? `(${channelMembers.length})` : ""}
-            </h2>
-            <p className="font-mono text-[11px] text-[var(--text-muted)] truncate">
-              {channel.type === "private" ? "🔒 Private ACL" : `#${channel.name ?? "dm"}`}
-            </p>
-          </div>
-        </div>
-        <Button variant="ghost" size="icon" aria-label="Close drawer" onClick={onClose}>
-          <X className="h-4 w-4" />
-        </Button>
-      </div>
-
       {/* Filter & Private Channel Add Picker */}
       <div className="p-3 border-b border-[var(--border-hairline)] space-y-2.5 shrink-0">
         <div className="relative">
@@ -252,7 +243,7 @@ export function ChannelMembersDrawer({
             onChange={(e) => setFilterQuery(e.target.value)}
             placeholder="Filter members by name or role..."
             aria-label="Filter channel members"
-            className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-indigo-500"
+            className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-primary"
           />
         </div>
 
@@ -260,7 +251,7 @@ export function ChannelMembersDrawer({
           <div className="p-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] space-y-2">
             <label
               htmlFor="add-private-member-select"
-              className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider font-semibold text-indigo-400"
+              className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider font-semibold text-primary"
             >
               <UserPlus className="h-3.5 w-3.5" />
               Add member
@@ -278,7 +269,7 @@ export function ChannelMembersDrawer({
                   id="add-private-member-select"
                   value={selectedUserId}
                   onChange={(e) => setSelectedUserId(e.target.value)}
-                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                 >
                   <option value="">Select member...</option>
                   {addableWorkspaceMembers.map((wm) => (
@@ -318,9 +309,9 @@ export function ChannelMembersDrawer({
             {onlineMembers.length > 0 && (
               <li
                 role="presentation"
-                className="px-2 pt-1 pb-1 font-mono text-[11px] uppercase tracking-wider text-emerald-400 flex items-center gap-1.5"
+                className="px-2 pt-1 pb-1 text-[11px] uppercase tracking-wider text-forest flex items-center gap-1.5"
               >
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                <span className="w-2 h-2 rounded-full bg-forest" />
                 <span>Online ({onlineMembers.length})</span>
               </li>
             )}
@@ -329,9 +320,9 @@ export function ChannelMembersDrawer({
             {offlineMembers.length > 0 && (
               <li
                 role="presentation"
-                className="px-2 pt-3 pb-1 font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5"
+                className="px-2 pt-3 pb-1 text-[11px] uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5"
               >
-                <span className="w-2 h-2 rounded-full border border-slate-500" />
+                <span className="w-2 h-2 rounded-full border border-[var(--text-muted)]" />
                 <span>Offline ({offlineMembers.length})</span>
               </li>
             )}
@@ -396,6 +387,6 @@ export function ChannelMembersDrawer({
           </div>
         </DialogContent>
       </Dialog>
-    </aside>
+    </DrawerShell>
   );
 }

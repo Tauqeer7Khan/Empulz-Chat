@@ -202,7 +202,7 @@ export function PinnedMeetingDrawer({
     return (
       <div
         data-testid="pinned-meeting-drawer"
-        className="px-6 py-1.5 bg-indigo-500/10 border-b border-indigo-500/25 flex items-center justify-between gap-3 text-xs shrink-0"
+        className="px-6 py-1.5 bg-[var(--accent-primary-soft)] border-b border-primary/25 flex items-center justify-between gap-3 text-xs shrink-0"
       >
         <div className="flex items-center gap-2 min-w-0">
           <span aria-hidden="true">⏰</span>
@@ -221,7 +221,7 @@ export function PinnedMeetingDrawer({
               href={nextMeeting.meetingLink}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-[11px] transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-[11px] transition-colors"
             >
               <Video className="h-3 w-3" />
               <span>Join Google Meet</span>
@@ -243,11 +243,11 @@ export function PinnedMeetingDrawer({
   return (
     <div
       data-testid="pinned-meeting-drawer"
-      className="px-6 py-3 bg-indigo-500/10 border-b border-indigo-500/25 text-xs shrink-0"
+      className="px-6 py-3 bg-[var(--accent-primary-soft)] border-b border-primary/25 text-xs shrink-0"
     >
-      <div className="rounded-lg border border-indigo-500/30 bg-[var(--bg-elevated)] p-3.5 shadow-xs space-y-2.5">
+      <div className="rounded-lg border border-primary/30 bg-[var(--bg-elevated)] p-3.5 shadow-xs space-y-2.5">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 font-semibold text-indigo-600 dark:text-indigo-400">
+          <div className="flex items-center gap-2 font-semibold text-primary">
             <span aria-hidden="true">⏰</span>
             <span>Meeting Reminder: Upcoming Meeting</span>
             <span className="text-[11px] font-medium text-[var(--text-secondary)]">
@@ -300,7 +300,7 @@ export function PinnedMeetingDrawer({
               href={nextMeeting.meetingLink}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-[11px] transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-[11px] transition-colors"
             >
               <Video className="h-3.5 w-3.5" />
               <span>Join Google Meet</span>

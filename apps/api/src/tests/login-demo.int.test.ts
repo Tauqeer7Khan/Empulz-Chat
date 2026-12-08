@@ -10,7 +10,7 @@ import {
   getTestValkeyUrl,
   setupTestDatabase,
 } from "../db/test-setup.js";
-import { LOGIN_DEMO_PERSONAS } from "../login-demo/personas.js";
+import { LOGIN_DEMO_OWNER } from "../login-demo/personas.js";
 
 const adminUrl = getTestMigrationUrl();
 const runtimeUrl = getTestRuntimeUrl();
@@ -72,18 +72,16 @@ describe("Login Demo Integration Tests (sub-phase 1)", () => {
     }
   });
 
-  async function seedPersonaUsers() {
-    for (const persona of LOGIN_DEMO_PERSONAS) {
-      await adminClient.query(
-        `INSERT INTO users (email, display_name, password_hash, email_verified_at)
-         VALUES ($1, $2, $3, now())`,
-        [persona.email, persona.displayName, unusablePasswordHash],
-      );
-    }
+  async function seedOwnerUser() {
+    await adminClient.query(
+      `INSERT INTO users (email, display_name, password_hash, email_verified_at)
+       VALUES ($1, $2, $3, now())`,
+      [LOGIN_DEMO_OWNER.email, LOGIN_DEMO_OWNER.displayName, unusablePasswordHash],
+    );
   }
 
   it("a. returns 404 on status and login when LOGIN_DEMO_ENABLED is false", async () => {
-    await seedPersonaUsers();
+    await seedOwnerUser();
     const app = await buildApp(
       {
         db: appPool,
@@ -106,7 +104,6 @@ describe("Login Demo Integration Tests (sub-phase 1)", () => {
         url: "/api/v1/login-demo/login",
         remoteAddress: nextIp(),
         headers: { origin: baseTestConfig.WEB_ORIGIN },
-        payload: { role: "owner" },
       });
       expect(loginRes.statusCode).toBe(404);
     } finally {
@@ -114,8 +111,8 @@ describe("Login Demo Integration Tests (sub-phase 1)", () => {
     }
   });
 
-  it("b. exposes 4 role summaries without emails/ids, issues valid sessions/cookies/audit logs, and works with /auth/refresh", async () => {
-    await seedPersonaUsers();
+  it("b. exposes single Test Login account without emails/ids, issues valid session/cookie/audit log, and works with /auth/refresh", async () => {
+    await seedOwnerUser();
     const app = await buildApp({ db: appPool, valkey, config: baseTestConfig }, { logger: false });
 
     try {
@@ -127,143 +124,130 @@ describe("Login Demo Integration Tests (sub-phase 1)", () => {
       expect(statusRes.statusCode).toBe(200);
       const statusBody = statusRes.json<{
         enabled: boolean;
-        roles: Array<Record<string, unknown>>;
+        account: Record<string, unknown>;
       }>();
       expect(statusBody.enabled).toBe(true);
-      expect(statusBody.roles).toHaveLength(4);
-      expect(statusBody.roles.map((r) => r.key)).toEqual(["owner", "admin", "moderator", "member"]);
-      for (const roleSummary of statusBody.roles) {
-        expect(Object.keys(roleSummary).sort()).toEqual(["description", "key", "label"]);
-        expect(JSON.stringify(roleSummary)).not.toContain("@empulz-demo.invalid");
-        expect(roleSummary).not.toHaveProperty("id");
-        expect(roleSummary).not.toHaveProperty("email");
-      }
+      expect(Object.keys(statusBody.account).sort()).toEqual(["description", "label"]);
+      expect(statusBody.account.label).toBe("Test Login");
+      expect(JSON.stringify(statusBody)).not.toContain("@empulz-demo.invalid");
+      expect(statusBody.account).not.toHaveProperty("id");
+      expect(statusBody.account).not.toHaveProperty("email");
 
-      for (const persona of LOGIN_DEMO_PERSONAS) {
-        const loginRes = await app.inject({
-          method: "POST",
-          url: "/api/v1/login-demo/login",
-          remoteAddress: nextIp(),
-          headers: { origin: baseTestConfig.WEB_ORIGIN },
-          payload: { role: persona.key },
-        });
-        expect(loginRes.statusCode).toBe(200);
+      const loginRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/login-demo/login",
+        remoteAddress: nextIp(),
+        headers: { origin: baseTestConfig.WEB_ORIGIN },
+      });
+      expect(loginRes.statusCode).toBe(200);
 
-        const loginBody = loginRes.json<{
-          accessToken: string;
-          user: {
-            id: string;
-            email: string;
-            displayName: string;
-            avatarUrl: string | null;
-            emailVerified: boolean;
-            createdAt: string;
-          };
-        }>();
-        expect(typeof loginBody.accessToken).toBe("string");
-        expect(loginBody.accessToken.length).toBeGreaterThan(20);
-        expect(loginBody.user.email).toBe(persona.email);
-        expect(loginBody.user.displayName).toBe(persona.displayName);
-        expect(loginBody.user.emailVerified).toBe(true);
+      const loginBody = loginRes.json<{
+        accessToken: string;
+        user: {
+          id: string;
+          email: string;
+          displayName: string;
+          avatarUrl: string | null;
+          emailVerified: boolean;
+          createdAt: string;
+        };
+      }>();
+      expect(typeof loginBody.accessToken).toBe("string");
+      expect(loginBody.accessToken.length).toBeGreaterThan(20);
+      expect(loginBody.user.email).toBe(LOGIN_DEMO_OWNER.email);
+      expect(loginBody.user.displayName).toBe(LOGIN_DEMO_OWNER.displayName);
+      expect(loginBody.user.emailVerified).toBe(true);
 
-        const refreshCookie = loginRes.cookies.find((c) => c.name === "refresh_token");
-        expect(refreshCookie).toBeDefined();
-        expect(refreshCookie?.httpOnly).toBe(true);
-        expect(refreshCookie?.sameSite).toBe("Strict");
-        expect(refreshCookie?.path).toBe("/api/v1/auth");
-        expect(refreshCookie?.maxAge).toBe(30 * 24 * 60 * 60);
+      const refreshCookie = loginRes.cookies.find((c) => c.name === "refresh_token");
+      expect(refreshCookie).toBeDefined();
+      expect(refreshCookie?.httpOnly).toBe(true);
+      expect(refreshCookie?.sameSite).toBe("Strict");
+      expect(refreshCookie?.path).toBe("/api/v1/auth");
+      expect(refreshCookie?.maxAge).toBe(30 * 24 * 60 * 60);
 
-        const meRes = await app.inject({
-          method: "GET",
-          url: "/api/v1/me",
-          remoteAddress: nextIp(),
-          headers: { authorization: `Bearer ${loginBody.accessToken}` },
-        });
-        expect(meRes.statusCode).toBe(200);
-        expect(meRes.json<{ user: { id: string; email: string } }>().user).toMatchObject({
-          id: loginBody.user.id,
-          email: persona.email,
-        });
+      const meRes = await app.inject({
+        method: "GET",
+        url: "/api/v1/me",
+        remoteAddress: nextIp(),
+        headers: { authorization: `Bearer ${loginBody.accessToken}` },
+      });
+      expect(meRes.statusCode).toBe(200);
+      expect(meRes.json<{ user: { id: string; email: string } }>().user).toMatchObject({
+        id: loginBody.user.id,
+        email: LOGIN_DEMO_OWNER.email,
+      });
 
-        // Refresh cookie works with POST /api/v1/auth/refresh and new accessToken authenticates /api/v1/me
-        const refreshRes = await app.inject({
-          method: "POST",
-          url: "/api/v1/auth/refresh",
-          remoteAddress: nextIp(),
-          headers: {
-            origin: baseTestConfig.WEB_ORIGIN,
-            cookie: `refresh_token=${refreshCookie!.value}`,
-          },
-        });
-        expect(refreshRes.statusCode).toBe(200);
-        const refreshedBody = refreshRes.json<{ accessToken: string }>();
-        expect(typeof refreshedBody.accessToken).toBe("string");
-        expect(refreshedBody.accessToken.length).toBeGreaterThan(20);
+      // Refresh cookie works with POST /api/v1/auth/refresh and new accessToken authenticates /api/v1/me
+      const refreshRes = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/refresh",
+        remoteAddress: nextIp(),
+        headers: {
+          origin: baseTestConfig.WEB_ORIGIN,
+          cookie: `refresh_token=${refreshCookie!.value}`,
+        },
+      });
+      expect(refreshRes.statusCode).toBe(200);
+      const refreshedBody = refreshRes.json<{ accessToken: string }>();
+      expect(typeof refreshedBody.accessToken).toBe("string");
+      expect(refreshedBody.accessToken.length).toBeGreaterThan(20);
 
-        const rotatedCookie = refreshRes.cookies.find((c) => c.name === "refresh_token");
-        expect(rotatedCookie).toBeDefined();
-        expect(rotatedCookie?.value).not.toBe(refreshCookie!.value);
-        expect(rotatedCookie?.httpOnly).toBe(true);
-        expect(rotatedCookie?.sameSite).toBe("Strict");
-        expect(rotatedCookie?.path).toBe("/api/v1/auth");
-        expect(rotatedCookie?.maxAge).toBe(30 * 24 * 60 * 60);
+      const rotatedCookie = refreshRes.cookies.find((c) => c.name === "refresh_token");
+      expect(rotatedCookie).toBeDefined();
+      expect(rotatedCookie?.value).not.toBe(refreshCookie!.value);
+      expect(rotatedCookie?.httpOnly).toBe(true);
+      expect(rotatedCookie?.sameSite).toBe("Strict");
+      expect(rotatedCookie?.path).toBe("/api/v1/auth");
+      expect(rotatedCookie?.maxAge).toBe(30 * 24 * 60 * 60);
 
-        const refreshedMeRes = await app.inject({
-          method: "GET",
-          url: "/api/v1/me",
-          remoteAddress: nextIp(),
-          headers: { authorization: `Bearer ${refreshedBody.accessToken}` },
-        });
-        expect(refreshedMeRes.statusCode).toBe(200);
-        expect(refreshedMeRes.json<{ user: { id: string } }>().user.id).toBe(loginBody.user.id);
+      const refreshedMeRes = await app.inject({
+        method: "GET",
+        url: "/api/v1/me",
+        remoteAddress: nextIp(),
+        headers: { authorization: `Bearer ${refreshedBody.accessToken}` },
+      });
+      expect(refreshedMeRes.statusCode).toBe(200);
+      expect(refreshedMeRes.json<{ user: { id: string } }>().user.id).toBe(loginBody.user.id);
 
-        const auditRes = await adminClient.query<{
-          action: string;
-          actor_id: string;
-          metadata: Record<string, unknown>;
-        }>(
-          `SELECT action, actor_id, metadata
-           FROM audit_logs
-           WHERE actor_id = $1 AND action = 'auth.login_demo'
-           ORDER BY created_at DESC
-           LIMIT 1`,
-          [loginBody.user.id],
-        );
-        expect(auditRes.rows).toHaveLength(1);
-        expect(auditRes.rows[0]!.metadata).toEqual({ role: persona.key });
-        expect(Object.keys(auditRes.rows[0]!.metadata)).toEqual(["role"]);
-      }
+      const auditRes = await adminClient.query<{
+        action: string;
+        actor_id: string;
+        metadata: Record<string, unknown>;
+      }>(
+        `SELECT action, actor_id, metadata
+         FROM audit_logs
+         WHERE actor_id = $1 AND action = 'auth.login_demo'
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [loginBody.user.id],
+      );
+      expect(auditRes.rows).toHaveLength(1);
+      expect(auditRes.rows[0]!.metadata).toEqual({ role: "owner" });
+      expect(Object.keys(auditRes.rows[0]!.metadata)).toEqual(["role"]);
     } finally {
       await app.close();
     }
   });
 
-  it("c. rejects invalid, missing, extra-field, or guest roles with 400", async () => {
-    await seedPersonaUsers();
+  it("c. does not expose legacy multi-role fields on /login-demo/status", async () => {
+    await seedOwnerUser();
     const app = await buildApp({ db: appPool, valkey, config: baseTestConfig }, { logger: false });
 
     try {
-      for (const badPayload of [
-        {},
-        { role: "guest" },
-        { role: "superadmin" },
-        { role: "owner", email: "alice@acme.test" },
-      ]) {
-        const res = await app.inject({
-          method: "POST",
-          url: "/api/v1/login-demo/login",
-          remoteAddress: nextIp(),
-          headers: { origin: baseTestConfig.WEB_ORIGIN },
-          payload: badPayload,
-        });
-        expect(res.statusCode).toBe(400);
-      }
+      const res = await app.inject({
+        method: "GET",
+        url: "/api/v1/login-demo/status",
+        remoteAddress: nextIp(),
+      });
+      expect(res.statusCode).toBe(200);
+      const body = res.json<Record<string, unknown>>();
+      expect(body).not.toHaveProperty("roles");
     } finally {
       await app.close();
     }
   });
 
-  it("d. returns 404 LOGIN_DEMO_NOT_SEEDED when persona user is missing from users table", async () => {
+  it("d. returns 404 LOGIN_DEMO_NOT_SEEDED when owner user is missing from users table", async () => {
     const app = await buildApp({ db: appPool, valkey, config: baseTestConfig }, { logger: false });
 
     try {
@@ -272,7 +256,6 @@ describe("Login Demo Integration Tests (sub-phase 1)", () => {
         url: "/api/v1/login-demo/login",
         remoteAddress: nextIp(),
         headers: { origin: baseTestConfig.WEB_ORIGIN },
-        payload: { role: "owner" },
       });
       expect(res.statusCode).toBe(404);
       expect(res.json<{ error: { code: string } }>().error.code).toBe("LOGIN_DEMO_NOT_SEEDED");
@@ -282,7 +265,7 @@ describe("Login Demo Integration Tests (sub-phase 1)", () => {
   });
 
   it("e. enforces 20/min per-IP rate limit and returns 429 with Retry-After", async () => {
-    await seedPersonaUsers();
+    await seedOwnerUser();
     const app = await buildApp({ db: appPool, valkey, config: baseTestConfig }, { logger: false });
     const sharedIp = nextIp();
 
@@ -293,7 +276,6 @@ describe("Login Demo Integration Tests (sub-phase 1)", () => {
           url: "/api/v1/login-demo/login",
           remoteAddress: sharedIp,
           headers: { origin: baseTestConfig.WEB_ORIGIN },
-          payload: { role: "member" },
         });
         expect(res.statusCode).toBe(200);
         expect(Number(res.headers["x-ratelimit-remaining"])).toBe(20 - i);
@@ -304,7 +286,6 @@ describe("Login Demo Integration Tests (sub-phase 1)", () => {
         url: "/api/v1/login-demo/login",
         remoteAddress: sharedIp,
         headers: { origin: baseTestConfig.WEB_ORIGIN },
-        payload: { role: "member" },
       });
       expect(blocked.statusCode).toBe(429);
       expect(blocked.headers["retry-after"]).toBeDefined();
@@ -315,7 +296,7 @@ describe("Login Demo Integration Tests (sub-phase 1)", () => {
   });
 
   it("f. rejects missing or wrong Origin on POST /api/v1/login-demo/login with 403", async () => {
-    await seedPersonaUsers();
+    await seedOwnerUser();
     const app = await buildApp({ db: appPool, valkey, config: baseTestConfig }, { logger: false });
 
     try {
@@ -323,7 +304,6 @@ describe("Login Demo Integration Tests (sub-phase 1)", () => {
         method: "POST",
         url: "/api/v1/login-demo/login",
         remoteAddress: nextIp(),
-        payload: { role: "owner" },
       });
       expect(missingOriginRes.statusCode).toBe(403);
 
@@ -332,7 +312,6 @@ describe("Login Demo Integration Tests (sub-phase 1)", () => {
         url: "/api/v1/login-demo/login",
         remoteAddress: nextIp(),
         headers: { origin: "https://evil.example.com" },
-        payload: { role: "owner" },
       });
       expect(wrongOriginRes.statusCode).toBe(403);
     } finally {
@@ -340,8 +319,8 @@ describe("Login Demo Integration Tests (sub-phase 1)", () => {
     }
   });
 
-  it("g. rejects standard POST /api/v1/auth/login against demo persona emails with 401", async () => {
-    await seedPersonaUsers();
+  it("g. rejects standard POST /api/v1/auth/login against demo owner email with 401", async () => {
+    await seedOwnerUser();
     const app = await buildApp({ db: appPool, valkey, config: baseTestConfig }, { logger: false });
 
     try {
@@ -352,7 +331,7 @@ describe("Login Demo Integration Tests (sub-phase 1)", () => {
           remoteAddress: nextIp(),
           headers: { origin: baseTestConfig.WEB_ORIGIN },
           payload: {
-            email: LOGIN_DEMO_PERSONAS[0]!.email,
+            email: LOGIN_DEMO_OWNER.email,
             password: guessedPassword,
           },
         });
@@ -363,8 +342,8 @@ describe("Login Demo Integration Tests (sub-phase 1)", () => {
     }
   });
 
-  it("h. enforces cross-tenant isolation so owner persona token cannot access another workspace", async () => {
-    await seedPersonaUsers();
+  it("h. enforces cross-tenant isolation so owner token cannot access another workspace", async () => {
+    await seedOwnerUser();
     const app = await buildApp({ db: appPool, valkey, config: baseTestConfig }, { logger: false });
 
     try {
@@ -396,13 +375,12 @@ describe("Login Demo Integration Tests (sub-phase 1)", () => {
       expect(wsRes.statusCode).toBe(201);
       const otherWorkspaceId = wsRes.json<{ workspace: { id: string } }>().workspace.id;
 
-      // Sign in as Login Demo owner
+      // Sign in as Test Login owner
       const demoLoginRes = await app.inject({
         method: "POST",
         url: "/api/v1/login-demo/login",
         remoteAddress: nextIp(),
         headers: { origin: baseTestConfig.WEB_ORIGIN },
-        payload: { role: "owner" },
       });
       expect(demoLoginRes.statusCode).toBe(200);
       const { accessToken: demoOwnerToken } = demoLoginRes.json<{ accessToken: string }>();

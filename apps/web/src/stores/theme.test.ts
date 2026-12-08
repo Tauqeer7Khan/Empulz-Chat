@@ -8,8 +8,8 @@ describe("Theme Store & Logic", () => {
     vi.restoreAllMocks();
   });
 
-  it("defaults to 'system' when localStorage is empty", () => {
-    expect(getStoredTheme()).toBe("system");
+  it("defaults to 'light' when localStorage is empty", () => {
+    expect(getStoredTheme()).toBe("light");
   });
 
   it("reads stored theme from localStorage if valid", () => {

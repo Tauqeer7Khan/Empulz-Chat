@@ -129,17 +129,17 @@ export function GoogleCalendarSettings() {
   return (
     <section
       aria-labelledby="google-calendar-settings-heading"
-      className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shadow-sm overflow-hidden"
+      className="rounded-[var(--radius-card)] bg-surface border border-[var(--border-hairline)] shadow-sm overflow-hidden"
     >
       <div className="px-4 sm:px-6 py-4 border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-500">
+          <div className="h-9 w-9 rounded-lg bg-[var(--accent-primary-soft)] border border-primary/20 flex items-center justify-center text-primary">
             <Calendar className="h-4 w-4" />
           </div>
           <div>
             <h2
               id="google-calendar-settings-heading"
-              className="text-sm font-semibold text-[var(--text-primary)]"
+              className="font-display text-[17px] font-semibold text-[var(--text-primary)]"
             >
               Google Calendar
             </h2>
@@ -149,7 +149,7 @@ export function GoogleCalendarSettings() {
           </div>
         </div>
         {status?.connected && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[11px] font-medium">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-forest-soft text-forest text-[11px] font-medium">
             <CheckCircle2 className="h-3 w-3" />
             Connected
           </span>
@@ -204,7 +204,7 @@ export function GoogleCalendarSettings() {
                   type="button"
                   disabled={isDisconnecting}
                   onClick={() => void handleDisconnect()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-xs font-medium text-rose-600 dark:text-rose-400 cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-danger/30 bg-[var(--status-danger-soft)] hover:opacity-90 text-xs font-medium text-danger cursor-pointer disabled:opacity-50"
                 >
                   <Unlink className="h-3.5 w-3.5" />
                   <span>Disconnect</span>

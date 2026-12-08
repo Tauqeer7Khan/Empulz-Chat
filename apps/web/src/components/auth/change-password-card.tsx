@@ -104,16 +104,16 @@ export function ChangePasswordCard() {
   return (
     <section
       aria-labelledby="change-password-heading"
-      className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-6 space-y-4 shadow-sm"
+      className="bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] p-4 sm:p-6 space-y-4 shadow-sm"
     >
       <div className="flex items-start gap-2.5">
-        <div className="mt-0.5 p-2 rounded-lg bg-indigo-500/15 border border-indigo-500/25 text-indigo-500 dark:text-indigo-400">
+        <div className="mt-0.5 p-2 rounded-lg bg-[var(--accent-primary-soft)] border border-primary/25 text-primary">
           <KeyRound className="h-4 w-4" aria-hidden="true" />
         </div>
         <div>
           <h2
             id="change-password-heading"
-            className="text-[15px] font-semibold text-[var(--text-primary)]"
+            className="font-display text-[17px] font-semibold text-[var(--text-primary)]"
           >
             Change Password
           </h2>
@@ -126,7 +126,7 @@ export function ChangePasswordCard() {
       {successMessage && (
         <div
           role="status"
-          className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2"
+          className="p-3 rounded-lg bg-forest-soft border border-forest/30 text-forest text-xs flex items-center gap-2"
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{successMessage}</span>
@@ -153,7 +153,7 @@ export function ChangePasswordCard() {
             className={authInputClass(!!fieldErrors.currentPassword)}
           />
           {fieldErrors.currentPassword && (
-            <p role="alert" className="text-xs text-rose-500 font-medium">
+            <p role="alert" className="text-xs text-danger font-medium">
               {fieldErrors.currentPassword}
             </p>
           )}
@@ -173,11 +173,11 @@ export function ChangePasswordCard() {
             aria-invalid={!!fieldErrors.newPassword}
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            className={authInputClass(!!fieldErrors.newPassword, "font-mono")}
+            className={authInputClass(!!fieldErrors.newPassword, "")}
           />
           <PasswordStrengthMeter password={newPassword} />
           {fieldErrors.newPassword && (
-            <p role="alert" className="text-xs text-rose-500 font-medium">
+            <p role="alert" className="text-xs text-danger font-medium">
               {fieldErrors.newPassword}
             </p>
           )}
@@ -197,10 +197,10 @@ export function ChangePasswordCard() {
             aria-invalid={!!fieldErrors.confirmPassword}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className={authInputClass(!!fieldErrors.confirmPassword, "font-mono")}
+            className={authInputClass(!!fieldErrors.confirmPassword, "")}
           />
           {fieldErrors.confirmPassword && (
-            <p role="alert" className="text-xs text-rose-500 font-medium">
+            <p role="alert" className="text-xs text-danger font-medium">
               {fieldErrors.confirmPassword}
             </p>
           )}
@@ -211,7 +211,7 @@ export function ChangePasswordCard() {
             type="checkbox"
             checked={revokeOtherSessions}
             onChange={(e) => setRevokeOtherSessions(e.target.checked)}
-            className="h-4 w-4 rounded border-[var(--border-hairline)] accent-indigo-600"
+            className="h-4 w-4 rounded border-[var(--border-hairline)] accent-primary"
           />
           <span>Sign out of other devices after updating my password</span>
         </label>
@@ -221,7 +221,7 @@ export function ChangePasswordCard() {
             type="submit"
             disabled={isSubmitting}
             aria-busy={isSubmitting}
-            className="py-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+            className="py-2 px-4 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
           >
             {isSubmitting ? (
               <>

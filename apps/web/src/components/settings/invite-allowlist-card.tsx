@@ -8,6 +8,7 @@ import {
   listAllowlistEntries,
 } from "../../lib/governance-api";
 import { Button } from "../ui/button";
+import { SETTINGS_CARD_CLASS } from "./settings-styles";
 
 export interface InviteAllowlistCardProps {
   workspaceId: string;
@@ -58,14 +59,13 @@ export function InviteAllowlistCard({ workspaceId }: InviteAllowlistCardProps) {
   };
 
   return (
-    <section
-      aria-label="Invite allowlist"
-      className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-5 space-y-4 shadow-sm"
-    >
+    <section aria-label="Invite allowlist" className={`${SETTINGS_CARD_CLASS} space-y-4`}>
       <div className="space-y-1">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-emerald-500" aria-hidden="true" />
-          <h2 className="text-[15px] font-semibold text-[var(--text-primary)]">Invite Allowlist</h2>
+          <ShieldCheck className="h-4 w-4 text-forest" aria-hidden="true" />
+          <h2 className="font-display text-[17px] font-semibold text-[var(--text-primary)]">
+            Invite Allowlist
+          </h2>
         </div>
         <p className="text-xs text-[var(--text-muted)]">
           When rules are present, only matching emails or domains can be invited or accept invites.
@@ -79,7 +79,7 @@ export function InviteAllowlistCard({ workspaceId }: InviteAllowlistCardProps) {
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder="partner@acme.com or @acme.com"
-          className="flex-1 min-w-[220px] px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          className="flex-1 min-w-[220px] px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
         />
         <Button type="submit" size="sm" variant="primary" disabled={addMutation.isPending}>
           Add Rule
@@ -87,7 +87,7 @@ export function InviteAllowlistCard({ workspaceId }: InviteAllowlistCardProps) {
       </form>
 
       {errorMessage && (
-        <p role="alert" className="text-xs text-rose-500">
+        <p role="alert" className="text-xs text-danger">
           {errorMessage}
         </p>
       )}
@@ -101,7 +101,7 @@ export function InviteAllowlistCard({ workspaceId }: InviteAllowlistCardProps) {
           {entries.map((entry) => (
             <span
               key={entry.id}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-xs text-[var(--text-primary)]"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)]"
             >
               {entry.domainOrEmail}
               <button
@@ -109,7 +109,7 @@ export function InviteAllowlistCard({ workspaceId }: InviteAllowlistCardProps) {
                 aria-label={`Remove ${entry.domainOrEmail} from allowlist`}
                 disabled={deleteMutation.isPending}
                 onClick={() => deleteMutation.mutate(entry.id)}
-                className="text-[var(--text-muted)] hover:text-rose-500 focus-visible:outline-none"
+                className="text-[var(--text-muted)] hover:text-danger focus-visible:outline-none"
               >
                 <X className="h-3 w-3" />
               </button>

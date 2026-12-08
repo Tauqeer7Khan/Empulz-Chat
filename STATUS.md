@@ -22,8 +22,9 @@ Private, tenant-isolated team messaging combining Slack's workflow/integrations,
 
 ## 🧭 Roadmap & Current Build Status
 **Status (`master` @ `HEAD`, migrations `0000`–`0045`, 46 total):** Tier D (Demo Cut), P0, Path B hardening, Phase 12 Moderation & Timeout, Phase 13 Smart Workflows, Phase 14 Privacy & Orientation, Phase 15 Governance & Onboarding, Phase 16 Admin Analytics, Phase 18 Slash Commands & Block Kit, Phase 20 Slack & Pumble Importer, GIF Picker, and Phase 22 AI Summaries & Search Synthesis complete.
-- **Current Phase:** `Pre-Production & Operational Checklist Items`
+- **Current Phase:** `Pre-Production & Operational Checklist Items` (Warm Paper UI migration in progress on branch `ui/warm-paper-migration`)
 - **Next Phase:** `Production Release & Atomic Git Commits`
+- **UI Migration Note:** Audio/video calling is planned; the mic/headphone/mute buttons in the sidebar footer are intentionally kept as visual placeholders for it during the Warm Paper UI migration.
 - **Execution order:**
   1. **Current Execution Queue:** Complete! (Phase 18 & Phase 20 shipped).
   2. **Post-Build High-Impact Queue:** Complete! (GIF Picker & Phase 22 AI Summaries shipped).
@@ -443,7 +444,7 @@ CREATE INDEX idx_overwrites_target ON channel_permission_overwrites (target_type
 | Channel Canvas Approval | **Approved P1 (`0028`, markdown-lite, max 100k chars, no DMs). `13.2`/`13.3` after P0.** | Backend (`13.1`/`13.1b`) retained; UI deferred until P0 sign-off |
 | Repo, Push & Author Policy | **Public GitHub `origin` (`Tauqeer7Khan/Empulz-Chat`), auto-push hook, no force push, keep `tauquir061@gmail.com`** | Developer decisions (1 Dec 2026) |
 | Reference Folders Policy | **`ui-ux-example/` deleted; `implement-meeting-reminder-banner/` is reference-only and never imported** | Keeps repo build independent of prototype folders |
-| Login Demo Policy | **Removable, flag-gated (`LOGIN_DEMO_ENABLED`), personas Owner/Admin/Mod/Member, no known passwords** | Isolated demo login without weakening production auth |
+| Login Demo Policy | **Removable, flag-gated (`LOGIN_DEMO_ENABLED`, default `false`), single Owner Test Login ("Test Login"), no known passwords** | Isolated test login without weakening production auth |
 
 ## 🤖 Rules for AI Agents Working on This Repo
 

@@ -160,7 +160,7 @@ export function StatusModal({
               type="button"
               aria-label="Choose status emoji"
               onClick={() => setPickerOpen((cur) => !cur)}
-              className="h-10 w-11 shrink-0 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] flex items-center justify-center text-lg hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="h-10 w-11 shrink-0 rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-background flex items-center justify-center text-lg hover:bg-[var(--bg-hover)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             >
               {emoji ? (
                 <span>{emoji}</span>
@@ -175,7 +175,7 @@ export function StatusModal({
               onChange={(e) => setText(e.target.value)}
               maxLength={100}
               placeholder="What's your status?"
-              className="flex-1 h-10 px-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="flex-1 h-10 px-3 rounded-[var(--radius-control)] bg-background border border-[var(--border-hairline)] text-sm text-text placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             />
             {pickerOpen && (
               <div className="absolute left-0 top-full mt-1.5 z-40">
@@ -192,7 +192,7 @@ export function StatusModal({
           </div>
 
           <div className="space-y-1.5">
-            <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            <p className=" text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
               Quick presets
             </p>
             <div className="flex flex-wrap gap-1.5">
@@ -204,7 +204,7 @@ export function StatusModal({
                     setEmoji(preset.emoji);
                     setText(preset.text);
                   }}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-hover)] hover:border-[var(--border-subtle)] text-xs text-[var(--text-primary)] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--border-hairline)] bg-background hover:bg-[var(--bg-hover)] hover:border-[var(--border-subtle)] text-xs text-text cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                 >
                   <span>{preset.emoji}</span>
                   <span>{preset.text}</span>
@@ -225,7 +225,7 @@ export function StatusModal({
               id="status-expiry-select"
               value={expiry}
               onChange={(e) => setExpiry(e.target.value as ExpiryOption)}
-              className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] font-mono text-xs text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="px-2.5 py-1.5 rounded-[var(--radius-control)] bg-background border border-[var(--border-hairline)] text-xs text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             >
               <option value="never">Don&apos;t clear</option>
               <option value="30m">30m</option>
@@ -248,7 +248,7 @@ export function StatusModal({
               size="sm"
               disabled={isSaving}
               onClick={() => void handleClear()}
-              className="text-rose-400 hover:text-rose-300"
+              className="text-danger hover:text-danger/80"
             >
               Clear status
             </Button>

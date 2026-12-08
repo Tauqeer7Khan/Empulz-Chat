@@ -1,12 +1,14 @@
 import React, { useState, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { signupSchema } from "@empulz/shared";
+import { Button } from "../components/ui/button";
 import { useAuthStore, type AuthUser } from "../stores/auth";
 import { apiClient } from "../lib/api-client";
 import { formatAuthErrorMessage, type FormattedAuthError } from "../lib/error-formatter";
 import { sanitizeNext } from "../components/route-guards";
 import {
+  AUTH_ERROR_CLASS,
   AUTH_LABEL_CLASS,
   AuthAlertBanner,
   AuthBrandHeader,
@@ -132,11 +134,7 @@ export function SignupView() {
               placeholder="Alex Rivers"
             />
             {fieldErrors.displayName && (
-              <p
-                id="displayName-error"
-                role="alert"
-                className="text-xs text-rose-500 font-medium mt-1"
-              >
+              <p id="displayName-error" role="alert" className={AUTH_ERROR_CLASS}>
                 {fieldErrors.displayName}
               </p>
             )}
@@ -162,7 +160,7 @@ export function SignupView() {
               placeholder="you@example.com"
             />
             {fieldErrors.email && (
-              <p id="email-error" role="alert" className="text-xs text-rose-500 font-medium mt-1">
+              <p id="email-error" role="alert" className={AUTH_ERROR_CLASS}>
                 {fieldErrors.email}
               </p>
             )}
@@ -185,46 +183,35 @@ export function SignupView() {
                 aria-describedby={fieldErrors.password ? "password-error" : undefined}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className={authInputClass(!!fieldErrors.password, "pr-10 font-mono")}
+                className={authInputClass(!!fieldErrors.password, "pr-10")}
                 placeholder="••••••••••"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute inset-y-0 right-0 px-3 flex items-center text-[var(--text-muted)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-r-lg cursor-pointer"
+                className="absolute inset-y-0 right-0 px-3 flex items-center text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-r-[var(--radius-control)] cursor-pointer"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
             <PasswordStrengthMeter password={password} />
             {fieldErrors.password && (
-              <p
-                id="password-error"
-                role="alert"
-                className="text-xs text-rose-500 font-medium mt-1"
-              >
+              <p id="password-error" role="alert" className={AUTH_ERROR_CLASS}>
                 {fieldErrors.password}
               </p>
             )}
           </div>
 
           {/* Submit Button */}
-          <button
+          <Button
             type="submit"
-            disabled={isSubmitting}
+            isLoading={isSubmitting}
             aria-busy={isSubmitting}
-            className="w-full mt-2 py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full mt-2 py-2.5 font-semibold"
           >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Creating account...</span>
-              </>
-            ) : (
-              <span>Create Account</span>
-            )}
-          </button>
+            {isSubmitting ? "Creating account..." : "Create Account"}
+          </Button>
 
           <p className="text-[11px] leading-relaxed text-center text-[var(--text-muted)] pt-1">
             By creating an account, you agree to our{" "}
@@ -232,7 +219,7 @@ export function SignupView() {
               to="/termsofconditions"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-indigo-500 dark:text-indigo-400 hover:underline"
+              className="text-primary hover:underline"
             >
               Terms and Conditions
             </Link>{" "}
@@ -241,7 +228,7 @@ export function SignupView() {
               to="/privacypolicy"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-indigo-500 dark:text-indigo-400 hover:underline"
+              className="text-primary hover:underline"
             >
               Privacy Policy
             </Link>
@@ -250,11 +237,11 @@ export function SignupView() {
         </form>
 
         {/* Footer Link */}
-        <div className="text-center pt-2 border-t border-[var(--border-hairline)] text-xs text-[var(--text-muted)]">
+        <div className="text-center pt-2 border-t border-[var(--border-hairline)] text-xs text-muted">
           Already have an account?{" "}
           <Link
             to={loginLink}
-            className="font-semibold text-indigo-500 dark:text-indigo-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded px-1"
+            className="font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded px-1"
           >
             Sign in
           </Link>

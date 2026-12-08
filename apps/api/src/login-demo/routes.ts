@@ -11,27 +11,17 @@ import {
 import { generateOpaqueToken, hashRefreshToken } from "../auth/tokens.js";
 import { apiErrorSchema, authSessionResponseSchema, openApiDoc } from "../openapi.js";
 import {
-  getLoginDemoPersona,
   LOGIN_DEMO_EMAIL_DOMAIN,
-  LOGIN_DEMO_ROLE_SUMMARIES,
-  loginDemoRoleSchema,
+  LOGIN_DEMO_OWNER,
+  LOGIN_DEMO_STATUS_ACCOUNT,
 } from "./personas.js";
-
-const loginDemoRequestSchema = z
-  .object({
-    role: loginDemoRoleSchema,
-  })
-  .strict();
 
 const loginDemoStatusResponseSchema = z.object({
   enabled: z.literal(true),
-  roles: z.array(
-    z.object({
-      key: loginDemoRoleSchema,
-      label: z.string(),
-      description: z.string(),
-    }),
-  ),
+  account: z.object({
+    label: z.string(),
+    description: z.string(),
+  }),
 });
 
 interface DemoUserRow {
@@ -85,13 +75,13 @@ export const loginDemoRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
     "/login-demo/status",
     openApiDoc({
       tags: ["Auth"],
-      summary: "Get Login Demo availability and role personas",
+      summary: "Get Test Login availability",
       response: { 200: loginDemoStatusResponseSchema },
     }),
     async (_request, reply) => {
       return reply.status(200).send({
         enabled: true,
-        roles: [...LOGIN_DEMO_ROLE_SUMMARIES],
+        account: { ...LOGIN_DEMO_STATUS_ACCOUNT },
       });
     },
   );
@@ -102,11 +92,9 @@ export const loginDemoRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
     {
       ...openApiDoc({
         tags: ["Auth"],
-        summary: "Sign in as a seeded Login Demo persona",
-        body: loginDemoRequestSchema,
+        summary: "Sign in as the seeded Test Login owner account",
         response: {
           200: authSessionResponseSchema,
-          400: apiErrorSchema,
           403: apiErrorSchema,
           404: apiErrorSchema,
           429: apiErrorSchema,
@@ -115,8 +103,7 @@ export const loginDemoRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
       preHandler: [loginDemoRateLimiter],
     },
     async (request, reply) => {
-      const body = loginDemoRequestSchema.parse(request.body);
-      const persona = getLoginDemoPersona(body.role);
+      const persona = LOGIN_DEMO_OWNER;
 
       if (!persona.email.toLowerCase().endsWith(LOGIN_DEMO_EMAIL_DOMAIN)) {
         return reply.status(403).send({
@@ -186,7 +173,7 @@ export const loginDemoRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = as
       await recordAccountAuditLog(db, {
         action: "auth.login_demo",
         actorId: user.id,
-        metadata: { role: body.role },
+        metadata: { role: persona.key },
         ipAddress: request.ip,
         userAgent: request.headers["user-agent"],
       });

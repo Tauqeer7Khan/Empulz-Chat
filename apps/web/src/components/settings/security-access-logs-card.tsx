@@ -147,11 +147,11 @@ export function SecurityAccessLogsCard() {
   const otherSessionsCount = sessions.filter((s) => !s.isCurrentSession).length;
 
   return (
-    <section className="bg-[var(--bg-elevated)] border border-[var(--border-hairline)] rounded-xl p-4 sm:p-6 space-y-6 shadow-sm">
+    <section className="bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] p-4 sm:p-6 space-y-6 shadow-sm">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1">
-          <h2 className="text-[15px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-indigo-500" aria-hidden="true" />
+          <h2 className="font-display text-[17px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
             <span>Security Access Log &amp; Sessions</span>
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
@@ -164,7 +164,7 @@ export function SecurityAccessLogsCard() {
             type="button"
             disabled={revokingOthers}
             onClick={() => void handleRevokeOthers()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-danger/35 bg-[var(--status-danger-soft)] hover:opacity-90 text-danger text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer shrink-0"
           >
             {revokingOthers ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -179,7 +179,7 @@ export function SecurityAccessLogsCard() {
       {error && (
         <div
           role="alert"
-          className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs"
+          className="p-3 rounded-lg bg-[var(--status-danger-soft)] border border-danger/30 text-danger text-xs"
         >
           {error}
         </div>
@@ -216,12 +216,12 @@ export function SecurityAccessLogsCard() {
                             {s.deviceSummary}
                           </span>
                           {s.isCurrentSession && (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold shrink-0">
+                            <span className="px-2 py-0.5 rounded-full bg-forest-soft border border-forest/30 text-forest text-[10px] font-semibold shrink-0">
                               This Device
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-[var(--text-muted)] font-mono truncate">
+                        <div className="text-[11px] text-[var(--text-muted)] truncate">
                           {s.ipAddress ?? "Unknown IP"} • Last active{" "}
                           {new Date(s.lastActiveAt).toLocaleString()}
                         </div>
@@ -233,7 +233,7 @@ export function SecurityAccessLogsCard() {
                         type="button"
                         disabled={revokingId === s.id}
                         onClick={() => void handleRevokeSession(s.id)}
-                        className="px-2.5 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] hover:bg-rose-500/10 hover:text-rose-500 text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+                        className="px-2.5 py-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] hover:bg-[var(--status-danger-soft)] hover:text-danger text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer shrink-0"
                       >
                         {revokingId === s.id ? "Revoking..." : "Revoke"}
                       </button>
@@ -286,11 +286,11 @@ export function SecurityAccessLogsCard() {
                           </td>
                           <td className="py-2 px-3 whitespace-nowrap">
                             {failed ? (
-                              <span className="inline-flex px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-[10.5px] font-semibold">
+                              <span className="inline-flex px-2 py-0.5 rounded-full bg-[var(--status-danger-soft)] border border-danger/30 text-danger text-[10.5px] font-semibold">
                                 Failed
                               </span>
                             ) : (
-                              <span className="inline-flex px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[10.5px] font-semibold">
+                              <span className="inline-flex px-2 py-0.5 rounded-full bg-forest-soft border border-forest/30 text-forest text-[10.5px] font-semibold">
                                 Success
                               </span>
                             )}

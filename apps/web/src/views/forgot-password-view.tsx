@@ -1,10 +1,12 @@
 import React, { useRef, useState } from "react";
 import { Link } from "react-router";
 import { forgotPasswordRequestSchema } from "@empulz/shared";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
+import { Button } from "../components/ui/button";
 import { requestPasswordReset } from "../lib/auth-api";
 import { formatAuthErrorMessage } from "../lib/error-formatter";
 import {
+  AUTH_ERROR_CLASS,
   AUTH_LABEL_CLASS,
   AuthAlertBanner,
   AuthBrandHeader,
@@ -51,16 +53,16 @@ export function ForgotPasswordView() {
 
         {submitted ? (
           <div role="status" className="space-y-4 text-center py-2">
-            <div className="mx-auto h-12 w-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
-              <CheckCircle2 className="h-7 w-7 text-emerald-500" />
+            <div className="mx-auto h-12 w-12 rounded-[var(--radius-card)] bg-forest-soft border border-forest/30 flex items-center justify-center">
+              <CheckCircle2 className="h-7 w-7 text-forest" />
             </div>
-            <p className="text-sm text-[var(--text-primary)]">
+            <p className="text-sm text-text">
               If an account exists for that email, we&apos;ve sent reset instructions.
             </p>
             <div className="pt-2">
               <Link
                 to="/login"
-                className="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
+                className="inline-flex items-center justify-center rounded-[var(--radius-control)] bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary-hover"
               >
                 Return to sign in
               </Link>
@@ -93,36 +95,25 @@ export function ForgotPasswordView() {
                 className={authInputClass(Boolean(fieldError))}
               />
               {fieldError && (
-                <p
-                  id="reset-email-error"
-                  role="alert"
-                  className="text-xs text-rose-500 font-medium"
-                >
+                <p id="reset-email-error" role="alert" className={AUTH_ERROR_CLASS}>
                   {fieldError}
                 </p>
               )}
             </div>
 
-            <button
+            <Button
               type="submit"
-              disabled={isSubmitting}
+              isLoading={isSubmitting}
               aria-busy={isSubmitting}
-              className="w-full py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 font-semibold"
             >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Sending reset link...</span>
-                </>
-              ) : (
-                <span>Send Reset Link</span>
-              )}
-            </button>
+              {isSubmitting ? "Sending reset link..." : "Send Reset Link"}
+            </Button>
 
-            <div className="text-center pt-2 border-t border-[var(--border-hairline)] text-xs text-[var(--text-muted)]">
+            <div className="text-center pt-2 border-t border-[var(--border-hairline)] text-xs text-muted">
               <Link
                 to="/login"
-                className="font-semibold text-indigo-500 dark:text-indigo-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded px-1"
+                className="font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded px-1"
               >
                 Return to sign in
               </Link>

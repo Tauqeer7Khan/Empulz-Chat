@@ -12,16 +12,7 @@ interface AuthShellProps {
  */
 export function AuthShell({ children, maxWidthClass = "max-w-md" }: AuthShellProps) {
   return (
-    <div className="relative flex-1 min-h-screen flex items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-primary)] px-4 py-12 overflow-y-auto select-text">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 opacity-60"
-        style={{
-          backgroundImage:
-            "radial-gradient(circle at 50% 0%, rgba(99, 102, 241, 0.14), transparent 55%), linear-gradient(to right, rgba(128, 128, 128, 0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(128, 128, 128, 0.06) 1px, transparent 1px)",
-          backgroundSize: "100% 100%, 32px 32px, 32px 32px",
-        }}
-      />
+    <div className="paper-canvas relative flex-1 min-h-screen flex items-center justify-center bg-background text-text px-4 py-12 overflow-y-auto select-text">
       <div className={`relative z-10 w-full ${maxWidthClass}`}>{children}</div>
     </div>
   );
@@ -38,7 +29,7 @@ interface AuthCardProps {
 export function AuthCard({ children, className = "" }: AuthCardProps) {
   return (
     <div
-      className={`w-full bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shadow-2xl rounded-2xl p-8 space-y-6 ${className}`}
+      className={`w-full bg-surface border border-[var(--border-hairline)] shadow-[var(--shadow-sm)] rounded-[var(--radius-card)] p-8 space-y-6 ${className}`}
     >
       {children}
     </div>
@@ -58,23 +49,19 @@ export function AuthBrandHeader({ subtitle, title = BRAND_NAME, badge }: AuthBra
   return (
     <div className="flex flex-col items-center text-center space-y-2.5">
       <div className="flex items-center gap-3">
-        <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 text-white flex items-center justify-center text-lg font-black shadow-md shadow-indigo-500/20">
+        <div className="h-11 w-11 rounded-[var(--radius-control)] bg-primary text-primary-foreground flex items-center justify-center text-lg font-black shadow-[var(--shadow-sm)]">
           ⚡
         </div>
         <div className="text-left">
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight bg-gradient-to-r from-[var(--text-primary)] to-indigo-400 bg-clip-text text-transparent">
-              {title}
-            </h1>
+            <h1 className="font-display text-2xl font-medium tracking-tight text-text">{title}</h1>
             {badge && (
-              <span className="px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/25 font-mono text-[10.5px] text-indigo-500 dark:text-indigo-300">
+              <span className="px-2 py-0.5 rounded bg-[var(--accent-primary-soft)] border border-primary/25 text-[10.5px] font-medium text-primary">
                 {badge}
               </span>
             )}
           </div>
-          <p className="text-[11px] font-mono text-[var(--text-muted)]">
-            Fast as Pumble. Engineered like Slack.
-          </p>
+          <p className="text-[11px] text-muted">Fast as Pumble. Engineered like Slack.</p>
         </div>
       </div>
       <p className="text-sm text-[var(--text-secondary)]">{subtitle}</p>
@@ -121,10 +108,10 @@ export function AuthAlertBanner({ variant = "error", message, requestId }: AuthA
 
   const styles =
     variant === "success"
-      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+      ? "bg-forest-soft border-forest/30 text-forest"
       : variant === "info"
-        ? "bg-indigo-500/10 border-indigo-500/30 text-indigo-700 dark:text-indigo-300"
-        : "bg-rose-500/10 border-rose-500/35 text-rose-700 dark:text-rose-300";
+        ? "bg-[var(--status-info-soft)] border-info/30 text-info"
+        : "bg-[var(--status-danger-soft)] border-danger/35 text-danger";
 
   const Icon = variant === "success" ? CheckCircle2 : variant === "info" ? Info : AlertCircle;
 
@@ -176,31 +163,31 @@ export function getPasswordEntropyScore(password: string): {
     return {
       score: 1,
       label: "Weak",
-      barClass: "bg-rose-500",
-      textClass: "text-rose-600 dark:text-rose-400",
+      barClass: "bg-danger",
+      textClass: "text-danger",
     };
   }
   if (clamped === 2) {
     return {
       score: 2,
       label: "Fair",
-      barClass: "bg-amber-500",
-      textClass: "text-amber-600 dark:text-amber-400",
+      barClass: "bg-warning",
+      textClass: "text-warning",
     };
   }
   if (clamped === 3) {
     return {
       score: 3,
       label: "Good",
-      barClass: "bg-indigo-500",
-      textClass: "text-indigo-600 dark:text-indigo-400",
+      barClass: "bg-primary",
+      textClass: "text-primary",
     };
   }
   return {
     score: 4,
     label: "High (Argon2id ready)",
-    barClass: "bg-emerald-500",
-    textClass: "text-emerald-600 dark:text-emerald-400",
+    barClass: "bg-forest",
+    textClass: "text-forest",
   };
 }
 
@@ -226,7 +213,7 @@ export function PasswordStrengthMeter({ password }: PasswordStrengthMeterProps) 
           />
         ))}
       </div>
-      <div className={`text-[11px] font-mono ${textClass}`}>
+      <div className={`text-[11px] ${textClass}`}>
         Entropy: {label}
         {password.length > 0 ? ` • ${password.length} chars` : ""}
       </div>
@@ -235,12 +222,14 @@ export function PasswordStrengthMeter({ password }: PasswordStrengthMeterProps) 
 }
 
 export const AUTH_LABEL_CLASS =
-  "block text-xs font-mono uppercase tracking-wider text-[var(--text-muted)]";
+  "block text-[11px] font-sans font-semibold uppercase tracking-wide text-[var(--text-muted)]";
+
+export const AUTH_ERROR_CLASS = "text-xs text-danger font-medium mt-1";
 
 export function authInputClass(hasError?: boolean, extra = "") {
-  return `w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] transition-colors focus:outline-none focus-visible:outline-none focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500/30 ${
+  return `w-full px-3 py-2 rounded-[var(--radius-control)] bg-background border text-sm text-text placeholder:text-muted transition-colors focus:outline-none focus-visible:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-focus-ring/30 ${
     hasError
-      ? "border-rose-500 focus:border-rose-500 focus-visible:ring-rose-500/30"
+      ? "border-danger focus:border-danger focus-visible:ring-danger/30"
       : "border-[var(--border-hairline)]"
   } ${extra}`.trim();
 }

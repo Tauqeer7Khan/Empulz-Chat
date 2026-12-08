@@ -119,7 +119,7 @@ export function CreateGroupDmModal({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-indigo-400" />
+            <Users className="h-4 w-4 text-primary" />
             <span>Start a Direct Message</span>
           </DialogTitle>
           <DialogDescription>
@@ -132,7 +132,7 @@ export function CreateGroupDmModal({
             <span className="text-[var(--text-muted)]">Members</span>
             <span
               data-testid="group-dm-counter"
-              className="px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-secondary)]"
+              className="px-2 py-0.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-secondary)]"
             >
               {selectedIds.length} of {MAX_GROUP_DM_OTHER_MEMBERS} members selected
             </span>
@@ -146,14 +146,14 @@ export function CreateGroupDmModal({
                 return (
                   <span
                     key={id}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-xs text-indigo-300"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[var(--accent-primary-soft)] border border-primary/30 text-xs text-primary"
                   >
                     <span>{member.displayName}</span>
                     <button
                       type="button"
                       onClick={() => toggleSelect(id)}
                       aria-label={`Remove ${member.displayName}`}
-                      className="hover:text-white cursor-pointer"
+                      className="hover:text-text cursor-pointer"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -171,7 +171,7 @@ export function CreateGroupDmModal({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search workspace members..."
               aria-label="Search workspace members"
-              className="w-full pl-8 pr-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full pl-8 pr-3 py-2 rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-background text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus-ring"
             />
           </div>
 
@@ -199,7 +199,7 @@ export function CreateGroupDmModal({
                       </div>
                     )}
                   </div>
-                  <span className="text-[11px] text-indigo-400 font-medium shrink-0 ml-2">Add</span>
+                  <span className="text-[11px] text-primary font-medium shrink-0 ml-2">Add</span>
                 </button>
               ))
             )}
@@ -220,7 +220,7 @@ export function CreateGroupDmModal({
                 value={groupName}
                 onChange={(e) => setGroupName(e.target.value)}
                 placeholder="e.g. Launch Squad"
-                className="w-full px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 rounded-[var(--radius-control)] border border-[var(--border-hairline)] bg-background text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus-ring"
               />
             </div>
           )}

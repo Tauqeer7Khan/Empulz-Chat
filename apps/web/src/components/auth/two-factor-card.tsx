@@ -143,13 +143,16 @@ export function TwoFactorCard() {
   return (
     <section
       aria-labelledby="two-factor-heading"
-      className="bg-[var(--bg-panel)] border border-[var(--border-subtle)] rounded-xl p-4 sm:p-6 shadow-sm space-y-4"
+      className="bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] p-4 sm:p-6 shadow-sm space-y-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-indigo-400" />
-            <h2 id="two-factor-heading" className="text-base font-bold text-[var(--text-primary)]">
+            <ShieldCheck className="h-4 w-4 text-primary" />
+            <h2
+              id="two-factor-heading"
+              className="font-display text-[17px] font-semibold text-[var(--text-primary)]"
+            >
               Two-Factor Authentication
             </h2>
           </div>
@@ -158,9 +161,9 @@ export function TwoFactorCard() {
           </p>
         </div>
         <span
-          className={`px-2 py-0.5 rounded-full font-mono text-[11px] font-semibold ${
+          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
             status?.totpEnabled
-              ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+              ? "bg-forest-soft text-forest border border-forest/30"
               : "bg-[var(--bg-elevated)] text-[var(--text-muted)] border border-[var(--border-hairline)]"
           }`}
         >
@@ -175,7 +178,7 @@ export function TwoFactorCard() {
       {status?.totpEnabled && (
         <div className="text-xs text-[var(--text-secondary)]">
           Unused recovery codes remaining:{" "}
-          <span className="font-mono font-semibold text-[var(--text-primary)]">
+          <span className="font-semibold text-[var(--text-primary)] tabular-nums">
             {status.recoveryCodesRemaining}
           </span>
         </div>
@@ -191,7 +194,7 @@ export function TwoFactorCard() {
               setError(null);
               setDisableOpen(true);
             }}
-            className="gap-1.5 text-rose-400 border-rose-500/30 hover:bg-rose-500/10"
+            className="gap-1.5 text-danger border-danger/30 hover:bg-[var(--status-danger-soft)]"
           >
             <ShieldOff className="h-3.5 w-3.5" />
             Disable 2FA

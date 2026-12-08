@@ -20,13 +20,14 @@ import {
 } from "../../lib/importer-api";
 import { useUiStore } from "../../stores/ui";
 import { Button } from "../ui/button";
+import { SETTINGS_CARD_CLASS } from "./settings-styles";
 
 const MAX_IMPORT_FILE_BYTES = 100 * 1024 * 1024; // 100 MB
 
 function StatusPill({ status }: { status: ImportJobStatus }) {
   if (status === "completed") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-500">
+      <span className="inline-flex items-center gap-1 rounded-full bg-forest-soft px-2.5 py-0.5 text-[11px] font-medium text-forest">
         <CheckCircle2 className="h-3 w-3" />
         Completed
       </span>
@@ -34,7 +35,7 @@ function StatusPill({ status }: { status: ImportJobStatus }) {
   }
   if (status === "processing") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-medium text-indigo-400">
+      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary-soft)] px-2.5 py-0.5 text-[11px] font-medium text-primary">
         <Loader2 className="h-3 w-3 animate-spin" />
         Importing...
       </span>
@@ -42,14 +43,14 @@ function StatusPill({ status }: { status: ImportJobStatus }) {
   }
   if (status === "failed") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-medium text-rose-500">
+      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-danger-soft)] px-2.5 py-0.5 text-[11px] font-medium text-danger">
         <AlertCircle className="h-3 w-3" />
         Failed
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-500">
+    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-warning-soft)] px-2.5 py-0.5 text-[11px] font-medium text-warning">
       <Clock className="h-3 w-3" />
       Pending
     </span>
@@ -133,12 +134,9 @@ export function WorkspaceImporterCard({ workspaceId }: { workspaceId: string }) 
   };
 
   return (
-    <section
-      data-testid="workspace-importer-card"
-      className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] p-6 space-y-5"
-    >
+    <section data-testid="workspace-importer-card" className={`${SETTINGS_CARD_CLASS} space-y-5`}>
       <div>
-        <h2 className="text-base font-semibold text-[var(--text-primary)]">
+        <h2 className="font-display text-lg font-semibold text-[var(--text-primary)]">
           Import Workspace Data (Slack &amp; Pumble)
         </h2>
         <p className="text-xs text-[var(--text-secondary)] mt-1">
@@ -162,7 +160,7 @@ export function WorkspaceImporterCard({ workspaceId }: { workspaceId: string }) 
                 onClick={() => setSourceType(platform)}
                 className={`px-4 py-1.5 rounded-md text-xs font-semibold capitalize transition-colors ${
                   active
-                    ? "bg-indigo-600 text-white"
+                    ? "bg-primary text-primary-foreground"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
@@ -174,8 +172,8 @@ export function WorkspaceImporterCard({ workspaceId }: { workspaceId: string }) 
       </div>
 
       {/* Instructions Callout */}
-      <div className="rounded-lg border border-indigo-500/25 bg-indigo-500/10 p-3.5 flex items-start gap-2.5 text-xs text-[var(--text-secondary)]">
-        <Info className="h-4 w-4 text-indigo-400 shrink-0 mt-0.5" />
+      <div className="rounded-lg border border-info/25 bg-[var(--status-info-soft)] p-3.5 flex items-start gap-2.5 text-xs text-[var(--text-secondary)]">
+        <Info className="h-4 w-4 text-info shrink-0 mt-0.5" />
         <div className="space-y-1">
           <p className="font-medium text-[var(--text-primary)]">
             {sourceType === "slack" ? "How to export from Slack:" : "How to export from Pumble:"}
@@ -221,8 +219,8 @@ export function WorkspaceImporterCard({ workspaceId }: { workspaceId: string }) 
         }}
         className={`rounded-xl border-2 border-dashed p-6 text-center cursor-pointer transition-colors ${
           isDragging
-            ? "border-indigo-500 bg-indigo-500/10"
-            : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-indigo-500/50"
+            ? "border-primary bg-[var(--accent-primary-soft)]"
+            : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-primary/50"
         }`}
       >
         <input
@@ -235,7 +233,7 @@ export function WorkspaceImporterCard({ workspaceId }: { workspaceId: string }) 
         <UploadCloud className="h-7 w-7 mx-auto text-[var(--text-muted)] mb-2" />
         {selectedFile ? (
           <div className="flex items-center justify-center gap-2 text-xs font-medium text-[var(--text-primary)]">
-            <FileArchive className="h-4 w-4 text-indigo-400" />
+            <FileArchive className="h-4 w-4 text-primary" />
             <span>{selectedFile.name}</span>
             <span className="text-[var(--text-muted)]">
               ({(selectedFile.size / (1024 * 1024)).toFixed(2)} MB)
@@ -252,7 +250,7 @@ export function WorkspaceImporterCard({ workspaceId }: { workspaceId: string }) 
       </div>
 
       {errorMsg && (
-        <p className="text-xs text-rose-500 flex items-center gap-1.5">
+        <p className="text-xs text-danger flex items-center gap-1.5">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
           {errorMsg}
         </p>
@@ -275,7 +273,7 @@ export function WorkspaceImporterCard({ workspaceId }: { workspaceId: string }) 
       {activeJob && (
         <div
           data-testid="import-live-progress"
-          className="rounded-lg border border-indigo-500/30 bg-[var(--bg-canvas)] p-4 space-y-3"
+          className="rounded-lg border border-primary/30 bg-[var(--bg-canvas)] p-4 space-y-3"
         >
           <div className="flex items-center justify-between gap-3">
             <div className="text-xs font-semibold text-[var(--text-primary)] capitalize">
@@ -286,7 +284,7 @@ export function WorkspaceImporterCard({ workspaceId }: { workspaceId: string }) 
 
           <div className="h-2 w-full rounded-full bg-[var(--bg-elevated)] overflow-hidden">
             <div
-              className="h-full bg-indigo-500 transition-all duration-500"
+              className="h-full bg-primary transition-all duration-500"
               style={{ width: `${computeProgressPercent(activeJob)}%` }}
             />
           </div>
@@ -350,7 +348,7 @@ export function WorkspaceImporterCard({ workspaceId }: { workspaceId: string }) 
                       {job.importedChannels} ch &middot; {job.importedMessages} msgs &middot;{" "}
                       {job.importedUsers} users
                       {job.errorMessage && (
-                        <p className="text-[11px] text-rose-500 mt-0.5">{job.errorMessage}</p>
+                        <p className="text-[11px] text-danger mt-0.5">{job.errorMessage}</p>
                       )}
                     </td>
                     <td className="py-2.5 text-right whitespace-nowrap">

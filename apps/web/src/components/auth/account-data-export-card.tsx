@@ -30,26 +30,26 @@ function getStatusBadge(status: DataExportJobDto["status"]) {
     case "completed":
       return {
         label: "Ready for download",
-        className: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border-emerald-500/20",
+        className: "bg-forest-soft text-forest border-forest/20",
         icon: CheckCircle2,
       };
     case "processing":
       return {
         label: "Processing archive…",
-        className: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border-indigo-500/20",
+        className: "bg-[var(--accent-primary-soft)] text-primary border-primary/20",
         icon: Loader2,
         spin: true,
       };
     case "pending":
       return {
         label: "Queued",
-        className: "bg-amber-500/10 text-amber-600 dark:text-amber-300 border-amber-500/20",
+        className: "bg-[var(--status-warning-soft)] text-warning border-warning/20",
         icon: Clock,
       };
     case "failed":
       return {
         label: "Export failed",
-        className: "bg-red-500/10 text-red-600 dark:text-red-300 border-red-500/20",
+        className: "bg-[var(--status-danger-soft)] text-danger border-danger/20",
         icon: AlertCircle,
       };
   }
@@ -117,14 +117,17 @@ export function AccountDataExportCard() {
   return (
     <section
       aria-labelledby="data-export-heading"
-      className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] shadow-sm overflow-hidden"
+      className="rounded-[var(--radius-card)] bg-surface border border-[var(--border-hairline)] shadow-sm overflow-hidden"
     >
       <div className="px-6 py-4 border-b border-[var(--border-hairline)] flex items-center gap-3">
-        <div className="h-9 w-9 rounded-lg bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center text-indigo-500 dark:text-indigo-400">
+        <div className="h-9 w-9 rounded-lg bg-[var(--accent-primary-soft)] border border-primary/25 flex items-center justify-center text-primary">
           <FileJson className="h-4 w-4" />
         </div>
         <div>
-          <h2 id="data-export-heading" className="text-sm font-semibold text-[var(--text-primary)]">
+          <h2
+            id="data-export-heading"
+            className="font-display text-[17px] font-semibold text-[var(--text-primary)]"
+          >
             Account Data Export
           </h2>
           <p className="text-xs text-[var(--text-secondary)]">
@@ -165,7 +168,7 @@ export function AccountDataExportCard() {
                 <BadgeIcon className={`h-3.5 w-3.5 ${badge.spin ? "animate-spin" : ""}`} />
                 <span>{badge.label}</span>
               </span>
-              <span className="text-[11px] font-mono text-[var(--text-muted)]">
+              <span className="text-[11px] text-[var(--text-muted)]">
                 Requested {formatExportDate(job.createdAt)}
               </span>
             </div>
@@ -178,7 +181,7 @@ export function AccountDataExportCard() {
                 <a
                   href={job.downloadUrl}
                   download={`empulz-data-export-${job.id}.json`}
-                  className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 text-xs font-semibold transition-colors shadow-sm"
+                  className="inline-flex items-center gap-2 rounded-lg bg-forest hover:opacity-90 text-primary-foreground px-3.5 py-2 text-xs font-semibold transition-colors shadow-sm"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Download Export Archive</span>
@@ -187,7 +190,7 @@ export function AccountDataExportCard() {
             )}
 
             {job.status === "completed" && isExpired && (
-              <p className="text-xs text-amber-600 dark:text-amber-300">
+              <p className="text-xs text-warning">
                 This export link has expired. Request a new export below.
               </p>
             )}
@@ -195,9 +198,7 @@ export function AccountDataExportCard() {
         )}
 
         {!job && !statusQuery.isLoading && (
-          <p className="text-xs font-mono text-[var(--text-muted)]">
-            No data export requested yet.
-          </p>
+          <p className="text-xs text-[var(--text-muted)]">No data export requested yet.</p>
         )}
 
         <div className="pt-1 flex justify-end">
@@ -205,7 +206,7 @@ export function AccountDataExportCard() {
             type="button"
             onClick={() => exportMutation.mutate()}
             disabled={exportMutation.isPending || isInProgress}
-            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
+            className="px-4 py-2 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
           >
             {exportMutation.isPending || isInProgress ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

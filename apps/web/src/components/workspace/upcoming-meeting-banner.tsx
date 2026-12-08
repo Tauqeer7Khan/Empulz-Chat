@@ -52,13 +52,11 @@ export function UpcomingMeetingBanner({
   return (
     <div
       data-testid="upcoming-meeting-banner"
-      className="px-6 py-1.5 bg-indigo-500/10 border-b border-indigo-500/25 flex items-center justify-between gap-3 text-xs"
+      className="px-6 py-1.5 bg-forest-soft border-b border-forest/25 flex items-center justify-between gap-3 text-xs"
     >
       <div className="flex items-center gap-2 min-w-0">
-        <Calendar className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
-        <span className="font-semibold text-[var(--text-primary)] truncate">
-          {nextMeeting.summary}
-        </span>
+        <Calendar className="h-3.5 w-3.5 text-forest shrink-0" />
+        <span className="font-semibold text-text truncate">{nextMeeting.summary}</span>
         <span className="text-[var(--text-secondary)] shrink-0">· {countdownText}</span>
       </div>
 
@@ -67,7 +65,7 @@ export function UpcomingMeetingBanner({
           href={nextMeeting.meetingLink}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-[11px] shrink-0 transition-colors"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-row)] bg-forest hover:opacity-90 text-primary-foreground font-semibold text-[11px] shrink-0 transition-colors"
         >
           <Video className="h-3 w-3" />
           <span>Join Google Meet</span>

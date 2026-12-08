@@ -77,7 +77,7 @@ export function PollCard({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <BarChart3 className="h-4 w-4 text-indigo-500 shrink-0" />
+          <BarChart3 className="h-4 w-4 text-primary shrink-0" />
           <h4 className="text-sm font-semibold text-[var(--text-primary)]">{poll.question}</h4>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -92,7 +92,7 @@ export function PollCard({
             </span>
           )}
           {isClosed && (
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 text-[10px] font-semibold text-rose-500">
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--status-danger-soft)] text-[10px] font-semibold text-danger">
               <Lock className="h-2.5 w-2.5" />
               Closed
             </span>
@@ -114,20 +114,20 @@ export function PollCard({
               aria-pressed={selected}
               className={`relative w-full overflow-hidden rounded-lg border px-3 py-2 text-left text-xs transition-all cursor-pointer disabled:cursor-default ${
                 selected
-                  ? "border-indigo-500 bg-indigo-500/10"
-                  : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-indigo-500/40"
+                  ? "border-primary bg-[var(--accent-primary-soft)]"
+                  : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-primary/40"
               }`}
             >
               <div
-                className="absolute inset-y-0 left-0 bg-indigo-500/15 transition-all duration-300"
+                className="absolute inset-y-0 left-0 bg-[var(--accent-primary-soft)] transition-all duration-300"
                 style={{ width: `${pct}%` }}
               />
               <div className="relative flex items-center justify-between gap-2">
                 <span className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
-                  {selected && <Check className="h-3.5 w-3.5 text-indigo-500 shrink-0" />}
+                  {selected && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
                   <span>{opt.text}</span>
                 </span>
-                <span className="font-mono text-[11px] text-[var(--text-secondary)] shrink-0">
+                <span className=" text-[11px] text-[var(--text-secondary)] shrink-0">
                   {opt.voteCount} ({pct}%)
                 </span>
               </div>
@@ -145,7 +145,7 @@ export function PollCard({
             type="button"
             disabled={isSubmitting}
             onClick={() => void handleClosePoll()}
-            className="text-rose-500 hover:text-rose-400 font-medium cursor-pointer disabled:opacity-50"
+            className="text-danger hover:opacity-80 font-medium cursor-pointer disabled:opacity-50"
           >
             End Poll
           </button>

@@ -77,16 +77,16 @@ export function DeleteAccountCard() {
     <>
       <section
         aria-labelledby="delete-account-heading"
-        className="rounded-xl bg-[var(--bg-elevated)] border border-red-500/35 shadow-sm overflow-hidden"
+        className="rounded-[var(--radius-card)] bg-surface border border-danger/35 shadow-sm overflow-hidden"
       >
-        <div className="px-4 sm:px-6 py-4 border-b border-red-500/20 bg-red-500/5 flex items-center gap-3">
-          <div className="h-9 w-9 rounded-lg bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-500 dark:text-red-400">
+        <div className="px-4 sm:px-6 py-4 border-b border-danger/20 bg-[var(--status-danger-soft)] flex items-center gap-3">
+          <div className="h-9 w-9 rounded-lg bg-[var(--status-danger-soft)] border border-danger/30 flex items-center justify-center text-danger">
             <AlertTriangle className="h-4 w-4" />
           </div>
           <div>
             <h2
               id="delete-account-heading"
-              className="text-sm font-semibold text-red-600 dark:text-red-400"
+              className="font-display text-[17px] font-semibold text-danger"
             >
               Danger Zone
             </h2>
@@ -110,7 +110,7 @@ export function DeleteAccountCard() {
             <button
               type="button"
               onClick={openDialog}
-              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 rounded-lg bg-danger hover:opacity-90 text-danger-foreground text-xs font-semibold shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" />
               <span>Delete Account</span>
@@ -126,9 +126,9 @@ export function DeleteAccountCard() {
           aria-modal="true"
           aria-labelledby="delete-account-dialog-title"
         >
-          <div className="w-full max-w-md rounded-2xl bg-[var(--bg-elevated)] border border-red-500/30 shadow-2xl overflow-hidden">
+          <div className="w-full max-w-md rounded-[var(--radius-modal)] bg-surface border border-danger/30 shadow-lg overflow-hidden">
             <div className="px-6 py-4 border-b border-[var(--border-hairline)] flex items-center gap-3">
-              <div className="h-9 w-9 rounded-lg bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-500 dark:text-red-400">
+              <div className="h-9 w-9 rounded-lg bg-[var(--status-danger-soft)] border border-danger/30 flex items-center justify-center text-danger">
                 <AlertTriangle className="h-4 w-4" />
               </div>
               <div>
@@ -147,7 +147,7 @@ export function DeleteAccountCard() {
             <form onSubmit={handleConfirmDelete} noValidate className="p-6 space-y-4">
               {formError && <AuthAlertBanner variant="error" message={formError.message} />}
 
-              <div className="rounded-lg border border-red-500/25 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300 leading-relaxed">
+              <div className="rounded-lg border border-danger/25 bg-[var(--status-danger-soft)] p-3 text-xs text-danger leading-relaxed">
                 All active sessions will be signed out immediately. Your account will be permanently
                 anonymized as <strong>Deleted User</strong> after 30 days unless you sign back in
                 and reactivate it.
@@ -172,9 +172,7 @@ export function DeleteAccountCard() {
                   aria-invalid={Boolean(fieldError)}
                   className={authInputClass(Boolean(fieldError))}
                 />
-                {fieldError && (
-                  <p className="mt-1.5 text-xs text-red-500 dark:text-red-400">{fieldError}</p>
-                )}
+                {fieldError && <p className="mt-1.5 text-xs text-danger">{fieldError}</p>}
               </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-2">
@@ -189,7 +187,7 @@ export function DeleteAccountCard() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-danger hover:opacity-90 text-danger-foreground text-xs font-semibold shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
                 >
                   {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   <span>Permanently Delete Account</span>
