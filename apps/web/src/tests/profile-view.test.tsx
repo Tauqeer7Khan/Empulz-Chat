@@ -105,4 +105,24 @@ describe("ProfileView Component", () => {
     expect(patchPayload).toEqual({ displayName: "Updated Name" });
     expect(useAuthStore.getState().user?.displayName).toBe("Updated Name");
   });
+
+  it("switches appearance to Match system in Profile settings", () => {
+    renderProfile();
+
+    const radiogroup = screen.getByRole("radiogroup", { name: /appearance/i });
+    const matchSystemRadio = radiogroup.querySelector(
+      'button[role="radio"]:last-child',
+    ) as HTMLButtonElement;
+    expect(matchSystemRadio).toHaveTextContent("Match system");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
+    expect(localStorage.getItem("theme")).toBe("dark");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Match system" }));
+    expect(localStorage.getItem("theme")).toBe("system");
+    expect(screen.getByRole("radio", { name: "Match system" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
 });

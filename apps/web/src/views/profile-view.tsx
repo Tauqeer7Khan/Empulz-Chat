@@ -1,8 +1,19 @@
 import React, { useState, useRef } from "react";
 import { Link } from "react-router";
-import { ArrowLeft, BadgeCheck, CheckCircle2, Loader2, User } from "lucide-react";
+import {
+  ArrowLeft,
+  BadgeCheck,
+  CheckCircle2,
+  Loader2,
+  Monitor,
+  Moon,
+  Sun,
+  User,
+} from "lucide-react";
 import { displayNameSchema } from "@empulz/shared";
 import { useAuthStore, type AuthUser } from "../stores/auth";
+import { useThemeStore, type Theme } from "../stores/theme";
+import { SETTINGS_CARD_CLASS } from "../components/settings/settings-styles";
 import { apiClient } from "../lib/api-client";
 import { formatAuthErrorMessage, type FormattedAuthError } from "../lib/error-formatter";
 import { ActiveSessionsCard } from "../components/auth/active-sessions-card";
@@ -26,6 +37,8 @@ interface UpdateUserResponse {
 export function ProfileView() {
   const user = useAuthStore((s) => s.user);
   const setUser = useAuthStore((s) => s.setUser);
+  const theme = useThemeStore((s) => s.theme);
+  const setTheme = useThemeStore((s) => s.setTheme);
 
   const [displayName, setDisplayName] = useState(user?.displayName || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -205,6 +218,51 @@ export function ProfileView() {
               </button>
             </div>
           </form>
+        </section>
+
+        {/* 1b. Appearance */}
+        <section className={`${SETTINGS_CARD_CLASS} space-y-4`}>
+          <div>
+            <h2 className="font-display text-[17px] font-semibold text-[var(--text-primary)]">
+              Appearance
+            </h2>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+              Choose Warm Paper light, dark espresso, or match your system preference.
+            </p>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label="Appearance"
+            className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+          >
+            {(
+              [
+                { value: "light", label: "Light", icon: Sun },
+                { value: "dark", label: "Dark", icon: Moon },
+                { value: "system", label: "Match system", icon: Monitor },
+              ] as const satisfies ReadonlyArray<{ value: Theme; label: string; icon: typeof Sun }>
+            ).map((option) => {
+              const Icon = option.icon;
+              const selected = theme === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setTheme(option.value)}
+                  className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-[var(--radius-control)] border text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+                    selected
+                      ? "bg-[var(--accent-primary-soft)] border-primary text-primary"
+                      : "bg-[var(--bg-canvas)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-text hover:bg-[var(--bg-hover)]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{option.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </section>
 
         {/* 2. Active Multi-Device Sessions & Security Access Log */}

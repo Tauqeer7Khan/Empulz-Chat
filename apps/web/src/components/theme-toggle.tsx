@@ -1,27 +1,30 @@
-import { Moon, Sun, Monitor } from "lucide-react";
-import { useThemeStore, type Theme } from "../stores/theme";
+import { Moon, Sun } from "lucide-react";
+import { useThemeStore } from "../stores/theme";
 import { Button } from "./ui/button";
 
 export function ThemeToggle() {
-  const { theme, setTheme } = useThemeStore();
+  const effectiveTheme = useThemeStore((s) => s.effectiveTheme);
+  const setTheme = useThemeStore((s) => s.setTheme);
 
-  const handleCycle = () => {
-    const next: Theme = theme === "system" ? "light" : theme === "light" ? "dark" : "system";
-    setTheme(next);
+  const isDark = effectiveTheme === "dark";
+  const handleToggle = () => {
+    setTheme(isDark ? "light" : "dark");
   };
 
   return (
     <Button
       variant="outline"
       size="sm"
-      onClick={handleCycle}
-      aria-label={`Current theme: ${theme}. Click to switch theme.`}
+      onClick={handleToggle}
+      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
       className="gap-2"
     >
-      {theme === "light" && <Sun className="h-4 w-4 text-primary" aria-hidden="true" />}
-      {theme === "dark" && <Moon className="h-4 w-4 text-primary" aria-hidden="true" />}
-      {theme === "system" && <Monitor className="h-4 w-4 text-primary" aria-hidden="true" />}
-      <span className="capitalize">{theme}</span>
+      {isDark ? (
+        <Sun className="h-4 w-4 text-primary" aria-hidden="true" />
+      ) : (
+        <Moon className="h-4 w-4 text-primary" aria-hidden="true" />
+      )}
+      <span>{isDark ? "Dark" : "Light"}</span>
     </Button>
   );
 }

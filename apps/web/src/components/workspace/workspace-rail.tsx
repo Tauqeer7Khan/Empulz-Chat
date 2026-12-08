@@ -173,7 +173,7 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
         <button
           type="button"
           onClick={() => setTheme(effectiveTheme === "dark" ? "light" : "dark")}
-          aria-label="Toggle color theme"
+          aria-label={effectiveTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
           title={
             effectiveTheme === "dark"
               ? "Switch to Warm Paper (Light) Mode"

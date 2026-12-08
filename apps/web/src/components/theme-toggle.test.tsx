@@ -10,40 +10,38 @@ describe("ThemeToggle Component", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders a button with accessible label", () => {
+  it("renders a button with accessible action label", () => {
     render(<ThemeToggle />);
-    const button = screen.getByRole("button", { name: /current theme/i });
+    const button = screen.getByRole("button", { name: /switch to dark mode/i });
     expect(button).toBeInTheDocument();
   });
 
-  it("cycles theme through system -> light -> dark on click", () => {
+  it("flips resolved theme immediately from system/light to dark and back to light", () => {
     render(<ThemeToggle />);
-    const button = screen.getByRole("button", { name: /current theme/i });
+    const button = screen.getByRole("button", { name: /switch to dark mode/i });
 
-    expect(screen.getByText("system")).toBeInTheDocument();
-
-    fireEvent.click(button);
-    expect(screen.getByText("light")).toBeInTheDocument();
-    expect(useThemeStore.getState().theme).toBe("light");
+    expect(screen.getByText("Light")).toBeInTheDocument();
 
     fireEvent.click(button);
-    expect(screen.getByText("dark")).toBeInTheDocument();
+    expect(screen.getByText("Dark")).toBeInTheDocument();
     expect(useThemeStore.getState().theme).toBe("dark");
+    expect(screen.getByRole("button", { name: /switch to light mode/i })).toBeInTheDocument();
 
     fireEvent.click(button);
-    expect(screen.getByText("system")).toBeInTheDocument();
-    expect(useThemeStore.getState().theme).toBe("system");
+    expect(screen.getByText("Light")).toBeInTheDocument();
+    expect(useThemeStore.getState().theme).toBe("light");
+    expect(screen.getByRole("button", { name: /switch to dark mode/i })).toBeInTheDocument();
   });
 
   it("is keyboard accessible and can be focused and activated", () => {
     render(<ThemeToggle />);
-    const button = screen.getByRole("button", { name: /current theme/i });
+    const button = screen.getByRole("button", { name: /switch to dark mode/i });
 
     button.focus();
     expect(button).toHaveFocus();
 
     // Trigger via keyboard click event (standard HTML button handles Enter and Space as click)
     fireEvent.click(button);
-    expect(screen.getByText("light")).toBeInTheDocument();
+    expect(screen.getByText("Dark")).toBeInTheDocument();
   });
 });
