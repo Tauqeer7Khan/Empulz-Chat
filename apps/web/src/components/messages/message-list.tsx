@@ -1057,8 +1057,8 @@ export function MessageList({
 
                       <div className="flex items-start gap-3">
                         {grouped ? (
-                          <div className="w-12 shrink-0 pt-0.5 select-none text-right pr-1">
-                            <span className="opacity-0 group-hover:opacity-100 text-[11px] text-[var(--text-muted)] tabular-nums whitespace-nowrap">
+                          <div className="w-9 shrink-0 pt-0.5 select-none flex justify-end">
+                            <span className="opacity-0 group-hover:opacity-100 text-[10.5px] text-[var(--text-muted)] tabular-nums whitespace-nowrap">
                               {formatMessageTime(msg.createdAt)}
                             </span>
                           </div>
