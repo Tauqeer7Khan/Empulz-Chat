@@ -274,25 +274,21 @@ describe("Upcoming Meeting Banner & Google Meet Channel Feature", () => {
     expect(screen.queryByTestId("upcoming-meeting-banner")).not.toBeInTheDocument();
   });
 
-  it("shows Google Meet row with red unread badge, clears on open, highlights active user mention, and unmutes from channel header", async () => {
+  it("opens Meetings view from quick nav, opens Google Meet channel, highlights active user mention, and unmutes from channel header", async () => {
     renderWorkspaceApp("/w/ws-1/c/chan-general");
 
-    const meetRow = await screen.findByRole("link", { name: "Google Meet, 1 unread mention" });
-    expect(meetRow).toBeInTheDocument();
+    // Open Meetings view from the sidebar quick nav
+    const meetingsNavBtn = await screen.findByRole("button", { name: /Meetings/i });
+    fireEvent.click(meetingsNavBtn);
+    expect(screen.getByRole("heading", { name: /Meetings · Google Meet/i })).toBeInTheDocument();
 
-    // Open Google Meet via "Open meeting channel" from expanded banner
-    const banner = screen.getByTestId("upcoming-meeting-banner");
-    fireEvent.click(within(banner).getByRole("button", { name: /Upcoming meeting/i }));
-    fireEvent.click(within(banner).getByRole("button", { name: /Open meeting channel/i }));
+    // Open Google Meet via "Open meeting channel" from the Meetings view
+    fireEvent.click(screen.getByRole("button", { name: /Open meeting channel/i }));
 
-    // Badge clears, heading switches to Google Meet, pinned details + invite message render
+    // Heading switches to Google Meet, pinned details + invite message render
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Google Meet" })).toBeInTheDocument();
     });
-    expect(screen.getByRole("link", { name: "Google Meet" })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: "Google Meet, 1 unread mention" }),
-    ).not.toBeInTheDocument();
 
     // Pinned meeting details at top
     const detailsSection = screen.getByRole("region", { name: "Meeting details" });
@@ -318,11 +314,9 @@ describe("Upcoming Meeting Banner & Google Meet Channel Feature", () => {
     expect(screen.getByText("@Alex Mercer").className).toContain("bg-[var(--accent-primary-soft)]");
 
     // Mute meeting -> Unmute button appears in standard channel header and details strip
-    fireEvent.click(
-      within(screen.getByTestId("upcoming-meeting-banner")).getByRole("button", {
-        name: /Mute this meeting/i,
-      }),
-    );
+    const activeBanner = screen.getByTestId("upcoming-meeting-banner");
+    fireEvent.click(within(activeBanner).getByRole("button", { name: /Upcoming meeting/i }));
+    fireEvent.click(within(activeBanner).getByRole("button", { name: /Mute this meeting/i }));
     const unmuteButtons = screen.getAllByRole("button", { name: /Unmute meeting/i });
     expect(unmuteButtons.length).toBeGreaterThanOrEqual(2);
     fireEvent.click(unmuteButtons[0]!);
