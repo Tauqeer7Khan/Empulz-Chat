@@ -9,7 +9,7 @@ export interface ThemeState {
 }
 
 export function getStoredTheme(): Theme {
-  if (typeof window === "undefined") return "system";
+  if (typeof window === "undefined") return "light";
   try {
     const stored = localStorage.getItem("theme");
     if (stored === "light" || stored === "dark" || stored === "system") {
@@ -18,7 +18,7 @@ export function getStoredTheme(): Theme {
   } catch {
     // Ignore localStorage errors
   }
-  return "system";
+  return "light";
 }
 
 export function getEffectiveTheme(theme: Theme): "light" | "dark" {
