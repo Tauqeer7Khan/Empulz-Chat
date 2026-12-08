@@ -125,18 +125,20 @@ describe("Channel Lifecycle UI Tests (Phase 2.2)", () => {
     expect(await screen.findByTestId("channel-topic-text")).toHaveTextContent("No topic set");
   });
 
-  it("shows edit topic pencil button for channel member", async () => {
+  it("shows Edit Topic option in settings menu for channel member", async () => {
     const channel = makeChannel({ isMember: true, topic: "Current topic" });
     renderChannelArea(channel, USER_MEMBER.id, "member");
-    // channel.isMember = true → canEditTopic = true → pencil is visible
-    expect(await screen.findByRole("button", { name: "Edit topic" })).toBeInTheDocument();
+    // channel.isMember = true → canEditTopic = true → Edit Topic is in settings menu
+    fireEvent.click(await screen.findByTestId("channel-settings-menu-button"));
+    expect(await screen.findByRole("menuitem", { name: "Edit Topic" })).toBeInTheDocument();
   });
 
-  it("hides edit topic pencil for non-member non-manager", async () => {
+  it("hides Edit Topic option in settings menu for non-member non-manager", async () => {
     const channel = makeChannel({ isMember: false });
     renderChannelArea(channel, USER_MEMBER.id, "member");
+    fireEvent.click(await screen.findByTestId("channel-settings-menu-button"));
     await waitFor(() => {
-      expect(screen.queryByRole("button", { name: "Edit topic" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("menuitem", { name: "Edit Topic" })).not.toBeInTheDocument();
     });
   });
 

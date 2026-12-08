@@ -29,6 +29,7 @@ import { NotificationSettingsCard } from "../components/settings/notification-se
 import { OutOfOfficeCard } from "../components/settings/out-of-office-card";
 import { SecurityAccessLogsCard } from "../components/settings/security-access-logs-card";
 import { WorkingHoursCard } from "../components/settings/working-hours-card";
+import { SiteFooter } from "../components/site-footer";
 
 interface UpdateUserResponse {
   user: AuthUser;
@@ -289,6 +290,7 @@ export function ProfileView() {
           <DeleteAccountCard />
         </div>
       </div>
+      <SiteFooter className="mt-8 bg-surface" />
     </div>
   );
 }

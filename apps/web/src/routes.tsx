@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { Outlet, Link, Navigate, useLocation, useNavigate, Routes, Route } from "react-router";
-import { Activity, LogOut, MailWarning, MessageSquare, X } from "lucide-react";
+import { LogOut, MailWarning, X } from "lucide-react";
 import { BRAND_NAME } from "@empulz/shared";
 import { ThemeToggle } from "./components/theme-toggle";
-import { PreviewTools } from "./features/meetings/PreviewTools";
 import { SkipLink } from "./components/skip-link";
 import { ProtectedRoute, GuestRoute } from "./components/route-guards";
 import { useAuthStore } from "./stores/auth";
@@ -106,50 +105,9 @@ export function RootLayout() {
               </div>
               <span className="hidden sm:inline">{BRAND_NAME}</span>
             </Link>
-            <nav aria-label="Main Navigation" className="flex items-center gap-1 text-xs min-w-0">
-              <Link
-                to="/"
-                className={`px-2 sm:px-2.5 py-1.5 rounded-md font-medium transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none ${
-                  location.pathname === "/" || location.pathname.startsWith("/w/")
-                    ? "bg-surface/80 text-primary font-semibold"
-                    : "text-muted hover:text-text hover:bg-surface/40"
-                }`}
-              >
-                <span className="flex items-center gap-1.5">
-                  <MessageSquare className="h-3.5 w-3.5" />
-                  Chat Shell
-                </span>
-              </Link>
-              <Link
-                to="/status"
-                className={`px-2.5 py-1.5 rounded-md font-medium transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none ${
-                  location.pathname === "/status"
-                    ? "bg-surface/80 text-primary font-semibold"
-                    : "text-muted hover:text-text hover:bg-surface/40"
-                }`}
-              >
-                <span className="flex items-center gap-1.5">
-                  <Activity className="h-3.5 w-3.5" />
-                  System Status
-                </span>
-              </Link>
-              <Link
-                to="/termsofconditions"
-                className="hidden md:inline-flex px-2 py-1.5 rounded-md font-medium text-muted hover:text-text hover:bg-surface/40 transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none"
-              >
-                Terms
-              </Link>
-              <Link
-                to="/privacypolicy"
-                className="hidden md:inline-flex px-2 py-1.5 rounded-md font-medium text-muted hover:text-text hover:bg-surface/40 transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none"
-              >
-                Privacy
-              </Link>
-            </nav>
           </div>
 
           <div className="flex items-center gap-3">
-            <PreviewTools />
             <ThemeToggle />
 
             {/* User Menu / Auth Controls */}

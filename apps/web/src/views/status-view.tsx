@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, XCircle, RefreshCw, Activity, Server, Database } from "lucide-react";
 import { fetchHealth, fetchReady } from "../lib/api-client";
 import { Button } from "../components/ui/button";
+import { SiteFooter } from "../components/site-footer";
 
 export function StatusView() {
   const healthQuery = useQuery({
@@ -123,6 +124,7 @@ export function StatusView() {
           </div>
         )}
       </div>
+      <SiteFooter className="relative z-10 mt-8 bg-surface" />
     </div>
   );
 }

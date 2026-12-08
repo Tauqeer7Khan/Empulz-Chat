@@ -29,9 +29,9 @@ import {
 import { hasRole, type WorkspaceRole } from "@empulz/shared";
 import { ChannelNotificationPopover } from "./channel-notification-popover";
 import { ChannelPermissionsModal } from "./channel-permissions-modal";
-import { ChannelBriefCard } from "./channel-brief-card";
 import { CatchMeUpModal } from "../ai/catch-me-up-modal";
-import { OnboardingChecklistCard } from "./onboarding-checklist-card";
+import { TodaySummaryCard } from "./today-summary-card";
+import { getAvatarTone } from "../../lib/avatar-colors";
 // import { PinnedMeetingDrawer } from "./pinned-meeting-drawer";
 import { MeetingBanner } from "../../features/meetings/MeetingBanner";
 import { MeetingChannelHeader } from "../../features/meetings/MeetingChannelHeader";
@@ -904,26 +904,13 @@ export function ChannelArea({
                         </Button>
                       </form>
                     ) : (
-                      <>
-                        <span
-                          className="text-[12.5px] text-muted truncate"
-                          data-testid="channel-topic-text"
-                          title={channel.topic || undefined}
-                        >
-                          {channel.topic || (canEditTopic ? "Add a topic" : "No topic set")}
-                        </span>
-                        {canEditTopic && (
-                          <button
-                            type="button"
-                            onClick={startEditingTopic}
-                            aria-label="Edit topic"
-                            title="Edit topic"
-                            className="p-0.5 rounded text-muted hover:text-text hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer shrink-0"
-                          >
-                            <Pencil className="h-3 w-3" />
-                          </button>
-                        )}
-                      </>
+                      <span
+                        className="text-[12.5px] text-muted truncate block"
+                        data-testid="channel-topic-text"
+                        title={channel.topic || undefined}
+                      >
+                        {channel.topic || (canEditTopic ? "Add a topic" : "No topic set")}
+                      </span>
                     )}
                   </div>
                 )}
@@ -1009,7 +996,7 @@ export function ChannelArea({
                   title="Search messages (⌘⇧F)"
                 >
                   <Search className="h-3.5 w-3.5" />
-                  <span className="hidden xl:inline">Search</span>
+                  <span className="hidden xl:inline text-muted">Search or jump…</span>
                   <kbd className="font-mono text-[10.5px] px-1.5 py-0.2 rounded bg-subtle text-[var(--text-secondary)]">
                     ⌘⇧F
                   </kbd>
@@ -1021,7 +1008,7 @@ export function ChannelArea({
                   aria-label={drawerOpen ? "Close members drawer" : "Open members drawer"}
                   aria-pressed={drawerOpen}
                   title="View Channel Members"
-                  className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border text-xs transition-colors cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+                  className={`inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full border text-xs transition-colors cursor-pointer shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                     drawerOpen
                       ? "bg-primary text-primary-foreground border-primary"
                       : "bg-surface hover:bg-subtle border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-text"
@@ -1032,7 +1019,7 @@ export function ChannelArea({
                       {membersQuery.data.slice(0, 3).map((m) => (
                         <span
                           key={m.id}
-                          className="w-5 h-5 rounded-full bg-[var(--accent-primary-soft)] border border-surface text-primary text-[9.5px] font-semibold flex items-center justify-center"
+                          className={`w-5 h-5 rounded-full ring-1 ring-surface text-[9.5px] font-semibold flex items-center justify-center ${getAvatarTone(m.id)}`}
                         >
                           {getInitials(m.displayName)}
                         </span>
@@ -1041,22 +1028,21 @@ export function ChannelArea({
                   ) : (
                     <Users className="h-3.5 w-3.5 text-primary" />
                   )}
-                  <span className=" text-[11px] tabular-nums font-medium">{memberCount}</span>
+                  <span className="text-[12px] tabular-nums font-medium">{memberCount}</span>
                 </button>
 
                 <div className="relative">
-                  <Button
-                    variant="outline"
-                    size="icon"
+                  <button
+                    type="button"
                     data-testid="channel-settings-menu-button"
                     aria-label="Channel settings"
                     aria-expanded={settingsMenuOpen}
                     aria-haspopup="menu"
                     onClick={() => setSettingsMenuOpen((open) => !open)}
-                    className="h-8 w-8 rounded-[var(--radius-control)]"
+                    className="h-8 w-8 rounded-[var(--radius-row)] text-muted hover:text-text hover:bg-[var(--bg-hover)] flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                   >
                     <MoreHorizontal className="h-4 w-4" />
-                  </Button>
+                  </button>
                   {settingsMenuOpen && (
                     <div
                       role="menu"
@@ -1180,7 +1166,7 @@ export function ChannelArea({
           {/* PinnedMeetingDrawer unmounted cleanly in favor of MeetingBanner (kept intact for easy revert) */}
           {/* <PinnedMeetingDrawer /> */}
 
-          {meetingController.isInvited && (
+          {isVirtualMeetingChannel && meetingController.isInvited && (
             <MeetingBanner
               meeting={meetingController.meeting}
               now={meetingController.now}
@@ -1259,18 +1245,13 @@ export function ChannelArea({
             </>
           ) : (
             <>
-              {!isDm && !isVirtualMeetingChannel && (
-                <>
-                  <OnboardingChecklistCard workspaceId={workspaceId} />
-                  <ChannelBriefCard
-                    key={`brief-${channel.id}`}
-                    workspaceId={workspaceId}
-                    channelId={channel.id}
-                    channelName={channel.name}
-                    canManage={canManage}
-                  />
-                </>
-              )}
+              <TodaySummaryCard
+                workspaceId={workspaceId}
+                channelId={channel.id}
+                channelName={displayName}
+                isDm={isDm}
+                meetingController={meetingController}
+              />
               <MessageList
                 key={`list-${channel.id}`}
                 workspaceId={workspaceId}
