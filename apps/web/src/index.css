@@ -801,16 +801,23 @@
 }
 
 .meeting-channel-details {
-  display: flex;
   min-width: 0;
   min-height: 82px;
   flex: none;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+}
+
+.meeting-channel-details-inner {
+  display: flex;
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  min-width: 0;
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  padding: 10px 20px;
-  border-bottom: 1px solid var(--border-hairline);
-  background: var(--bg-elevated);
 }
 
 .meeting-channel-copy {
@@ -1087,10 +1094,13 @@
   }
 
   .meeting-channel-details {
+    padding: 12px 13px;
+  }
+
+  .meeting-channel-details-inner {
     align-items: stretch;
     flex-direction: column;
     gap: 11px;
-    padding: 12px 13px;
   }
 
   .meeting-channel-copy h2 {
