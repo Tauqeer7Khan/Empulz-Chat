@@ -136,6 +136,10 @@ export async function startWorker(deps: StartWorkerDeps = {}) {
   const exit = deps.exit ?? ((code: number) => process.exit(code));
   const autorun = deps.autorun ?? true;
 
+  if (config.NODE_ENV === "production" && (config.STORAGE_DRIVER ?? "local") === "local") {
+    log("warn", "STORAGE_DRIVER=local: uploads are lost on redeploy on ephemeral hosts");
+  }
+
   const db = deps.createDb
     ? deps.createDb(config.DATABASE_URL)
     : new pg.Pool({

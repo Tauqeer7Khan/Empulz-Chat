@@ -265,5 +265,6 @@ describe("Mailpit Email Delivery Worker", () => {
         html: `<p>${token}</p>`,
       }),
     ).rejects.toThrow(/timed out/);
+    expect(() => timeoutTransport.close?.()).not.toThrow();
   });
 });

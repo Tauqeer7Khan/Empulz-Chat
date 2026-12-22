@@ -225,6 +225,19 @@ export const serverEnvSchema = z
     message: "RESEND_API_KEY is required when EMAIL_PROVIDER=resend",
     path: ["RESEND_API_KEY"],
   })
+  .refine(
+    (data) =>
+      !(
+        data.NODE_ENV === "production" &&
+        data.EMAIL_PROVIDER === "resend" &&
+        (!data.EMAIL_FROM || data.EMAIL_FROM.trim().toLowerCase().endsWith(".local"))
+      ),
+    {
+      message:
+        "EMAIL_FROM must be set to a verified non-.local domain when NODE_ENV=production and EMAIL_PROVIDER=resend",
+      path: ["EMAIL_FROM"],
+    },
+  )
   .refine((data) => data.JWT_ACCESS_SECRET !== data.JWT_REFRESH_SECRET, {
     message: "JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must differ from each other",
     path: ["JWT_REFRESH_SECRET"],

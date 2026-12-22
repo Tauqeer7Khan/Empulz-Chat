@@ -30,6 +30,7 @@ export interface CreateEmailWorkerOptions {
   connection: Redis;
   emailProvider?: "smtp" | "resend";
   resendApiKey?: string;
+  resendEndpoint?: string;
   fetchImpl?: typeof fetch;
   mailpitHost?: string;
   mailpitPort?: number;
@@ -42,15 +43,17 @@ export interface CreateEmailWorkerOptions {
 
 export function createResendEmailTransport(options: {
   apiKey: string;
+  endpoint?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }): EmailMailTransport {
   const fetchFn = options.fetchImpl ?? fetch;
-  const timeoutMs = options.timeoutMs ?? 15_000;
+  const endpoint = options.endpoint ?? "https://api.resend.com/emails";
+  const timeoutMs = options.timeoutMs ?? 10_000;
 
   return {
     async sendMail({ from, to, subject, text, html }) {
-      const res = await fetchFn("https://api.resend.com/emails", {
+      const res = await fetchFn(endpoint, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${options.apiKey}`,
@@ -70,23 +73,14 @@ export function createResendEmailTransport(options: {
         return res.json().catch(() => ({}));
       }
 
-      let errCode = "unknown";
-      try {
-        const body = (await res.json()) as { name?: unknown };
-        if (typeof body?.name === "string" && body.name.length > 0) {
-          errCode = body.name;
-        }
-      } catch {
-        // Ignore unreadable error body
-      }
-
       if (res.status === 429 || res.status >= 500) {
-        throw new Error(`Resend API transient error (status=${res.status}, code=${errCode})`);
+        throw new Error(`Resend API transient error (status=${res.status})`);
       }
 
-      throw new UnrecoverableError(
-        `Resend API rejected email (status=${res.status}, code=${errCode})`,
-      );
+      throw new UnrecoverableError(`Resend API rejected email (status=${res.status})`);
+    },
+    close() {
+      // Stateless HTTPS transport; nothing to close.
     },
   };
 }
@@ -335,6 +329,7 @@ export function createEmailDeliveryWorker(
     }
     transport = createResendEmailTransport({
       apiKey,
+      endpoint: options.resendEndpoint,
       fetchImpl: options.fetchImpl,
     });
   } else {

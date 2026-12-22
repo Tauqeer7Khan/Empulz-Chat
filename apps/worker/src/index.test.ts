@@ -133,6 +133,26 @@ describe("worker error handlers and startup lifecycle", () => {
     expect(exit).toHaveBeenCalledWith(0);
   });
 
+  it("logs ephemeral storage warning in production when STORAGE_DRIVER=local", async () => {
+    const db = createFakeDb();
+    const logs: Array<{ level: string; msg: string }> = [];
+    const result = await startWorker({
+      config: { ...baseConfig, NODE_ENV: "production", STORAGE_DRIVER: "local", WORKERS_ENABLED: false },
+      createDb: () => db as never,
+      exit: vi.fn(),
+      skipProcessSignals: true,
+      log: (level, msg) => logs.push({ level, msg }),
+    });
+    expect(
+      logs.some(
+        (l) =>
+          l.level === "warn" &&
+          l.msg === "STORAGE_DRIVER=local: uploads are lost on redeploy on ephemeral hosts",
+      ),
+    ).toBe(true);
+    await result.shutdown("SIGTERM");
+  });
+
   it("exits with code 1 when Redis does not become ready within REDIS_STARTUP_TIMEOUT_MS", async () => {
     const db = createFakeDb();
     const valkey = createFakeRedis("wait");

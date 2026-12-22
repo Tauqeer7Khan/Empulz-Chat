@@ -11,6 +11,7 @@ import { signAccessToken } from "../auth/jwt.js";
 import { getConfig } from "../config.js";
 import { createMemoryValkeyClient } from "../realtime/memory-valkey.js";
 import { warnIfEphemeralLocalStorage } from "../server.js";
+import { buildS3ClientConfig } from "../storage/s3-storage.js";
 
 const BASE_ENV = {
   NODE_ENV: "development",
@@ -128,11 +129,34 @@ describe("Valkey configuration and producer options", () => {
     const warn = vi.fn();
     warnIfEphemeralLocalStorage({ NODE_ENV: "production", STORAGE_DRIVER: "local" }, warn);
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0]?.[0]).toContain("STORAGE_DRIVER=s3");
+    expect(warn.mock.calls[0]?.[0]).toBe(
+      "STORAGE_DRIVER=local: uploads are lost on redeploy on ephemeral hosts",
+    );
 
     warn.mockClear();
     warnIfEphemeralLocalStorage({ NODE_ENV: "production", STORAGE_DRIVER: "s3" }, warn);
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("buildS3ClientConfig supports S3_FORCE_PATH_STYLE with and without custom endpoint", () => {
+    const r2Cfg = buildS3ClientConfig({
+      endpoint: "https://acct.r2.cloudflarestorage.com/",
+      bucket: "empulz",
+      accessKeyId: "ak",
+      secretAccessKey: "sk",
+      forcePathStyle: false,
+    });
+    expect(r2Cfg.forcePathStyle).toBe(false);
+    expect(r2Cfg.requestChecksumCalculation).toBe("WHEN_REQUIRED");
+
+    const awsWithPathStyle = buildS3ClientConfig({
+      region: "us-east-1",
+      bucket: "empulz",
+      accessKeyId: "ak",
+      secretAccessKey: "sk",
+      forcePathStyle: true,
+    });
+    expect(awsWithPathStyle.forcePathStyle).toBe(true);
   });
 });
 

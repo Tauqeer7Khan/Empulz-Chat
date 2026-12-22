@@ -105,10 +105,30 @@ describe("serverEnvSchema", () => {
       parseEnv(serverEnvSchema, { ...validEnv, EMAIL_PROVIDER: "resend" }),
     ).toThrow(/RESEND_API_KEY/);
 
+    expect(() =>
+      parseEnv(serverEnvSchema, {
+        ...validEnv,
+        NODE_ENV: "production",
+        AUTO_VERIFY_EMAIL: "false",
+        LOGIN_DEMO_ENABLED: "false",
+        VAPID_PUBLIC_KEY: "prod-vapid-public-key",
+        VAPID_PRIVATE_KEY: "prod-vapid-private-key",
+        EMAIL_PROVIDER: "resend",
+        RESEND_API_KEY: "re_test_key_placeholder",
+        EMAIL_FROM: "noreply@empulz.local",
+      }),
+    ).toThrow(/EMAIL_FROM/);
+
     const resendEnv = parseEnv(serverEnvSchema, {
       ...validEnv,
+      NODE_ENV: "production",
+      AUTO_VERIFY_EMAIL: "false",
+      LOGIN_DEMO_ENABLED: "false",
+      VAPID_PUBLIC_KEY: "prod-vapid-public-key",
+      VAPID_PRIVATE_KEY: "prod-vapid-private-key",
       EMAIL_PROVIDER: "resend",
       RESEND_API_KEY: "re_test_key_placeholder",
+      EMAIL_FROM: "noreply@empulz.com",
       S3_FORCE_PATH_STYLE: "true",
     });
     expect(resendEnv.EMAIL_PROVIDER).toBe("resend");

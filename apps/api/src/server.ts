@@ -13,9 +13,7 @@ export function warnIfEphemeralLocalStorage(
   },
 ): void {
   if (config.NODE_ENV === "production" && (config.STORAGE_DRIVER ?? "local") === "local") {
-    warn(
-      "WARNING: STORAGE_DRIVER=local in production stores uploads on an ephemeral local filesystem (restarts on Railway/Render will lose files). Configure STORAGE_DRIVER=s3.",
-    );
+    warn("STORAGE_DRIVER=local: uploads are lost on redeploy on ephemeral hosts");
   }
 }
 

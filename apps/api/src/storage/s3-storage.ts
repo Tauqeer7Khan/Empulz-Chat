@@ -4,6 +4,7 @@ import {
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
+  type S3ClientConfig,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { MAX_ATTACHMENT_SIZE_BYTES } from "@empulz/shared";
@@ -49,7 +50,7 @@ function isNotFoundS3Error(err: unknown): boolean {
  * Builds an S3ClientConfig supporting AWS S3, Cloudflare R2, MinIO, and Supabase Storage
  * (`https://<project-ref>.supabase.co/storage/v1/s3`) with path-style URLs for custom endpoints.
  */
-export function buildS3ClientConfig(config: S3StorageConfig) {
+export function buildS3ClientConfig(config: S3StorageConfig): S3ClientConfig {
   const endpoint = config.endpoint?.trim().replace(/\/+$/, "");
   return {
     region: config.region ?? "auto",
@@ -57,8 +58,11 @@ export function buildS3ClientConfig(config: S3StorageConfig) {
       ? {
           endpoint,
           forcePathStyle: config.forcePathStyle ?? true,
+          requestChecksumCalculation: "WHEN_REQUIRED" as const,
         }
-      : {}),
+      : config.forcePathStyle !== undefined
+        ? { forcePathStyle: config.forcePathStyle }
+        : {}),
     credentials: {
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
