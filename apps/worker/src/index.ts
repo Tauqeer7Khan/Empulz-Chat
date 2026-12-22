@@ -1,47 +1,91 @@
 import { fileURLToPath } from "node:url";
+import type { Queue, Worker } from "bullmq";
 import pg from "pg";
-import { /* createErrorReporter, createTracer, */ getConfig } from "@empulz/api/integrations";
-/*
-import { createBullMqConnection, createWorkerValkeyClient } from "./bullmq.js";
 import {
+  DATA_EXPORT_QUEUE_NAME,
+  EMAIL_DELIVERY_QUEUE_NAME,
+  GDRIVE_UNFURL_QUEUE_NAME,
+  GENERIC_UNFURL_QUEUE_NAME,
+  GITHUB_UNFURL_QUEUE_NAME,
+  GOOGLE_CALENDAR_SYNC_QUEUE_NAME,
+  MEDIA_PROCESSING_QUEUE_NAME,
+  MESSAGE_REMINDER_QUEUE_NAME,
+  PURGE_DELETED_ACCOUNTS_QUEUE_NAME,
+  PUSH_DELIVERY_QUEUE_NAME,
+  SCHEDULED_MESSAGE_QUEUE_NAME,
+  WORKSPACE_EXPORT_QUEUE_NAME,
+  type ServerEnv,
+} from "@empulz/shared";
+import {
+  createErrorReporter,
+  createStorageService,
+  createTracer,
+  getConfig,
+} from "@empulz/api/integrations";
+import {
+  createBullMqConnection,
+  createWorkerValkeyClient,
+  waitForRedisReady,
+  withTimeout,
+} from "./bullmq.js";
+import {
+  ANALYTICS_QUEUE_NAME,
+  CALENDAR_DAILY_DIGEST_QUEUE_NAME,
+  CALENDAR_EARLY_REMINDERS_QUEUE_NAME,
+  EPHEMERAL_PURGE_QUEUE_NAME,
+  GUEST_EXPIRY_QUEUE_NAME,
+  IMPORTER_QUEUE_NAME,
   createAccountPurgeWorker,
+  createAnalyticsRollupWorker,
   createCalendarDigestWorker,
   createCalendarReminderWorker,
   createDataExportWorker,
   createEmailDeliveryWorker,
+  createEphemeralPurgeWorker,
   createGenericUnfurlWorker,
   createGitHubUnfurlWorker,
   createGoogleCalendarSyncWorker,
   createGoogleDriveUnfurlWorker,
+  createGuestExpiryWorker,
   createMediaProcessingWorker,
   createMessageReminderWorker,
   createPushNotificationWorker,
   createScheduledMessageWorker,
   createWorkspaceExportWorker,
+  createWorkspaceImporterWorker,
   registerAccountPurgeCron,
+  registerAnalyticsRollupCron,
   registerCalendarDigestCron,
   registerCalendarReminderCron,
+  registerEphemeralPurgeCron,
+  registerGuestExpiryCron,
 } from "./worker.js";
-*/
 
 export {
   createAccountPurgeWorker,
+  createAnalyticsRollupWorker,
   createCalendarDigestWorker,
   createCalendarReminderWorker,
   createDataExportWorker,
   createEmailDeliveryWorker,
+  createEphemeralPurgeWorker,
   createGenericUnfurlWorker,
   createGitHubUnfurlWorker,
   createGoogleCalendarSyncWorker,
   createGoogleDriveUnfurlWorker,
+  createGuestExpiryWorker,
   createMediaProcessingWorker,
   createMessageReminderWorker,
   createPushNotificationWorker,
   createScheduledMessageWorker,
   createWorkspaceExportWorker,
+  createWorkspaceImporterWorker,
   registerAccountPurgeCron,
+  registerAnalyticsRollupCron,
   registerCalendarDigestCron,
   registerCalendarReminderCron,
+  registerEphemeralPurgeCron,
+  registerGuestExpiryCron,
 } from "./worker.js";
 
 function serializeLogData(obj: unknown): unknown {
@@ -66,9 +110,69 @@ function writeLog(level: "info" | "warn" | "error", msg: string, obj?: unknown):
   }
 }
 
-export async function startWorker() {
-  const _config = getConfig();
-  /*
+export function parseDisabledQueues(raw: string): Set<string> {
+  return new Set(
+    raw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+}
+
+export interface StartWorkerDeps {
+  config?: ServerEnv;
+  createDb?: (connectionString: string) => pg.Pool;
+  createValkey?: (url: string) => ReturnType<typeof createWorkerValkeyClient>;
+  createQueueConnection?: (url: string) => ReturnType<typeof createBullMqConnection>;
+  exit?: (code: number) => never | void;
+  autorun?: boolean;
+  skipProcessSignals?: boolean;
+  log?: (level: "info" | "warn" | "error", msg: string, obj?: unknown) => void;
+}
+
+export async function startWorker(deps: StartWorkerDeps = {}) {
+  const config = deps.config ?? getConfig();
+  const log = deps.log ?? writeLog;
+  const exit = deps.exit ?? ((code: number) => process.exit(code));
+  const autorun = deps.autorun ?? true;
+
+  const db = deps.createDb
+    ? deps.createDb(config.DATABASE_URL)
+    : new pg.Pool({
+        connectionString: config.DATABASE_URL,
+        max: 10,
+      });
+
+  if (!config.WORKERS_ENABLED) {
+    log(
+      "warn",
+      "WORKERS_ENABLED=false: Empulz Worker running in idle mode (all BullMQ workers and crons disabled).",
+    );
+
+    const keepAlive = setInterval(() => {}, 60_000);
+    let isShuttingDown = false;
+    async function shutdown(signal: string) {
+      if (isShuttingDown) return;
+      isShuttingDown = true;
+      log("info", `Received ${signal}, shutting down idle worker...`);
+      clearInterval(keepAlive);
+      try {
+        await db.end();
+        exit(0);
+      } catch (err) {
+        log("error", "Worker shutdown error", err);
+        exit(1);
+      }
+    }
+
+    if (!deps.skipProcessSignals) {
+      process.on("SIGTERM", () => void shutdown("SIGTERM"));
+      process.on("SIGINT", () => void shutdown("SIGINT"));
+    }
+
+    return { db, workers: [] as Worker[], cronQueues: [] as Queue[], shutdown };
+  }
+
   const tracer = createTracer({
     endpoint: config.OTEL_EXPORTER_OTLP_ENDPOINT,
     serviceName: config.OTEL_SERVICE_NAME ?? "empulz-worker",
@@ -77,235 +181,317 @@ export async function startWorker() {
     dsn: config.SENTRY_DSN,
     serviceName: config.OTEL_SERVICE_NAME ?? "empulz-worker",
     logger: {
-      error: (obj, msg) => writeLog("error", msg, obj),
+      error: (obj, msg) => log("error", msg, obj),
     },
   });
-  */
 
-  const db = new pg.Pool({
-    connectionString: _config.DATABASE_URL,
-    max: 10,
-  });
-
-  // Redis/Valkey & BullMQ workers disabled (external Redis token limit reached)
-  writeLog("info", "Empulz Worker started in idle mode (Redis/BullMQ disabled).");
-
-  const keepAlive = setInterval(() => {}, 60_000);
-
-  let isShuttingDown = false;
-  async function shutdown(signal: string) {
-    if (isShuttingDown) return;
-    isShuttingDown = true;
-    writeLog("info", `Received ${signal}, shutting down worker...`);
-    clearInterval(keepAlive);
-    try {
-      await db.end();
-      process.exit(0);
-    } catch (err) {
-      writeLog("error", "Worker shutdown error", err);
-      process.exit(1);
-    }
-  }
-
-  process.on("SIGTERM", () => void shutdown("SIGTERM"));
-  process.on("SIGINT", () => void shutdown("SIGINT"));
-
-  return {
-    db,
-    shutdown,
-  };
-  /*
-  const valkey = createWorkerValkeyClient(config.VALKEY_URL);
-  valkey.on("error", (err) => writeLog("error", "Worker Valkey connection error", err));
-
-  const queueConnection = createBullMqConnection(config.VALKEY_URL);
-  queueConnection.on("error", (err) =>
-    writeLog("error", "Worker BullMQ Redis connection error", err),
+  const valkey = deps.createValkey
+    ? deps.createValkey(config.VALKEY_URL)
+    : createWorkerValkeyClient(config.VALKEY_URL);
+  valkey.on("error", (err: Error & { code?: string }) =>
+    log("error", "Worker Valkey connection error", { message: err.message, code: err.code }),
   );
 
-  const githubWorker = createGitHubUnfurlWorker({
-    db,
-    valkey,
-    connection: queueConnection,
-    encryptionKey: config.APP_ENCRYPTION_KEY,
-    logger: {
-      info: (obj, msg) => writeLog("info", msg ?? "", obj),
-      warn: (obj, msg) => writeLog("warn", msg, obj),
-      error: (obj, msg) => writeLog("error", msg, obj),
-    },
-  });
+  const queueConnection = deps.createQueueConnection
+    ? deps.createQueueConnection(config.VALKEY_URL)
+    : createBullMqConnection(config.VALKEY_URL);
+  queueConnection.on("error", (err: Error & { code?: string }) =>
+    log("error", "Worker BullMQ Redis connection error", { message: err.message, code: err.code }),
+  );
 
-  const calendarWorker = createGoogleCalendarSyncWorker({
-    db,
-    valkey,
-    connection: queueConnection,
-    encryptionKey: config.APP_ENCRYPTION_KEY,
-    googleClientId: config.GOOGLE_CLIENT_ID,
-    googleClientSecret: config.GOOGLE_CLIENT_SECRET,
-    logger: {
-      info: (obj, msg) => writeLog("info", msg ?? "", obj),
-      warn: (obj, msg) => writeLog("warn", msg, obj),
-      error: (obj, msg) => writeLog("error", msg, obj),
-    },
-  });
+  const startupTimeoutMs = config.REDIS_STARTUP_TIMEOUT_MS;
+  try {
+    await Promise.all([
+      waitForRedisReady(valkey, startupTimeoutMs, "valkey"),
+      waitForRedisReady(queueConnection, startupTimeoutMs, "queueConnection"),
+    ]);
+  } catch (err) {
+    log("error", "Worker Redis startup readiness failed", err);
+    await Promise.allSettled([queueConnection.quit(), valkey.quit(), db.end()]);
+    exit(1);
+    return { db, valkey, queueConnection, workers: [] as Worker[], cronQueues: [] as Queue[], shutdown: async () => {} };
+  }
 
-  const emailWorker = createEmailDeliveryWorker({
-    connection: queueConnection,
-    mailpitHost: config.MAILPIT_HOST,
-    mailpitPort: config.MAILPIT_SMTP_PORT,
-    emailFrom: config.EMAIL_FROM,
-    logger: {
-      info: (obj, msg) => writeLog("info", msg ?? "", obj),
-      warn: (obj, msg) => writeLog("warn", msg, obj),
-      error: (obj, msg) => writeLog("error", msg, obj),
-    },
-  });
+  const disabledQueues = parseDisabledQueues(config.WORKERS_DISABLED_QUEUES);
+  const logger = {
+    info: (obj: unknown, msg?: string) => log("info", msg ?? "", obj),
+    warn: (obj: unknown, msg: string) => log("warn", msg, obj),
+    error: (obj: unknown, msg: string) => log("error", msg, obj),
+  };
 
-  const pushWorker = createPushNotificationWorker({
-    db,
-    connection: queueConnection,
-    vapidPublicKey: config.VAPID_PUBLIC_KEY,
-    vapidPrivateKey: config.VAPID_PRIVATE_KEY,
-    vapidSubject: config.VAPID_SUBJECT,
-    logger: {
-      info: (obj, msg) => writeLog("info", msg ?? "", obj),
-      warn: (obj, msg) => writeLog("warn", msg, obj),
-      error: (obj, msg) => writeLog("error", msg, obj),
-    },
-  });
+  const workers: Worker[] = [];
+  const cronQueues: Queue[] = [];
+  const activeQueueNames: string[] = [];
 
-  const gdriveWorker = createGoogleDriveUnfurlWorker({
-    db,
-    valkey,
-    connection: queueConnection,
-    apiKey: config.GOOGLE_DRIVE_API_KEY,
-    logger: {
-      info: (obj, msg) => writeLog("info", msg ?? "", obj),
-      warn: (obj, msg) => writeLog("warn", msg, obj),
-      error: (obj, msg) => writeLog("error", msg, obj),
-    },
-  });
+  const isEnabled = (queueName: string): boolean => {
+    if (disabledQueues.has(queueName)) {
+      log("info", "Skipping disabled queue worker", { queue: queueName });
+      return false;
+    }
+    return true;
+  };
 
-  const dataExportWorker = createDataExportWorker({
-    db,
-    valkey,
-    config,
-    connection: queueConnection,
-    logger: {
-      info: (obj, msg) => writeLog("info", msg ?? "", obj),
-      warn: (obj, msg) => writeLog("warn", msg, obj),
-      error: (obj, msg) => writeLog("error", msg, obj),
-    },
-  });
+  if (isEnabled(GITHUB_UNFURL_QUEUE_NAME)) {
+    workers.push(
+      createGitHubUnfurlWorker({
+        db,
+        valkey,
+        connection: queueConnection,
+        encryptionKey: config.APP_ENCRYPTION_KEY,
+        logger,
+        autorun,
+      }),
+    );
+    activeQueueNames.push(GITHUB_UNFURL_QUEUE_NAME);
+  }
 
-  const reminderWorker = createMessageReminderWorker({
-    db,
-    valkey,
-    connection: queueConnection,
-    logger: {
-      info: (obj, msg) => writeLog("info", msg ?? "", obj),
-      warn: (obj, msg) => writeLog("warn", msg, obj),
-      error: (obj, msg) => writeLog("error", msg, obj),
-    },
-  });
+  if (isEnabled(GOOGLE_CALENDAR_SYNC_QUEUE_NAME)) {
+    workers.push(
+      createGoogleCalendarSyncWorker({
+        db,
+        valkey,
+        connection: queueConnection,
+        encryptionKey: config.APP_ENCRYPTION_KEY,
+        googleClientId: config.GOOGLE_CLIENT_ID,
+        googleClientSecret: config.GOOGLE_CLIENT_SECRET,
+        logger,
+        autorun,
+      }),
+    );
+    activeQueueNames.push(GOOGLE_CALENDAR_SYNC_QUEUE_NAME);
+  }
 
-  const mediaWorker = createMediaProcessingWorker({
-    db,
-    config,
-    valkey,
-    connection: queueConnection,
-    logger: {
-      info: (obj, msg) => writeLog("info", msg ?? "", obj),
-      warn: (obj, msg) => writeLog("warn", msg, obj),
-      error: (obj, msg) => writeLog("error", msg, obj),
-    },
-  });
+  if (isEnabled(EMAIL_DELIVERY_QUEUE_NAME)) {
+    workers.push(
+      createEmailDeliveryWorker({
+        connection: queueConnection,
+        mailpitHost: config.MAILPIT_HOST,
+        mailpitPort: config.MAILPIT_SMTP_PORT,
+        emailFrom: config.EMAIL_FROM,
+        logger,
+        autorun,
+      }),
+    );
+    activeQueueNames.push(EMAIL_DELIVERY_QUEUE_NAME);
+  }
 
-  const genericUnfurlWorker = createGenericUnfurlWorker({
-    db,
-    valkey,
-    connection: queueConnection,
-    logger: {
-      info: (obj, msg) => writeLog("info", msg ?? "", obj),
-      warn: (obj, msg) => writeLog("warn", msg, obj),
-      error: (obj, msg) => writeLog("error", msg, obj),
-    },
-  });
+  if (isEnabled(PUSH_DELIVERY_QUEUE_NAME)) {
+    workers.push(
+      createPushNotificationWorker({
+        db,
+        valkey,
+        connection: queueConnection,
+        vapidPublicKey: config.VAPID_PUBLIC_KEY,
+        vapidPrivateKey: config.VAPID_PRIVATE_KEY,
+        vapidSubject: config.VAPID_SUBJECT,
+        logger,
+        autorun,
+      }),
+    );
+    activeQueueNames.push(PUSH_DELIVERY_QUEUE_NAME);
+  }
 
-  const workspaceExportWorker = createWorkspaceExportWorker({
-    db,
-    valkey,
-    config,
-    connection: queueConnection,
-    logger: {
-      info: (obj, msg) => writeLog("info", msg ?? "", obj),
-      warn: (obj, msg) => writeLog("warn", msg, obj),
-      error: (obj, msg) => writeLog("error", msg, obj),
-    },
-  });
+  if (isEnabled(GDRIVE_UNFURL_QUEUE_NAME)) {
+    workers.push(
+      createGoogleDriveUnfurlWorker({
+        db,
+        valkey,
+        connection: queueConnection,
+        apiKey: config.GOOGLE_DRIVE_API_KEY,
+        logger,
+        autorun,
+      }),
+    );
+    activeQueueNames.push(GDRIVE_UNFURL_QUEUE_NAME);
+  }
 
-  const accountPurgeWorker = createAccountPurgeWorker({
-    db,
-    connection: queueConnection,
-    logger: {
-      info: (obj, msg) => writeLog("info", msg ?? "", obj),
-      warn: (obj, msg) => writeLog("warn", msg, obj),
-      error: (obj, msg) => writeLog("error", msg, obj),
-    },
-  });
-  const accountPurgeQueue = await registerAccountPurgeCron(queueConnection);
+  if (isEnabled(DATA_EXPORT_QUEUE_NAME)) {
+    workers.push(
+      createDataExportWorker({
+        db,
+        valkey,
+        config,
+        connection: queueConnection,
+        logger,
+        autorun,
+      }),
+    );
+    activeQueueNames.push(DATA_EXPORT_QUEUE_NAME);
+  }
 
-  const scheduledMessageWorker = createScheduledMessageWorker({
-    db,
-    valkey,
-    connection: queueConnection,
-    logger: {
-      info: (obj, msg) => writeLog("info", msg ?? "", obj),
-      warn: (obj, msg) => writeLog("warn", msg, obj),
-      error: (obj, msg) => writeLog("error", msg, obj),
-    },
-  });
+  if (isEnabled(MESSAGE_REMINDER_QUEUE_NAME)) {
+    workers.push(
+      createMessageReminderWorker({
+        db,
+        valkey,
+        connection: queueConnection,
+        logger,
+        autorun,
+      }),
+    );
+    activeQueueNames.push(MESSAGE_REMINDER_QUEUE_NAME);
+  }
 
-  const calendarReminderWorker = createCalendarReminderWorker({
-    db,
-    valkey,
-    connection: queueConnection,
-    logger: {
-      info: (obj, msg) => writeLog("info", msg ?? "", obj),
-      warn: (obj, msg) => writeLog("warn", msg, obj),
-      error: (obj, msg) => writeLog("error", msg, obj),
-    },
-  });
-  const calendarReminderQueue = await registerCalendarReminderCron(queueConnection);
+  if (isEnabled(MEDIA_PROCESSING_QUEUE_NAME)) {
+    workers.push(
+      createMediaProcessingWorker({
+        db,
+        config,
+        valkey,
+        connection: queueConnection,
+        logger,
+        autorun,
+      }),
+    );
+    activeQueueNames.push(MEDIA_PROCESSING_QUEUE_NAME);
+  }
 
-  const calendarDigestWorker = createCalendarDigestWorker({
-    db,
-    valkey,
-    connection: queueConnection,
-    logger: {
-      info: (obj, msg) => writeLog("info", msg ?? "", obj),
-      warn: (obj, msg) => writeLog("warn", msg, obj),
-      error: (obj, msg) => writeLog("error", msg, obj),
-    },
-  });
-  const calendarDigestQueue = await registerCalendarDigestCron(queueConnection);
+  if (isEnabled(GENERIC_UNFURL_QUEUE_NAME)) {
+    workers.push(
+      createGenericUnfurlWorker({
+        db,
+        valkey,
+        connection: queueConnection,
+        logger,
+        autorun,
+      }),
+    );
+    activeQueueNames.push(GENERIC_UNFURL_QUEUE_NAME);
+  }
 
-  for (const w of [
-    githubWorker,
-    calendarWorker,
-    emailWorker,
-    pushWorker,
-    gdriveWorker,
-    dataExportWorker,
-    reminderWorker,
-    mediaWorker,
-    genericUnfurlWorker,
-    workspaceExportWorker,
-    accountPurgeWorker,
-    scheduledMessageWorker,
-    calendarReminderWorker,
-    calendarDigestWorker,
-  ]) {
+  if (isEnabled(WORKSPACE_EXPORT_QUEUE_NAME)) {
+    workers.push(
+      createWorkspaceExportWorker({
+        db,
+        valkey,
+        config,
+        connection: queueConnection,
+        logger,
+        autorun,
+      }),
+    );
+    activeQueueNames.push(WORKSPACE_EXPORT_QUEUE_NAME);
+  }
+
+  if (isEnabled(SCHEDULED_MESSAGE_QUEUE_NAME)) {
+    workers.push(
+      createScheduledMessageWorker({
+        db,
+        valkey,
+        connection: queueConnection,
+        logger,
+        autorun,
+      }),
+    );
+    activeQueueNames.push(SCHEDULED_MESSAGE_QUEUE_NAME);
+  }
+
+  if (isEnabled(IMPORTER_QUEUE_NAME)) {
+    workers.push(
+      createWorkspaceImporterWorker({
+        db,
+        valkey,
+        connection: queueConnection,
+        storageService: createStorageService({ config, valkey }),
+        logger,
+        autorun,
+      }),
+    );
+    activeQueueNames.push(IMPORTER_QUEUE_NAME);
+  }
+
+  try {
+    if (isEnabled(PURGE_DELETED_ACCOUNTS_QUEUE_NAME)) {
+      workers.push(createAccountPurgeWorker({ db, connection: queueConnection, logger, autorun }));
+      cronQueues.push(
+        await withTimeout(
+          registerAccountPurgeCron(queueConnection),
+          startupTimeoutMs,
+          `registerCron:${PURGE_DELETED_ACCOUNTS_QUEUE_NAME}`,
+        ),
+      );
+      activeQueueNames.push(PURGE_DELETED_ACCOUNTS_QUEUE_NAME);
+    }
+
+    if (isEnabled(CALENDAR_EARLY_REMINDERS_QUEUE_NAME)) {
+      workers.push(
+        createCalendarReminderWorker({ db, valkey, connection: queueConnection, logger, autorun }),
+      );
+      cronQueues.push(
+        await withTimeout(
+          registerCalendarReminderCron(queueConnection),
+          startupTimeoutMs,
+          `registerCron:${CALENDAR_EARLY_REMINDERS_QUEUE_NAME}`,
+        ),
+      );
+      activeQueueNames.push(CALENDAR_EARLY_REMINDERS_QUEUE_NAME);
+    }
+
+    if (isEnabled(CALENDAR_DAILY_DIGEST_QUEUE_NAME)) {
+      workers.push(
+        createCalendarDigestWorker({ db, valkey, connection: queueConnection, logger, autorun }),
+      );
+      cronQueues.push(
+        await withTimeout(
+          registerCalendarDigestCron(queueConnection),
+          startupTimeoutMs,
+          `registerCron:${CALENDAR_DAILY_DIGEST_QUEUE_NAME}`,
+        ),
+      );
+      activeQueueNames.push(CALENDAR_DAILY_DIGEST_QUEUE_NAME);
+    }
+
+    if (isEnabled(EPHEMERAL_PURGE_QUEUE_NAME)) {
+      workers.push(createEphemeralPurgeWorker({ db, connection: queueConnection, logger, autorun }));
+      cronQueues.push(
+        await withTimeout(
+          registerEphemeralPurgeCron(queueConnection),
+          startupTimeoutMs,
+          `registerCron:${EPHEMERAL_PURGE_QUEUE_NAME}`,
+        ),
+      );
+      activeQueueNames.push(EPHEMERAL_PURGE_QUEUE_NAME);
+    }
+
+    if (isEnabled(GUEST_EXPIRY_QUEUE_NAME)) {
+      workers.push(
+        createGuestExpiryWorker({ db, valkey, connection: queueConnection, logger, autorun }),
+      );
+      cronQueues.push(
+        await withTimeout(
+          registerGuestExpiryCron(queueConnection),
+          startupTimeoutMs,
+          `registerCron:${GUEST_EXPIRY_QUEUE_NAME}`,
+        ),
+      );
+      activeQueueNames.push(GUEST_EXPIRY_QUEUE_NAME);
+    }
+
+    if (isEnabled(ANALYTICS_QUEUE_NAME)) {
+      workers.push(createAnalyticsRollupWorker({ db, connection: queueConnection, logger, autorun }));
+      cronQueues.push(
+        await withTimeout(
+          registerAnalyticsRollupCron(queueConnection),
+          startupTimeoutMs,
+          `registerCron:${ANALYTICS_QUEUE_NAME}`,
+        ),
+      );
+      activeQueueNames.push(ANALYTICS_QUEUE_NAME);
+    }
+  } catch (err) {
+    log("error", "Worker cron registration failed", err);
+    await Promise.allSettled([
+      ...workers.map((w) => w.close()),
+      ...cronQueues.map((q) => q.close()),
+      queueConnection.quit(),
+      valkey.quit(),
+      db.end(),
+    ]);
+    exit(1);
+    return { db, valkey, queueConnection, workers, cronQueues, shutdown: async () => {} };
+  }
+
+  for (const w of workers) {
     const jobSpans = new Map<string, ReturnType<typeof tracer.startSpan>>();
     w.on("active", (job) => {
       if (job.id) {
@@ -333,77 +519,50 @@ export async function startWorker() {
     });
   }
 
-  writeLog(
-    "info",
-    "Empulz Chat workers started (github-unfurl, gdrive-unfurl, google-calendar-sync, email_delivery, push_notifications, data_export, message-reminder-delivery, media_processing).",
-  );
+  log("info", "Empulz Chat workers started", { queues: activeQueueNames });
 
   let shuttingDown = false;
   async function shutdown(signal: string) {
     if (shuttingDown) return;
     shuttingDown = true;
-    writeLog("info", `Shutting down worker on ${signal}`);
+    log("info", `Shutting down worker on ${signal}`);
 
     const forceTimer = setTimeout(() => {
-      writeLog("error", "Worker graceful shutdown timed out after 10s");
-      process.exit(1);
+      log("error", "Worker graceful shutdown timed out after 10s");
+      exit(1);
     }, 10_000);
     forceTimer.unref();
 
     try {
       await Promise.all([
-        githubWorker.close(),
-        gdriveWorker.close(),
-        genericUnfurlWorker.close(),
-        mediaWorker.close(),
-        calendarWorker.close(),
-        emailWorker.close(),
-        pushWorker.close(),
-        dataExportWorker.close(),
-        reminderWorker.close(),
-        workspaceExportWorker.close(),
-        accountPurgeWorker.close(),
-        accountPurgeQueue.close(),
-        scheduledMessageWorker.close(),
-        calendarReminderWorker.close(),
-        calendarReminderQueue.close(),
-        calendarDigestWorker.close(),
-        calendarDigestQueue.close(),
+        ...workers.map((w) => w.close()),
+        ...cronQueues.map((q) => q.close()),
       ]);
       await queueConnection.quit();
       await valkey.quit();
       await db.end();
-      process.exit(0);
+      clearTimeout(forceTimer);
+      exit(0);
     } catch (err) {
-      writeLog("error", "Worker shutdown error", err);
-      process.exit(1);
+      log("error", "Worker shutdown error", err);
+      clearTimeout(forceTimer);
+      exit(1);
     }
   }
 
-  process.on("SIGTERM", () => void shutdown("SIGTERM"));
-  process.on("SIGINT", () => void shutdown("SIGINT"));
+  if (!deps.skipProcessSignals) {
+    process.on("SIGTERM", () => void shutdown("SIGTERM"));
+    process.on("SIGINT", () => void shutdown("SIGINT"));
+  }
 
   return {
-    githubWorker,
-    gdriveWorker,
-    calendarWorker,
-    emailWorker,
-    pushWorker,
-    dataExportWorker,
-    reminderWorker,
-    workspaceExportWorker,
-    accountPurgeWorker,
-    scheduledMessageWorker,
-    calendarReminderWorker,
-    calendarDigestWorker,
-    mediaWorker,
-    genericUnfurlWorker,
+    workers,
+    cronQueues,
     db,
     valkey,
     queueConnection,
     shutdown,
   };
-  */
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

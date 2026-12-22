@@ -2,7 +2,11 @@ import { Queue, Worker } from "bullmq";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
 import { processCalendarDailyDigests } from "@empulz/api/integrations";
-import { BULLMQ_LOW_OVERHEAD_WORKER_OPTIONS } from "./bullmq.js";
+import {
+  BULLMQ_LOW_OVERHEAD_WORKER_OPTIONS,
+  attachQueueErrorHandler,
+  attachWorkerHandlers,
+} from "./bullmq.js";
 import type { WorkerLogger } from "./worker.js";
 
 export const CALENDAR_DAILY_DIGEST_QUEUE_NAME = "calendar_daily_digest";
@@ -17,6 +21,7 @@ export interface CreateCalendarDigestWorkerOptions {
 
 export async function registerCalendarDigestCron(connection: Redis): Promise<Queue> {
   const queue = new Queue(CALENDAR_DAILY_DIGEST_QUEUE_NAME, { connection });
+  attachQueueErrorHandler(queue, CALENDAR_DAILY_DIGEST_QUEUE_NAME);
   await queue.upsertJobScheduler(
     "calendar-daily-digest-cron",
     { pattern: "*/15 * * * *" },
@@ -39,9 +44,7 @@ export function createCalendarDigestWorker(options: CreateCalendarDigestWorkerOp
     },
   );
 
-  worker.on("failed", (job, err) => {
-    options.logger?.error({ jobId: job?.id, err }, "Calendar daily digest job failed");
-  });
+  attachWorkerHandlers(worker, CALENDAR_DAILY_DIGEST_QUEUE_NAME, options.logger);
 
   return worker;
 }

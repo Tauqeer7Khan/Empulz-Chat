@@ -28,6 +28,15 @@ const booleanFlag = z
   }, z.boolean())
   .default(false);
 
+const booleanFlagDefaultTrue = z
+  .preprocess((val) => {
+    if (val === undefined || val === null || val === "") return true;
+    if (typeof val === "boolean") return val;
+    if (typeof val === "string") return val.toLowerCase() === "true" || val === "1";
+    return false;
+  }, z.boolean())
+  .default(true);
+
 const FORBIDDEN_SECRET_PLACEHOLDERS = ["change-me", "secret", "password", "example"];
 
 function containsSecretPlaceholder(val: string): boolean {
@@ -96,6 +105,12 @@ export const serverEnvSchema = z
     DATABASE_MIGRATION_URL: postgresUrl,
     VALKEY_URL: valkeyUrl.optional().default("redis://localhost:6379"),
     USE_MEMORY_VALKEY: booleanFlag,
+    WORKERS_ENABLED: booleanFlagDefaultTrue,
+    WORKERS_DISABLED_QUEUES: z.string().optional().default(""),
+    REDIS_STARTUP_TIMEOUT_MS: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.coerce.number().int().min(100).max(300_000).optional().default(30_000),
+    ),
     AUTO_VERIFY_EMAIL: booleanFlag,
     LOGIN_DEMO_ENABLED: booleanFlag, // LOGIN-DEMO (removable)
     LOGIN_DEMO_ALLOW_PRODUCTION: booleanFlag, // LOGIN-DEMO (removable)

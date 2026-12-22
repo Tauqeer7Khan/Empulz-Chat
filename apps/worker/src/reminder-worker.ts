@@ -3,6 +3,7 @@ import type { Redis } from "ioredis";
 import type { Pool } from "pg";
 import { MESSAGE_REMINDER_QUEUE_NAME, type MessageReminderJobPayload } from "@empulz/shared";
 import { processMessageReminderJob } from "@empulz/api/integrations";
+import { attachWorkerHandlers } from "./bullmq.js";
 import type { WorkerLogger } from "./worker.js";
 
 export interface CreateMessageReminderWorkerOptions {
@@ -38,12 +39,7 @@ export function createMessageReminderWorker(
     },
   );
 
-  worker.on("failed", (job, err) => {
-    options.logger?.error(
-      { jobId: job?.id, reminderId: job?.data?.reminderId, err },
-      "Message reminder BullMQ job failed",
-    );
-  });
+  attachWorkerHandlers(worker, MESSAGE_REMINDER_QUEUE_NAME, options.logger);
 
   return worker;
 }

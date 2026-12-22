@@ -7,6 +7,7 @@ import {
   processDataExportJob,
   type StorageService,
 } from "@empulz/api/integrations";
+import { attachWorkerHandlers } from "./bullmq.js";
 import type { WorkerLogger } from "./worker.js";
 
 export interface CreateDataExportWorkerOptions {
@@ -51,12 +52,7 @@ export function createDataExportWorker(
     },
   );
 
-  worker.on("failed", (job, err) => {
-    options.logger?.error(
-      { jobId: job?.id, exportJobId: job?.data?.jobId, userId: job?.data?.userId, err },
-      "Account data export BullMQ job failed",
-    );
-  });
+  attachWorkerHandlers(worker, DATA_EXPORT_QUEUE_NAME, options.logger);
 
   return worker;
 }

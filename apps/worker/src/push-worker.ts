@@ -14,7 +14,7 @@ import {
   vapidConfigSchema,
   type PushNotificationJobPayload,
 } from "@empulz/shared";
-import { BULLMQ_LOW_OVERHEAD_WORKER_OPTIONS } from "./bullmq.js";
+import { BULLMQ_LOW_OVERHEAD_WORKER_OPTIONS, attachWorkerHandlers } from "./bullmq.js";
 
 export interface PushDatabaseDependency {
   query(
@@ -39,6 +39,7 @@ export interface WebPushSender {
 
 export interface CreatePushWorkerOptions {
   db: PushDatabaseDependency;
+  valkey?: Redis;
   connection: Redis;
   vapidPublicKey?: string;
   vapidPrivateKey?: string;
@@ -347,7 +348,7 @@ export function createPushNotificationWorker(
     async (job: Job<PushNotificationJobPayload>) => {
       return processPushNotificationJob(job.data, {
         db: options.db,
-        valkey: options.connection,
+        valkey: options.valkey,
         vapidPublicKey: options.vapidPublicKey,
         vapidPrivateKey: options.vapidPrivateKey,
         vapidSubject: options.vapidSubject,
@@ -363,12 +364,7 @@ export function createPushNotificationWorker(
     },
   );
 
-  worker.on("failed", (job, err) => {
-    options.logger?.error(
-      { jobId: job?.id, userId: job?.data?.userId, err },
-      "Web Push delivery job failed",
-    );
-  });
+  attachWorkerHandlers(worker, PUSH_DELIVERY_QUEUE_NAME, options.logger);
 
   return worker;
 }

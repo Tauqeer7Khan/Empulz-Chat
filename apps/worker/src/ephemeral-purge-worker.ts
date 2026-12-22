@@ -2,6 +2,7 @@ import { Queue, Worker } from "bullmq";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
 import { purgeExpiredEphemeralMessages } from "@empulz/api/integrations";
+import { attachQueueErrorHandler, attachWorkerHandlers } from "./bullmq.js";
 import type { WorkerLogger } from "./worker.js";
 
 export const EPHEMERAL_PURGE_QUEUE_NAME = "ephemeral-message-purge";
@@ -15,6 +16,7 @@ export interface CreateEphemeralPurgeWorkerOptions {
 
 export async function registerEphemeralPurgeCron(connection: Redis): Promise<Queue> {
   const queue = new Queue(EPHEMERAL_PURGE_QUEUE_NAME, { connection });
+  attachQueueErrorHandler(queue, EPHEMERAL_PURGE_QUEUE_NAME);
   await queue.upsertJobScheduler(
     "hourly-ephemeral-purge",
     { pattern: "0 * * * *" },
@@ -36,9 +38,7 @@ export function createEphemeralPurgeWorker(options: CreateEphemeralPurgeWorkerOp
     },
   );
 
-  worker.on("failed", (job, err) => {
-    options.logger?.error({ jobId: job?.id, err }, "Ephemeral message purge job failed");
-  });
+  attachWorkerHandlers(worker, EPHEMERAL_PURGE_QUEUE_NAME, options.logger);
 
   return worker;
 }

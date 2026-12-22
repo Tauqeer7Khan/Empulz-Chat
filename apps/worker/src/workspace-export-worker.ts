@@ -18,6 +18,7 @@ import {
   markWorkspaceExportProcessing,
   type StorageService,
 } from "@empulz/api/integrations";
+import { attachWorkerHandlers } from "./bullmq.js";
 import type { WorkerLogger } from "./worker.js";
 
 export interface CreateWorkspaceExportWorkerOptions {
@@ -109,17 +110,7 @@ export function createWorkspaceExportWorker(
     },
   );
 
-  worker.on("failed", (job, err) => {
-    options.logger?.error(
-      {
-        jobId: job?.id,
-        exportId: job?.data?.exportId,
-        workspaceId: job?.data?.workspaceId,
-        err,
-      },
-      "Workspace export job failed",
-    );
-  });
+  attachWorkerHandlers(worker, WORKSPACE_EXPORT_QUEUE_NAME, options.logger);
 
   return worker;
 }

@@ -143,12 +143,20 @@ export interface AppDependencies {
   valkey: ValkeyDependency;
   config: Omit<
     ServerEnv,
-    "LOGIN_DEMO_ENABLED" | "LOGIN_DEMO_ALLOW_PRODUCTION" | "USE_MEMORY_VALKEY"
+    | "LOGIN_DEMO_ENABLED"
+    | "LOGIN_DEMO_ALLOW_PRODUCTION"
+    | "USE_MEMORY_VALKEY"
+    | "WORKERS_ENABLED"
+    | "WORKERS_DISABLED_QUEUES"
+    | "REDIS_STARTUP_TIMEOUT_MS"
   > & {
     // LOGIN-DEMO (removable)
     LOGIN_DEMO_ENABLED?: boolean; // LOGIN-DEMO (removable)
     LOGIN_DEMO_ALLOW_PRODUCTION?: boolean; // LOGIN-DEMO (removable)
     USE_MEMORY_VALKEY?: boolean;
+    WORKERS_ENABLED?: boolean;
+    WORKERS_DISABLED_QUEUES?: string;
+    REDIS_STARTUP_TIMEOUT_MS?: number;
   }; // LOGIN-DEMO (removable)
   dummyVerifyPassword?: (password?: string) => Promise<void>;
   unfurlDispatcher?: UnfurlDispatcher;

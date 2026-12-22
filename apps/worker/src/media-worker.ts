@@ -16,7 +16,7 @@ import {
   withTenantContext,
   type StorageService,
 } from "@empulz/api/integrations";
-import { BULLMQ_LOW_OVERHEAD_WORKER_OPTIONS } from "./bullmq.js";
+import { BULLMQ_LOW_OVERHEAD_WORKER_OPTIONS, attachWorkerHandlers } from "./bullmq.js";
 import type { WorkerLogger } from "./worker.js";
 
 export const EICAR_TEST_SIGNATURE =
@@ -259,12 +259,7 @@ export function createMediaProcessingWorker(
     },
   );
 
-  worker.on("failed", (job, err) => {
-    options.logger?.error(
-      { jobId: job?.id, attachmentId: job?.data?.attachmentId, err },
-      "Media processing BullMQ job failed",
-    );
-  });
+  attachWorkerHandlers(worker, MEDIA_PROCESSING_QUEUE_NAME, options.logger);
 
   return worker;
 }

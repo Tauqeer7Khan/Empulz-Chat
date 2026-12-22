@@ -7,6 +7,7 @@ import {
   emailDeliveryJobSchema,
   type EmailDeliveryJobPayload,
 } from "@empulz/shared";
+import { attachWorkerHandlers } from "./bullmq.js";
 
 export interface EmailWorkerLogger {
   info?: (obj: unknown, msg?: string) => void;
@@ -292,12 +293,7 @@ export function createEmailDeliveryWorker(
     },
   );
 
-  worker.on("failed", (job, err) => {
-    options.logger?.error(
-      { jobId: job?.id, type: job?.data?.type, err },
-      "Email delivery BullMQ job failed",
-    );
-  });
+  attachWorkerHandlers(worker, EMAIL_DELIVERY_QUEUE_NAME, options.logger);
 
   return worker;
 }

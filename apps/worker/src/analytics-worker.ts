@@ -2,6 +2,7 @@ import { Queue, Worker } from "bullmq";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
 import { runDailyAnalyticsRollup } from "@empulz/api/integrations";
+import { attachQueueErrorHandler, attachWorkerHandlers } from "./bullmq.js";
 import type { WorkerLogger } from "./worker.js";
 
 export const ANALYTICS_QUEUE_NAME = "analytics_nightly_rollup";
@@ -15,6 +16,7 @@ export interface CreateAnalyticsWorkerOptions {
 
 export async function registerAnalyticsRollupCron(connection: Redis): Promise<Queue> {
   const queue = new Queue(ANALYTICS_QUEUE_NAME, { connection });
+  attachQueueErrorHandler(queue, ANALYTICS_QUEUE_NAME);
   await queue.upsertJobScheduler(
     "nightly-analytics-rollup",
     { pattern: "0 1 * * *" },
@@ -40,9 +42,7 @@ export function createAnalyticsRollupWorker(options: CreateAnalyticsWorkerOption
     },
   );
 
-  worker.on("failed", (job, err) => {
-    options.logger?.error({ jobId: job?.id, err }, "Analytics nightly rollup job failed");
-  });
+  attachWorkerHandlers(worker, ANALYTICS_QUEUE_NAME, options.logger);
 
   return worker;
 }

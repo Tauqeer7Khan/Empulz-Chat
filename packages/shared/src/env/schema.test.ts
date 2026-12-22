@@ -79,6 +79,23 @@ describe("serverEnvSchema", () => {
     expect(parseEnv(serverEnvSchema, { ...validEnv, USE_MEMORY_VALKEY: "1" }).USE_MEMORY_VALKEY).toBe(true);
   });
 
+  it("applies worker env defaults and parses WORKERS_ENABLED, WORKERS_DISABLED_QUEUES, REDIS_STARTUP_TIMEOUT_MS", () => {
+    const envDefault = parseEnv(serverEnvSchema, validEnv);
+    expect(envDefault.WORKERS_ENABLED).toBe(true);
+    expect(envDefault.WORKERS_DISABLED_QUEUES).toBe("");
+    expect(envDefault.REDIS_STARTUP_TIMEOUT_MS).toBe(30_000);
+
+    const envCustom = parseEnv(serverEnvSchema, {
+      ...validEnv,
+      WORKERS_ENABLED: "false",
+      WORKERS_DISABLED_QUEUES: "email_delivery,analytics_nightly_rollup",
+      REDIS_STARTUP_TIMEOUT_MS: "5000",
+    });
+    expect(envCustom.WORKERS_ENABLED).toBe(false);
+    expect(envCustom.WORKERS_DISABLED_QUEUES).toBe("email_delivery,analytics_nightly_rollup");
+    expect(envCustom.REDIS_STARTUP_TIMEOUT_MS).toBe(5000);
+  });
+
   it("rejects empty JWT secrets with a clear message", () => {
     expect(() => parseEnv(serverEnvSchema, { ...validEnv, JWT_ACCESS_SECRET: "" })).toThrow(
       /must not be empty/,

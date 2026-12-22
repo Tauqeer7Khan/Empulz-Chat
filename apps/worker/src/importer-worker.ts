@@ -6,6 +6,7 @@ import {
   processWorkspaceImport,
   type StorageService,
 } from "@empulz/api/integrations";
+import { attachWorkerHandlers } from "./bullmq.js";
 import type { WorkerLogger } from "./worker.js";
 
 export { IMPORTER_QUEUE_NAME };
@@ -39,9 +40,7 @@ export function createWorkspaceImporterWorker(
     },
   );
 
-  worker.on("failed", (job, err) => {
-    options.logger?.error({ jobId: job?.id, err }, "Workspace importer job failed");
-  });
+  attachWorkerHandlers(worker, IMPORTER_QUEUE_NAME, options.logger);
 
   return worker;
 }

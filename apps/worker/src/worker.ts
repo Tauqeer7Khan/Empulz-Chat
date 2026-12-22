@@ -14,6 +14,7 @@ import {
   processGitHubUnfurlJob,
   syncMemberGoogleCalendar,
 } from "@empulz/api/integrations";
+import { attachWorkerHandlers } from "./bullmq.js";
 
 export { createDataExportWorker, type CreateDataExportWorkerOptions } from "./export-worker.js";
 export {
@@ -155,12 +156,7 @@ export function createGitHubUnfurlWorker(
     },
   );
 
-  worker.on("failed", (job, err) => {
-    options.logger?.error(
-      { jobId: job?.id, messageId: job?.data?.messageId, err },
-      "GitHub unfurl BullMQ job failed",
-    );
-  });
+  attachWorkerHandlers(worker, GITHUB_UNFURL_QUEUE_NAME, options.logger);
 
   return worker;
 }
@@ -201,12 +197,7 @@ export function createGenericUnfurlWorker(
     },
   );
 
-  worker.on("failed", (job, err) => {
-    options.logger?.error(
-      { jobId: job?.id, messageId: job?.data?.messageId, err },
-      "Generic unfurl BullMQ job failed",
-    );
-  });
+  attachWorkerHandlers(worker, GENERIC_UNFURL_QUEUE_NAME, options.logger);
 
   return worker;
 }
@@ -241,17 +232,7 @@ export function createGoogleCalendarSyncWorker(
     },
   );
 
-  worker.on("failed", (job, err) => {
-    options.logger?.error(
-      {
-        jobId: job?.id,
-        workspaceId: job?.data?.workspaceId,
-        userId: job?.data?.userId,
-        err,
-      },
-      "Google Calendar sync BullMQ job failed",
-    );
-  });
+  attachWorkerHandlers(worker, GOOGLE_CALENDAR_SYNC_QUEUE_NAME, options.logger);
 
   return worker;
 }
