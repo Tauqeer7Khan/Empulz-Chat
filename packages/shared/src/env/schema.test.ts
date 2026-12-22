@@ -115,6 +115,24 @@ describe("serverEnvSchema", () => {
     expect(resendEnv.S3_FORCE_PATH_STYLE).toBe(true);
   });
 
+  it("defaults GOOGLE_CALENDAR_SYNC_INTERVAL_MS to 600000 (min 60000) and GOOGLE_CALENDAR_SYNC_INACTIVE_DAYS to 7", () => {
+    const defaultEnv = parseEnv(serverEnvSchema, validEnv);
+    expect(defaultEnv.GOOGLE_CALENDAR_SYNC_INTERVAL_MS).toBe(600_000);
+    expect(defaultEnv.GOOGLE_CALENDAR_SYNC_INACTIVE_DAYS).toBe(7);
+
+    expect(() =>
+      parseEnv(serverEnvSchema, { ...validEnv, GOOGLE_CALENDAR_SYNC_INTERVAL_MS: "10000" }),
+    ).toThrow(EnvValidationError);
+
+    const customEnv = parseEnv(serverEnvSchema, {
+      ...validEnv,
+      GOOGLE_CALENDAR_SYNC_INTERVAL_MS: "180000",
+      GOOGLE_CALENDAR_SYNC_INACTIVE_DAYS: "14",
+    });
+    expect(customEnv.GOOGLE_CALENDAR_SYNC_INTERVAL_MS).toBe(180_000);
+    expect(customEnv.GOOGLE_CALENDAR_SYNC_INACTIVE_DAYS).toBe(14);
+  });
+
   it("rejects empty JWT secrets with a clear message", () => {
     expect(() => parseEnv(serverEnvSchema, { ...validEnv, JWT_ACCESS_SECRET: "" })).toThrow(
       /must not be empty/,

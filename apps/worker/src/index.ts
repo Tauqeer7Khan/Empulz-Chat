@@ -254,6 +254,7 @@ export async function startWorker(deps: StartWorkerDeps = {}) {
         encryptionKey: config.APP_ENCRYPTION_KEY,
         googleClientId: config.GOOGLE_CLIENT_ID,
         googleClientSecret: config.GOOGLE_CLIENT_SECRET,
+        inactiveDays: config.GOOGLE_CALENDAR_SYNC_INACTIVE_DAYS,
         logger,
         autorun,
       }),

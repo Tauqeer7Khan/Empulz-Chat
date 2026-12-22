@@ -122,6 +122,7 @@ export interface CreateGoogleCalendarSyncWorkerOptions {
   encryptionKey?: string;
   googleClientId?: string;
   googleClientSecret?: string;
+  inactiveDays?: number;
   fetchImpl?: typeof fetch;
   now?: () => number;
   logger?: WorkerLogger;
@@ -220,6 +221,7 @@ export function createGoogleCalendarSyncWorker(
         encryptionKey: options.encryptionKey,
         googleClientId: options.googleClientId,
         googleClientSecret: options.googleClientSecret,
+        inactiveDays: options.inactiveDays,
         fetchImpl: options.fetchImpl,
         now: options.now,
         logger: options.logger,

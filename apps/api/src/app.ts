@@ -151,6 +151,8 @@ export interface AppDependencies {
     | "REDIS_STARTUP_TIMEOUT_MS"
     | "EMAIL_PROVIDER"
     | "S3_FORCE_PATH_STYLE"
+    | "GOOGLE_CALENDAR_SYNC_INTERVAL_MS"
+    | "GOOGLE_CALENDAR_SYNC_INACTIVE_DAYS"
   > & {
     // LOGIN-DEMO (removable)
     LOGIN_DEMO_ENABLED?: boolean; // LOGIN-DEMO (removable)
@@ -161,6 +163,8 @@ export interface AppDependencies {
     REDIS_STARTUP_TIMEOUT_MS?: number;
     EMAIL_PROVIDER?: "smtp" | "resend";
     S3_FORCE_PATH_STYLE?: boolean;
+    GOOGLE_CALENDAR_SYNC_INTERVAL_MS?: number;
+    GOOGLE_CALENDAR_SYNC_INACTIVE_DAYS?: number;
   }; // LOGIN-DEMO (removable)
   dummyVerifyPassword?: (password?: string) => Promise<void>;
   unfurlDispatcher?: UnfurlDispatcher;
@@ -670,7 +674,9 @@ export async function buildApp(
       : null;
   const ownedCalendarSyncScheduler =
     !deps.calendarSyncScheduler && hasRealValkeyClient
-      ? createBullMqCalendarSyncScheduler(deps.config.VALKEY_URL)
+      ? createBullMqCalendarSyncScheduler(deps.config.VALKEY_URL, {
+          repeatEveryMs: deps.config.GOOGLE_CALENDAR_SYNC_INTERVAL_MS,
+        })
       : null;
   const ownedMediaDispatcher =
     !deps.mediaDispatcher && hasRealValkeyClient

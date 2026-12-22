@@ -130,6 +130,14 @@ export const serverEnvSchema = z
       z.url().default("http://localhost:4000/api/v1/integrations/google/callback"),
     ),
     GOOGLE_DRIVE_API_KEY: optionalNonEmptyString,
+    GOOGLE_CALENDAR_SYNC_INTERVAL_MS: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.coerce.number().int().min(60_000).optional().default(600_000),
+    ),
+    GOOGLE_CALENDAR_SYNC_INACTIVE_DAYS: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.coerce.number().int().min(1).max(365).optional().default(7),
+    ),
     MAILPIT_HOST: optionalNonEmptyString,
     MAILPIT_SMTP_PORT: z.preprocess(
       (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),

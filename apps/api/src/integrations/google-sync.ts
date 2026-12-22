@@ -19,7 +19,8 @@ export const GOOGLE_CALENDAR_PROVIDER = "google_calendar" as const;
 const CALENDAR_STATUS_TEXT = "In a meeting";
 const CALENDAR_STATUS_EMOJI = "📅";
 const FREEBUSY_WINDOW_MS = 15 * 60 * 1000;
-const CALENDAR_SYNC_REPEAT_EVERY_MS = 120_000;
+const DEFAULT_CALENDAR_SYNC_REPEAT_EVERY_MS = 600_000;
+const DEFAULT_CALENDAR_SYNC_INACTIVE_DAYS = 7;
 
 export interface CalendarSyncLogger extends EventLogger {
   warn?: (obj: unknown, msg: string) => void;
@@ -31,6 +32,7 @@ export interface ProcessGoogleCalendarSyncDeps {
   encryptionKey?: string;
   googleClientId?: string;
   googleClientSecret?: string;
+  inactiveDays?: number;
   fetchImpl?: typeof fetch;
   now?: () => number;
   logger?: CalendarSyncLogger;
@@ -38,6 +40,7 @@ export interface ProcessGoogleCalendarSyncDeps {
 
 export interface SyncMemberOutcome {
   action: "set_busy" | "cleared" | "preserved_manual" | "skipped" | "unchanged";
+  reason?: "inactive";
 }
 
 export interface CalendarSyncScheduler {
@@ -50,8 +53,15 @@ export interface CalendarSyncScheduler {
 /**
  * BullMQ repeatable job scheduler backed by Valkey.
  */
-export function createBullMqCalendarSyncScheduler(valkeyUrl: string): CalendarSyncScheduler {
+export function createBullMqCalendarSyncScheduler(
+  valkeyUrl: string,
+  options?: { repeatEveryMs?: number },
+): CalendarSyncScheduler {
   const connection = createBullMqValkeyClient(valkeyUrl);
+  const repeatEveryMs = Math.max(
+    60_000,
+    options?.repeatEveryMs ?? DEFAULT_CALENDAR_SYNC_REPEAT_EVERY_MS,
+  );
 
   const queue = new Queue<GoogleCalendarSyncJobPayload>(GOOGLE_CALENDAR_SYNC_QUEUE_NAME, {
     connection,
@@ -72,7 +82,7 @@ export function createBullMqCalendarSyncScheduler(valkeyUrl: string): CalendarSy
     async scheduleMemberSync(workspaceId: string, userId: string): Promise<void> {
       await queue.upsertJobScheduler(
         schedulerId(workspaceId, userId),
-        { every: CALENDAR_SYNC_REPEAT_EVERY_MS },
+        { every: repeatEveryMs },
         {
           name: GOOGLE_CALENDAR_SYNC_QUEUE_NAME,
           data: { workspaceId, userId },
@@ -139,6 +149,20 @@ export async function syncMemberGoogleCalendar(
       return { kind: "manual" as const };
     }
 
+    const inactiveDays = deps.inactiveDays ?? DEFAULT_CALENDAR_SYNC_INACTIVE_DAYS;
+    const sessionRes = await client.query<{ last_seen_at: Date | string | null }>(
+      `SELECT MAX(last_seen_at) AS last_seen_at FROM sessions WHERE user_id = $1`,
+      [userId],
+    );
+    const rawLastSeen = sessionRes.rows[0]?.last_seen_at;
+    if (rawLastSeen) {
+      const lastSeenMs =
+        rawLastSeen instanceof Date ? rawLastSeen.getTime() : Date.parse(String(rawLastSeen));
+      if (!Number.isNaN(lastSeenMs) && nowMs - lastSeenMs > inactiveDays * 86_400_000) {
+        return { kind: "inactive" as const };
+      }
+    }
+
     const oauthRes = await client.query<{
       access_token_ciphertext: string;
       refresh_token_ciphertext: string | null;
@@ -187,6 +211,9 @@ export async function syncMemberGoogleCalendar(
 
   if (preflight.kind === "skip") {
     return { action: "skipped" };
+  }
+  if (preflight.kind === "inactive") {
+    return { action: "skipped", reason: "inactive" };
   }
   if (preflight.kind === "manual") {
     return { action: "preserved_manual" };
