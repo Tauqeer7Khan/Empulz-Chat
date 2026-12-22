@@ -63,7 +63,7 @@ describe("Message Edit History Integration Tests", () => {
       url: "/api/v1/auth/signup",
       remoteAddress: nextIp(),
       headers: { origin: config.WEB_ORIGIN },
-      payload: { email, password: "Password123!", displayName },
+      payload: { email, password: `EmpulzTest#${crypto.randomUUID()}!9`, displayName },
     });
     expect(res.statusCode).toBe(201);
     const body = res.json() as { accessToken: string; user: { id: string } };

@@ -2,6 +2,7 @@ import { Queue } from "bullmq";
 import {
   BULLMQ_QUEUE_STREAMS_OPTIONS,
   SCHEDULED_MESSAGE_QUEUE_NAME,
+  closeRedisClientSafely,
   type ScheduledMessageJobPayload,
 } from "@empulz/shared";
 import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
@@ -48,7 +49,7 @@ export function createBullMqScheduledMessageDispatcher(
     },
     async close() {
       await queue.close();
-      await connection.quit();
+      await closeRedisClientSafely(connection);
     },
   };
 }

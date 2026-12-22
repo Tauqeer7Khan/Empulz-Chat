@@ -5,6 +5,7 @@ import {
   BULLMQ_QUEUE_STREAMS_OPTIONS,
   GOOGLE_CALENDAR_SYNC_QUEUE_NAME,
   HIGH_FREQUENCY_JOB_RETENTION,
+  closeRedisClientSafely,
   googleCalendarSyncJobSchema,
   type GoogleCalendarSyncJobPayload,
 } from "@empulz/shared";
@@ -87,7 +88,7 @@ export function createBullMqCalendarSyncScheduler(valkeyUrl: string): CalendarSy
     },
     async close(): Promise<void> {
       await queue.close();
-      await connection.quit();
+      await closeRedisClientSafely(connection);
     },
   };
 }

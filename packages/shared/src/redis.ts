@@ -66,3 +66,25 @@ export function buildBullMqProducerRedisOptions<T extends object = RedisConnecti
     ...overrides,
   });
 }
+
+export interface CloseableRedisClient {
+  status: string;
+  quit(): Promise<unknown>;
+  disconnect(): void;
+}
+
+/**
+ * Closes a Redis/Valkey client safely during shutdown without throwing when
+ * `enableOfflineQueue: false` and the connection is not ready or `quit()` rejects.
+ */
+export async function closeRedisClientSafely(client: CloseableRedisClient): Promise<void> {
+  if (client.status === "ready") {
+    try {
+      await client.quit();
+      return;
+    } catch {
+      // Fall through to disconnect if quit fails mid-shutdown
+    }
+  }
+  client.disconnect();
+}

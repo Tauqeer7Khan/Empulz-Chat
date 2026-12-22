@@ -29,7 +29,11 @@ vi.mock("bullmq", () => {
 
 vi.mock("../realtime/valkey.js", () => ({
   attachQueueErrorHandler: vi.fn(),
-  createBullMqValkeyClient: vi.fn(() => ({ quit: vi.fn(async () => "OK") })),
+  createBullMqValkeyClient: vi.fn(() => ({
+    status: "ready",
+    quit: vi.fn(async () => "OK"),
+    disconnect: vi.fn(),
+  })),
 }));
 
 import { createBullMqCalendarSyncScheduler } from "../integrations/google-sync.js";

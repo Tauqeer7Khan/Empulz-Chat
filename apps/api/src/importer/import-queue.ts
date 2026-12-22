@@ -1,5 +1,5 @@
 import { Queue, type JobsOptions } from "bullmq";
-import { BULLMQ_QUEUE_STREAMS_OPTIONS } from "@empulz/shared";
+import { BULLMQ_QUEUE_STREAMS_OPTIONS, closeRedisClientSafely } from "@empulz/shared";
 import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
 import { IMPORTER_QUEUE_NAME } from "./import-service.js";
 
@@ -44,7 +44,7 @@ export function createBullMqImporterDispatcher(valkeyUrl: string): ImporterDispa
     },
     async close(): Promise<void> {
       await queue.close();
-      await connection.quit();
+      await closeRedisClientSafely(connection);
     },
   };
 }

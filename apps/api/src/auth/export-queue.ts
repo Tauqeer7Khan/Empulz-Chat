@@ -2,6 +2,8 @@ import { Queue, type JobsOptions } from "bullmq";
 import {
   BULLMQ_QUEUE_STREAMS_OPTIONS,
   DATA_EXPORT_QUEUE_NAME,
+  buildBullMqJobId,
+  closeRedisClientSafely,
   type DataExportJobPayload,
 } from "@empulz/shared";
 import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
@@ -37,12 +39,12 @@ export function createBullMqDataExportDispatcher(valkeyUrl: string): DataExportD
   return {
     async enqueue(payload: DataExportJobPayload): Promise<void> {
       await queue.add("account-data-export", payload, {
-        jobId: `data-export:${payload.jobId}`,
+        jobId: buildBullMqJobId("data-export", payload.jobId),
       });
     },
     async close(): Promise<void> {
       await queue.close();
-      await connection.quit();
+      await closeRedisClientSafely(connection);
     },
   };
 }

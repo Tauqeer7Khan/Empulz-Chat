@@ -2,6 +2,7 @@ import { Queue, type JobsOptions } from "bullmq";
 import {
   BULLMQ_QUEUE_STREAMS_OPTIONS,
   WORKSPACE_EXPORT_QUEUE_NAME,
+  closeRedisClientSafely,
   type WorkspaceExportJobPayload,
 } from "@empulz/shared";
 import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
@@ -41,7 +42,7 @@ export function createBullMqWorkspaceExportDispatcher(
     },
     async close(): Promise<void> {
       await queue.close();
-      await connection.quit();
+      await closeRedisClientSafely(connection);
     },
   };
 }

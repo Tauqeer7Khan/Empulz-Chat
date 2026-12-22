@@ -5,6 +5,7 @@ import {
   GDRIVE_UNFURL_QUEUE_NAME,
   GENERIC_UNFURL_QUEUE_NAME,
   GITHUB_UNFURL_QUEUE_NAME,
+  closeRedisClientSafely,
   type GDriveUnfurlJobPayload,
   type GenericUnfurlJobPayload,
   type GitHubUnfurlJobPayload,
@@ -72,7 +73,7 @@ export function createBullMqUnfurlDispatcher(valkeyUrl: string): UnfurlDispatche
     },
     async close(): Promise<void> {
       await Promise.all([githubQueue.close(), gdriveQueue.close(), genericQueue.close()]);
-      await connection.quit();
+      await closeRedisClientSafely(connection);
     },
   };
 }

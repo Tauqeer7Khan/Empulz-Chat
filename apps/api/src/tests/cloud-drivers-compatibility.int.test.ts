@@ -51,7 +51,8 @@ describe("Cloud Drivers Compatibility (Supabase S3 & Upstash Redis TLS)", () => 
 
       expect(plainClient.options.tls).toBeUndefined();
       expect(tlsClient.options.tls).toEqual({ rejectUnauthorized: false });
-      expect(tlsClient.options.maxRetriesPerRequest).toBeNull();
+      expect(tlsClient.options.maxRetriesPerRequest).toBe(3);
+      expect(tlsClient.options.enableOfflineQueue).toBe(false);
 
       plainClient.disconnect();
       tlsClient.disconnect();

@@ -2,6 +2,8 @@ import { Queue, type JobsOptions } from "bullmq";
 import {
   BULLMQ_QUEUE_STREAMS_OPTIONS,
   MESSAGE_REMINDER_QUEUE_NAME,
+  buildBullMqJobId,
+  closeRedisClientSafely,
   type MessageReminderJobPayload,
 } from "@empulz/shared";
 import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
@@ -37,7 +39,7 @@ export function createBullMqReminderDispatcher(valkeyUrl: string): ReminderDispa
 
   return {
     async enqueueDelayed(payload: MessageReminderJobPayload, delayMs: number): Promise<string> {
-      const jobId = `reminder:${payload.reminderId}`;
+      const jobId = buildBullMqJobId("reminder", payload.reminderId);
       const job = await queue.add("message-reminder", payload, {
         jobId,
         delay: Math.max(0, delayMs),
@@ -52,7 +54,7 @@ export function createBullMqReminderDispatcher(valkeyUrl: string): ReminderDispa
     },
     async close(): Promise<void> {
       await queue.close();
-      await connection.quit();
+      await closeRedisClientSafely(connection);
     },
   };
 }

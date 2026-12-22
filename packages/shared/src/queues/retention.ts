@@ -16,3 +16,17 @@ export const MAINTENANCE_JOB_RETENTION = {
   removeOnComplete: { count: 30 },
   removeOnFail: { count: 200, age: 2_592_000 },
 } as const;
+
+/**
+ * Builds a BullMQ-safe custom jobId (BullMQ 6.7+ forbids `:` in custom job IDs).
+ */
+export function buildBullMqJobId(...parts: string[]): string {
+  for (const part of parts) {
+    if (!part || part.includes(":")) {
+      throw new Error(
+        `Invalid BullMQ jobId segment "${part}": must be non-empty and must not contain ':'`,
+      );
+    }
+  }
+  return parts.join("-");
+}

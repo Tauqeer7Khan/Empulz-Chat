@@ -2,6 +2,7 @@ import { Queue, type JobsOptions } from "bullmq";
 import {
   BULLMQ_QUEUE_STREAMS_OPTIONS,
   PUSH_DELIVERY_QUEUE_NAME,
+  closeRedisClientSafely,
   type PushNotificationJobPayload,
 } from "@empulz/shared";
 import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
@@ -51,7 +52,7 @@ export function createBullMqPushDispatcher(valkeyUrl: string): PushDispatcher {
     },
     async close(): Promise<void> {
       await queue.close();
-      await connection.quit();
+      await closeRedisClientSafely(connection);
     },
   };
 }

@@ -1,6 +1,11 @@
 import { Writable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
-import { buildBullMqProducerRedisOptions, buildBullMqRedisOptions } from "@empulz/shared";
+import {
+  buildBullMqJobId,
+  buildBullMqProducerRedisOptions,
+  buildBullMqRedisOptions,
+  closeRedisClientSafely,
+} from "@empulz/shared";
 import { buildApp, type DatabaseDependency } from "../app.js";
 import { signAccessToken } from "../auth/jwt.js";
 import { getConfig } from "../config.js";
@@ -89,6 +94,33 @@ describe("Valkey configuration and producer options", () => {
 
     const workerOpts = buildBullMqRedisOptions("redis://localhost:6380");
     expect(workerOpts.maxRetriesPerRequest).toBeNull();
+  });
+
+  it("buildBullMqJobId joins segments with '-' and rejects ':'", () => {
+    expect(buildBullMqJobId("reminder", "abc-123")).toBe("reminder-abc-123");
+    expect(() => buildBullMqJobId("reminder:abc", "123")).toThrow(/must not contain ':'/);
+  });
+
+  it("closeRedisClientSafely falls back to disconnect() when quit() rejects or client is not ready", async () => {
+    const rejectingClient = {
+      status: "ready",
+      quit: vi.fn(async () => {
+        throw new Error("Stream isn't writeable");
+      }),
+      disconnect: vi.fn(),
+    };
+    await expect(closeRedisClientSafely(rejectingClient)).resolves.toBeUndefined();
+    expect(rejectingClient.quit).toHaveBeenCalledTimes(1);
+    expect(rejectingClient.disconnect).toHaveBeenCalledTimes(1);
+
+    const notReadyClient = {
+      status: "reconnecting",
+      quit: vi.fn(async () => "OK"),
+      disconnect: vi.fn(),
+    };
+    await expect(closeRedisClientSafely(notReadyClient)).resolves.toBeUndefined();
+    expect(notReadyClient.quit).not.toHaveBeenCalled();
+    expect(notReadyClient.disconnect).toHaveBeenCalledTimes(1);
   });
 });
 

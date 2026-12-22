@@ -2,6 +2,7 @@ import { Queue, type JobsOptions } from "bullmq";
 import {
   BULLMQ_QUEUE_STREAMS_OPTIONS,
   MEDIA_PROCESSING_QUEUE_NAME,
+  closeRedisClientSafely,
   type MediaProcessingJobPayload,
 } from "@empulz/shared";
 import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
@@ -42,7 +43,7 @@ export function createBullMqMediaDispatcher(valkeyUrl: string): MediaDispatcher 
     },
     async close(): Promise<void> {
       await queue.close();
-      await connection.quit();
+      await closeRedisClientSafely(connection);
     },
   };
 }
