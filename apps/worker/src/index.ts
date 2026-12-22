@@ -262,9 +262,22 @@ export async function startWorker(deps: StartWorkerDeps = {}) {
   }
 
   if (isEnabled(EMAIL_DELIVERY_QUEUE_NAME)) {
+    const mailHost = config.MAILPIT_HOST ?? "127.0.0.1";
+    if (
+      config.NODE_ENV === "production" &&
+      config.EMAIL_PROVIDER === "smtp" &&
+      (mailHost === "localhost" || mailHost === "127.0.0.1")
+    ) {
+      log(
+        "warn",
+        "WARNING: EMAIL_PROVIDER=smtp with localhost/127.0.0.1 in production; outbound emails will fail unless SMTP is reachable or EMAIL_PROVIDER=resend is configured.",
+      );
+    }
     workers.push(
       createEmailDeliveryWorker({
         connection: queueConnection,
+        emailProvider: config.EMAIL_PROVIDER,
+        resendApiKey: config.RESEND_API_KEY,
         mailpitHost: config.MAILPIT_HOST,
         mailpitPort: config.MAILPIT_SMTP_PORT,
         emailFrom: config.EMAIL_FROM,

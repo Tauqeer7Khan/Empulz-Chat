@@ -10,6 +10,7 @@ import { buildApp, type DatabaseDependency } from "../app.js";
 import { signAccessToken } from "../auth/jwt.js";
 import { getConfig } from "../config.js";
 import { createMemoryValkeyClient } from "../realtime/memory-valkey.js";
+import { warnIfEphemeralLocalStorage } from "../server.js";
 
 const BASE_ENV = {
   NODE_ENV: "development",
@@ -121,6 +122,17 @@ describe("Valkey configuration and producer options", () => {
     await expect(closeRedisClientSafely(notReadyClient)).resolves.toBeUndefined();
     expect(notReadyClient.quit).not.toHaveBeenCalled();
     expect(notReadyClient.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("warnIfEphemeralLocalStorage warns in production when STORAGE_DRIVER is local or unset", () => {
+    const warn = vi.fn();
+    warnIfEphemeralLocalStorage({ NODE_ENV: "production", STORAGE_DRIVER: "local" }, warn);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain("STORAGE_DRIVER=s3");
+
+    warn.mockClear();
+    warnIfEphemeralLocalStorage({ NODE_ENV: "production", STORAGE_DRIVER: "s3" }, warn);
+    expect(warn).not.toHaveBeenCalled();
   });
 });
 

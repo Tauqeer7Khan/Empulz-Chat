@@ -317,7 +317,7 @@ export function createStorageService(params: {
     | "S3_BUCKET"
     | "S3_ACCESS_KEY_ID"
     | "S3_SECRET_ACCESS_KEY"
-  >;
+  > & { S3_FORCE_PATH_STYLE?: boolean };
   storageDir?: string;
   valkey: Pick<Redis, "set" | "getdel" | "eval">;
 }): StorageService {
@@ -338,6 +338,7 @@ export function createStorageService(params: {
       bucket: params.config.S3_BUCKET,
       accessKeyId: params.config.S3_ACCESS_KEY_ID,
       secretAccessKey: params.config.S3_SECRET_ACCESS_KEY,
+      ...(params.config.S3_FORCE_PATH_STYLE ? { forcePathStyle: true } : {}),
     });
   }
 

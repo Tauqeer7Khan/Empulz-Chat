@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
-import { Worker } from "bullmq";
+import { UnrecoverableError, Worker } from "bullmq";
 import { EMAIL_DELIVERY_QUEUE_NAME } from "@empulz/shared";
 import {
   createEmailDeliveryWorker,
+  createResendEmailTransport,
   processEmailDeliveryJob,
   renderPasswordResetEmail,
   renderVerificationEmail,
@@ -144,5 +145,125 @@ describe("Mailpit Email Delivery Worker", () => {
       from: "noreply@empulz.local",
       to: "invitee@example.com",
     });
+  });
+
+  it("sends Resend HTTPS payload on 200 and omits secrets/PII from error messages", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: "re_msg_1" }), { status: 200 }),
+    );
+    const transport = createResendEmailTransport({
+      apiKey: "re_secret_api_key_123",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await processEmailDeliveryJob(
+      {
+        type: "verify_email",
+        email: "user@example.com",
+        displayName: "User",
+        token: "t".repeat(64),
+        verificationUrl: `http://localhost:5173/verify-email?token=${"t".repeat(64)}`,
+      },
+      {
+        transport,
+        emailFrom: "noreply@empulz.local",
+      },
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.resend.com/emails");
+    expect(init.method).toBe("POST");
+    expect((init.headers as Record<string, string>).Authorization).toBe(
+      "Bearer re_secret_api_key_123",
+    );
+    expect(init.signal).toBeDefined();
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      from: "noreply@empulz.local",
+      to: ["user@example.com"],
+    });
+  });
+
+  it("throws retryable Error on Resend 429/500 and timeout, and UnrecoverableError on 400/422 without leaking PII", async () => {
+    const apiKey = "re_secret_api_key_456";
+    const token = "z".repeat(64);
+    const recipient = "sensitive-recipient@example.com";
+
+    for (const status of [429, 500]) {
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ name: "rate_limit_exceeded", message: recipient }), {
+          status,
+        }),
+      );
+      const transport = createResendEmailTransport({
+        apiKey,
+        fetchImpl: fetchMock as unknown as typeof fetch,
+      });
+
+      let caught: unknown;
+      try {
+        await transport.sendMail({
+          from: "noreply@empulz.local",
+          to: recipient,
+          subject: "Verify",
+          text: token,
+          html: `<p>${token}</p>`,
+        });
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught).not.toBeInstanceOf(UnrecoverableError);
+      expect((caught as Error).message).not.toContain(apiKey);
+      expect((caught as Error).message).not.toContain(recipient);
+      expect((caught as Error).message).not.toContain(token);
+    }
+
+    for (const status of [400, 422]) {
+      const fetchMock = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ name: "validation_error", message: recipient }), {
+          status,
+        }),
+      );
+      const transport = createResendEmailTransport({
+        apiKey,
+        fetchImpl: fetchMock as unknown as typeof fetch,
+      });
+
+      let caught: unknown;
+      try {
+        await transport.sendMail({
+          from: "noreply@empulz.local",
+          to: recipient,
+          subject: "Verify",
+          text: token,
+          html: `<p>${token}</p>`,
+        });
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(UnrecoverableError);
+      expect((caught as Error).message).not.toContain(apiKey);
+      expect((caught as Error).message).not.toContain(recipient);
+      expect((caught as Error).message).not.toContain(token);
+    }
+
+    const timeoutFetch = vi.fn().mockRejectedValue(
+      new DOMException("The operation timed out", "TimeoutError"),
+    );
+    const timeoutTransport = createResendEmailTransport({
+      apiKey,
+      fetchImpl: timeoutFetch as unknown as typeof fetch,
+      timeoutMs: 50,
+    });
+    await expect(
+      timeoutTransport.sendMail({
+        from: "noreply@empulz.local",
+        to: recipient,
+        subject: "Verify",
+        text: token,
+        html: `<p>${token}</p>`,
+      }),
+    ).rejects.toThrow(/timed out/);
   });
 });

@@ -1,5 +1,5 @@
 import nodemailer from "nodemailer";
-import { Worker, type Job } from "bullmq";
+import { UnrecoverableError, Worker, type Job } from "bullmq";
 import type { Redis } from "ioredis";
 import {
   BRAND_NAME,
@@ -28,6 +28,9 @@ export interface EmailMailTransport {
 
 export interface CreateEmailWorkerOptions {
   connection: Redis;
+  emailProvider?: "smtp" | "resend";
+  resendApiKey?: string;
+  fetchImpl?: typeof fetch;
   mailpitHost?: string;
   mailpitPort?: number;
   emailFrom?: string;
@@ -35,6 +38,57 @@ export interface CreateEmailWorkerOptions {
   logger?: EmailWorkerLogger;
   concurrency?: number;
   autorun?: boolean;
+}
+
+export function createResendEmailTransport(options: {
+  apiKey: string;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}): EmailMailTransport {
+  const fetchFn = options.fetchImpl ?? fetch;
+  const timeoutMs = options.timeoutMs ?? 15_000;
+
+  return {
+    async sendMail({ from, to, subject, text, html }) {
+      const res = await fetchFn("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${options.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from,
+          to: [to],
+          subject,
+          html,
+          text,
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+
+      if (res.ok) {
+        return res.json().catch(() => ({}));
+      }
+
+      let errCode = "unknown";
+      try {
+        const body = (await res.json()) as { name?: unknown };
+        if (typeof body?.name === "string" && body.name.length > 0) {
+          errCode = body.name;
+        }
+      } catch {
+        // Ignore unreadable error body
+      }
+
+      if (res.status === 429 || res.status >= 500) {
+        throw new Error(`Resend API transient error (status=${res.status}, code=${errCode})`);
+      }
+
+      throw new UnrecoverableError(
+        `Resend API rejected email (status=${res.status}, code=${errCode})`,
+      );
+    },
+  };
 }
 
 function escapeHtml(value: string): string {
@@ -260,22 +314,36 @@ export async function processEmailDeliveryJob(
 }
 
 /**
- * Builds the BullMQ worker that sends verification and password-reset emails over Mailpit SMTP.
+ * Builds the BullMQ worker that sends verification, password-reset, and invite emails
+ * via configured transport (`smtp` or `resend`).
  */
 export function createEmailDeliveryWorker(
   options: CreateEmailWorkerOptions,
 ): Worker<EmailDeliveryJobPayload> {
+  const provider = options.emailProvider ?? (process.env.EMAIL_PROVIDER as "smtp" | "resend" | undefined) ?? "smtp";
   const host = options.mailpitHost ?? process.env.MAILPIT_HOST ?? "127.0.0.1";
   const port = options.mailpitPort ?? (Number(process.env.MAILPIT_SMTP_PORT) || 1025);
   const emailFrom = options.emailFrom ?? process.env.EMAIL_FROM ?? "noreply@empulz.local";
 
-  const transport: EmailMailTransport =
-    options.transport ??
-    nodemailer.createTransport({
+  let transport: EmailMailTransport;
+  if (options.transport) {
+    transport = options.transport;
+  } else if (provider === "resend") {
+    const apiKey = options.resendApiKey ?? process.env.RESEND_API_KEY;
+    if (!apiKey) {
+      throw new Error("RESEND_API_KEY is required when EMAIL_PROVIDER=resend");
+    }
+    transport = createResendEmailTransport({
+      apiKey,
+      fetchImpl: options.fetchImpl,
+    });
+  } else {
+    transport = nodemailer.createTransport({
       host,
       port,
       secure: false,
     });
+  }
 
   const worker = new Worker<EmailDeliveryJobPayload>(
     EMAIL_DELIVERY_QUEUE_NAME,

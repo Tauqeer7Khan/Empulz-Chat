@@ -96,6 +96,25 @@ describe("serverEnvSchema", () => {
     expect(envCustom.REDIS_STARTUP_TIMEOUT_MS).toBe(5000);
   });
 
+  it("requires RESEND_API_KEY when EMAIL_PROVIDER=resend and parses S3_FORCE_PATH_STYLE", () => {
+    const defaultEnv = parseEnv(serverEnvSchema, validEnv);
+    expect(defaultEnv.EMAIL_PROVIDER).toBe("smtp");
+    expect(defaultEnv.S3_FORCE_PATH_STYLE).toBe(false);
+
+    expect(() =>
+      parseEnv(serverEnvSchema, { ...validEnv, EMAIL_PROVIDER: "resend" }),
+    ).toThrow(/RESEND_API_KEY/);
+
+    const resendEnv = parseEnv(serverEnvSchema, {
+      ...validEnv,
+      EMAIL_PROVIDER: "resend",
+      RESEND_API_KEY: "re_test_key_placeholder",
+      S3_FORCE_PATH_STYLE: "true",
+    });
+    expect(resendEnv.EMAIL_PROVIDER).toBe("resend");
+    expect(resendEnv.S3_FORCE_PATH_STYLE).toBe(true);
+  });
+
   it("rejects empty JWT secrets with a clear message", () => {
     expect(() => parseEnv(serverEnvSchema, { ...validEnv, JWT_ACCESS_SECRET: "" })).toThrow(
       /must not be empty/,

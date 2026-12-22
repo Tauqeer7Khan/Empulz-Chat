@@ -135,6 +135,11 @@ export const serverEnvSchema = z
       (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
       z.coerce.number().int().min(1).max(65535).optional(),
     ),
+    EMAIL_PROVIDER: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.enum(["smtp", "resend"]).default("smtp"),
+    ),
+    RESEND_API_KEY: optionalNonEmptyString,
     EMAIL_FROM: optionalNonEmptyString,
     VAPID_PUBLIC_KEY: optionalNonEmptyString,
     VAPID_PRIVATE_KEY: optionalNonEmptyString,
@@ -158,6 +163,7 @@ export const serverEnvSchema = z
     S3_BUCKET: optionalNonEmptyString,
     S3_ACCESS_KEY_ID: optionalNonEmptyString,
     S3_SECRET_ACCESS_KEY: optionalNonEmptyString,
+    S3_FORCE_PATH_STYLE: booleanFlag,
     TRUST_PROXY: z.preprocess((val) => {
       if (val === undefined || val === null || val === "") return undefined;
       if (typeof val === "boolean") return val;
@@ -207,6 +213,10 @@ export const serverEnvSchema = z
       path: ["VAPID_PUBLIC_KEY"],
     },
   )
+  .refine((data) => data.EMAIL_PROVIDER !== "resend" || Boolean(data.RESEND_API_KEY), {
+    message: "RESEND_API_KEY is required when EMAIL_PROVIDER=resend",
+    path: ["RESEND_API_KEY"],
+  })
   .refine((data) => data.JWT_ACCESS_SECRET !== data.JWT_REFRESH_SECRET, {
     message: "JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must differ from each other",
     path: ["JWT_REFRESH_SECRET"],

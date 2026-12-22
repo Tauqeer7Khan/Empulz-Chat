@@ -5,8 +5,23 @@ import { buildApp } from "./app.js";
 import { createValkeyClient } from "./realtime/valkey.js";
 import { createMemoryValkeyClient } from "./realtime/memory-valkey.js";
 
+export function warnIfEphemeralLocalStorage(
+  config: { NODE_ENV: string; STORAGE_DRIVER?: string },
+  warn: (msg: string) => void = (msg) => {
+    // eslint-disable-next-line no-console
+    console.warn(msg);
+  },
+): void {
+  if (config.NODE_ENV === "production" && (config.STORAGE_DRIVER ?? "local") === "local") {
+    warn(
+      "WARNING: STORAGE_DRIVER=local in production stores uploads on an ephemeral local filesystem (restarts on Railway/Render will lose files). Configure STORAGE_DRIVER=s3.",
+    );
+  }
+}
+
 export async function startServer() {
   const config = getConfig();
+  warnIfEphemeralLocalStorage(config);
 
   const db = new pg.Pool({
     connectionString: config.DATABASE_URL,
