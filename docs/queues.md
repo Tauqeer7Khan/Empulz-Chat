@@ -2,6 +2,8 @@
 
 All queues cap the BullMQ events stream at `maxLen: 1000` (`BULLMQ_QUEUE_STREAMS_OPTIONS` in `packages/shared/src/queues/retention.ts`) for Redis/Valkey `maxmemory-policy noeviction`.
 
+`GOOGLE_CALENDAR_SYNC_INACTIVE_DAYS` defaults to `0` (disabled, no behavior change). When set to `1` or higher, `syncMemberGoogleCalendar` skips the Google FreeBusy API call for members whose latest `sessions.last_seen_at` is older than that many days.
+
 | Queue Name | Schedule / Trigger | Completed Retention | Failed Retention | Owner File |
 |---|---|---|---|---|
 | `google-calendar-sync` | Every `GOOGLE_CALENDAR_SYNC_INTERVAL_MS` (default `600000` ms, min `60000` ms) per `(workspaceId, userId)` + immediate trigger | `true` | `{ count: 100, age: 604800 }` | `apps/api/src/integrations/google-sync.ts`, `apps/worker/src/worker.ts` |
