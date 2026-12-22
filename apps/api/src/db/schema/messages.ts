@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  index,
   pgTable,
   uuid,
   text,
@@ -63,6 +64,7 @@ export const messages = pgTable(
       table.authorId,
       table.clientMsgId,
     ),
+    index("idx_messages_workspace_created_at").on(table.workspaceId, table.createdAt),
     foreignKey({
       columns: [table.channelId, table.workspaceId],
       foreignColumns: [channels.id, channels.workspaceId],

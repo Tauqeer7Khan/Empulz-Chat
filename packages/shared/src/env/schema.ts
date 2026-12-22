@@ -136,7 +136,7 @@ export const serverEnvSchema = z
     ),
     GOOGLE_CALENDAR_SYNC_INACTIVE_DAYS: z.preprocess(
       (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
-      z.coerce.number().int().min(1).max(365).optional().default(7),
+      z.coerce.number().int().min(0).max(365).optional().default(0),
     ),
     MAILPIT_HOST: optionalNonEmptyString,
     MAILPIT_SMTP_PORT: z.preprocess(

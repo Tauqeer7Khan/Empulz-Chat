@@ -4,7 +4,7 @@ All queues cap the BullMQ events stream at `maxLen: 1000` (`BULLMQ_QUEUE_STREAMS
 
 | Queue Name | Schedule / Trigger | Completed Retention | Failed Retention | Owner File |
 |---|---|---|---|---|
-| `google-calendar-sync` | Every `120000` ms per `(workspaceId, userId)` + immediate trigger | `true` | `{ count: 100, age: 604800 }` | `apps/api/src/integrations/google-sync.ts`, `apps/worker/src/worker.ts` |
+| `google-calendar-sync` | Every `GOOGLE_CALENDAR_SYNC_INTERVAL_MS` (default `600000` ms, min `60000` ms) per `(workspaceId, userId)` + immediate trigger | `true` | `{ count: 100, age: 604800 }` | `apps/api/src/integrations/google-sync.ts`, `apps/worker/src/worker.ts` |
 | `calendar_early_reminders` | `* * * * *` | `true` | `{ count: 100, age: 604800 }` | `apps/worker/src/calendar-reminder-worker.ts` |
 | `calendar_daily_digest` | `*/15 * * * *` | `true` | `{ count: 100, age: 604800 }` | `apps/worker/src/calendar-digest-worker.ts` |
 | `purge_deleted_accounts` | `0 2 * * *` | `{ count: 30 }` | `{ count: 200, age: 2592000 }` | `apps/worker/src/account-purge-worker.ts` |

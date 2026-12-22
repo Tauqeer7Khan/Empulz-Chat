@@ -126,5 +126,43 @@ describe("google-calendar-sync scheduler retention", () => {
 
     expect(outcome).toEqual({ action: "skipped", reason: "inactive" });
     expect(fetchImpl).not.toHaveBeenCalled();
+
+    // When inactiveDays is 0 (default, disabled), sessions are not queried for inactivity skip
+    const defaultClientQuery = vi.fn(async (sql: string) => {
+      if (sql.includes("FROM workspace_members")) {
+        return {
+          rows: [
+            {
+              custom_status_text: null,
+              custom_status_emoji: null,
+              custom_status_source: "manual",
+              custom_status_expires_at: null,
+              calendar_sync_enabled: true,
+            },
+          ],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 0 };
+    });
+    const defaultOutcome = await syncMemberGoogleCalendar(
+      {
+        workspaceId: "01936c00-0000-7000-8000-000000000001",
+        userId: "01936c00-0000-7000-8000-000000000002",
+      },
+      {
+        db: {
+          query: defaultClientQuery,
+          connect: vi.fn(async () => ({ query: defaultClientQuery, release: vi.fn() })),
+        } as unknown as Parameters<typeof syncMemberGoogleCalendar>[1]["db"],
+        valkey: { ping: async () => "PONG", publish: async () => 1 },
+        now: () => nowMs,
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+      },
+    );
+    expect(defaultOutcome).toEqual({ action: "skipped" });
+    expect(defaultClientQuery.mock.calls.some(([sql]) => String(sql).includes("FROM sessions"))).toBe(
+      false,
+    );
   });
 });

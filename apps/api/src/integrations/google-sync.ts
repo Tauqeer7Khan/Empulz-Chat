@@ -20,7 +20,7 @@ const CALENDAR_STATUS_TEXT = "In a meeting";
 const CALENDAR_STATUS_EMOJI = "📅";
 const FREEBUSY_WINDOW_MS = 15 * 60 * 1000;
 const DEFAULT_CALENDAR_SYNC_REPEAT_EVERY_MS = 600_000;
-const DEFAULT_CALENDAR_SYNC_INACTIVE_DAYS = 7;
+const DEFAULT_CALENDAR_SYNC_INACTIVE_DAYS = 0;
 
 export interface CalendarSyncLogger extends EventLogger {
   warn?: (obj: unknown, msg: string) => void;
@@ -150,16 +150,18 @@ export async function syncMemberGoogleCalendar(
     }
 
     const inactiveDays = deps.inactiveDays ?? DEFAULT_CALENDAR_SYNC_INACTIVE_DAYS;
-    const sessionRes = await client.query<{ last_seen_at: Date | string | null }>(
-      `SELECT MAX(last_seen_at) AS last_seen_at FROM sessions WHERE user_id = $1`,
-      [userId],
-    );
-    const rawLastSeen = sessionRes.rows[0]?.last_seen_at;
-    if (rawLastSeen) {
-      const lastSeenMs =
-        rawLastSeen instanceof Date ? rawLastSeen.getTime() : Date.parse(String(rawLastSeen));
-      if (!Number.isNaN(lastSeenMs) && nowMs - lastSeenMs > inactiveDays * 86_400_000) {
-        return { kind: "inactive" as const };
+    if (inactiveDays > 0) {
+      const sessionRes = await client.query<{ last_seen_at: Date | string | null }>(
+        `SELECT MAX(last_seen_at) AS last_seen_at FROM sessions WHERE user_id = $1`,
+        [userId],
+      );
+      const rawLastSeen = sessionRes.rows[0]?.last_seen_at;
+      if (rawLastSeen) {
+        const lastSeenMs =
+          rawLastSeen instanceof Date ? rawLastSeen.getTime() : Date.parse(String(rawLastSeen));
+        if (!Number.isNaN(lastSeenMs) && nowMs - lastSeenMs > inactiveDays * 86_400_000) {
+          return { kind: "inactive" as const };
+        }
       }
     }
 

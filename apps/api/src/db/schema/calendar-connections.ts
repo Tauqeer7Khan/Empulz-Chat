@@ -1,4 +1,5 @@
-import { boolean, integer, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, index, integer, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { users } from "./users.js";
 import { workspaces } from "./workspaces.js";
 
@@ -27,6 +28,9 @@ export const userCalendarConnections = pgTable(
   },
   (table) => [
     unique("user_calendar_connections_user_email_unique").on(table.userId, table.googleEmail),
+    index("idx_user_calendar_connections_digest_enabled")
+      .on(table.userId)
+      .where(sql`daily_digest_enabled = true`),
   ],
 );
 
