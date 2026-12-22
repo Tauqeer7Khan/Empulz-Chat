@@ -1,6 +1,7 @@
 import { Queue, Worker } from "bullmq";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
+import { BULLMQ_QUEUE_STREAMS_OPTIONS, HIGH_FREQUENCY_JOB_RETENTION } from "@empulz/shared";
 import { processCalendarEarlyReminders } from "@empulz/api/integrations";
 import {
   BULLMQ_LOW_OVERHEAD_WORKER_OPTIONS,
@@ -20,12 +21,20 @@ export interface CreateCalendarReminderWorkerOptions {
 }
 
 export async function registerCalendarReminderCron(connection: Redis): Promise<Queue> {
-  const queue = new Queue(CALENDAR_EARLY_REMINDERS_QUEUE_NAME, { connection });
+  const queue = new Queue(CALENDAR_EARLY_REMINDERS_QUEUE_NAME, {
+    connection,
+    defaultJobOptions: { ...HIGH_FREQUENCY_JOB_RETENTION },
+    streams: BULLMQ_QUEUE_STREAMS_OPTIONS,
+  });
   attachQueueErrorHandler(queue, CALENDAR_EARLY_REMINDERS_QUEUE_NAME);
   await queue.upsertJobScheduler(
     "calendar-early-reminders-cron",
     { pattern: "* * * * *" },
-    { name: CALENDAR_EARLY_REMINDERS_QUEUE_NAME, data: {} },
+    {
+      name: CALENDAR_EARLY_REMINDERS_QUEUE_NAME,
+      data: {},
+      opts: { ...HIGH_FREQUENCY_JOB_RETENTION },
+    },
   );
   return queue;
 }

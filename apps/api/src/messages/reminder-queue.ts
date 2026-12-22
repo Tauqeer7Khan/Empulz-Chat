@@ -1,5 +1,9 @@
 import { Queue, type JobsOptions } from "bullmq";
-import { MESSAGE_REMINDER_QUEUE_NAME, type MessageReminderJobPayload } from "@empulz/shared";
+import {
+  BULLMQ_QUEUE_STREAMS_OPTIONS,
+  MESSAGE_REMINDER_QUEUE_NAME,
+  type MessageReminderJobPayload,
+} from "@empulz/shared";
 import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
 
 export const DEFAULT_REMINDER_JOB_OPTIONS: JobsOptions = {
@@ -26,6 +30,7 @@ export function createBullMqReminderDispatcher(valkeyUrl: string): ReminderDispa
 
   const queue = new Queue<MessageReminderJobPayload>(MESSAGE_REMINDER_QUEUE_NAME, {
     connection,
+    streams: BULLMQ_QUEUE_STREAMS_OPTIONS,
     defaultJobOptions: DEFAULT_REMINDER_JOB_OPTIONS,
   });
   attachQueueErrorHandler(queue, MESSAGE_REMINDER_QUEUE_NAME);

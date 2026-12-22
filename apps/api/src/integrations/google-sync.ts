@@ -2,7 +2,9 @@ import { Queue } from "bullmq";
 import type { Pool } from "pg";
 import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
 import {
+  BULLMQ_QUEUE_STREAMS_OPTIONS,
   GOOGLE_CALENDAR_SYNC_QUEUE_NAME,
+  HIGH_FREQUENCY_JOB_RETENTION,
   googleCalendarSyncJobSchema,
   type GoogleCalendarSyncJobPayload,
 } from "@empulz/shared";
@@ -52,11 +54,11 @@ export function createBullMqCalendarSyncScheduler(valkeyUrl: string): CalendarSy
 
   const queue = new Queue<GoogleCalendarSyncJobPayload>(GOOGLE_CALENDAR_SYNC_QUEUE_NAME, {
     connection,
+    streams: BULLMQ_QUEUE_STREAMS_OPTIONS,
     defaultJobOptions: {
       attempts: 2,
       backoff: { type: "exponential", delay: 2_000 },
-      removeOnComplete: true,
-      removeOnFail: 100,
+      ...HIGH_FREQUENCY_JOB_RETENTION,
     },
   });
   attachQueueErrorHandler(queue, GOOGLE_CALENDAR_SYNC_QUEUE_NAME);
@@ -73,6 +75,7 @@ export function createBullMqCalendarSyncScheduler(valkeyUrl: string): CalendarSy
         {
           name: GOOGLE_CALENDAR_SYNC_QUEUE_NAME,
           data: { workspaceId, userId },
+          opts: { ...HIGH_FREQUENCY_JOB_RETENTION },
         },
       );
     },

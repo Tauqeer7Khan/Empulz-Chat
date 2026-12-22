@@ -1,5 +1,9 @@
 import { Queue, type JobsOptions } from "bullmq";
-import { DATA_EXPORT_QUEUE_NAME, type DataExportJobPayload } from "@empulz/shared";
+import {
+  BULLMQ_QUEUE_STREAMS_OPTIONS,
+  DATA_EXPORT_QUEUE_NAME,
+  type DataExportJobPayload,
+} from "@empulz/shared";
 import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
 
 export const DEFAULT_DATA_EXPORT_JOB_OPTIONS: JobsOptions = {
@@ -25,6 +29,7 @@ export function createBullMqDataExportDispatcher(valkeyUrl: string): DataExportD
 
   const queue = new Queue<DataExportJobPayload>(DATA_EXPORT_QUEUE_NAME, {
     connection,
+    streams: BULLMQ_QUEUE_STREAMS_OPTIONS,
     defaultJobOptions: DEFAULT_DATA_EXPORT_JOB_OPTIONS,
   });
   attachQueueErrorHandler(queue, DATA_EXPORT_QUEUE_NAME);

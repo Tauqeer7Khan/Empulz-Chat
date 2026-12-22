@@ -1,4 +1,5 @@
 import { Queue, type JobsOptions } from "bullmq";
+import { BULLMQ_QUEUE_STREAMS_OPTIONS } from "@empulz/shared";
 import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
 import { IMPORTER_QUEUE_NAME } from "./import-service.js";
 
@@ -30,6 +31,7 @@ export function createBullMqImporterDispatcher(valkeyUrl: string): ImporterDispa
 
   const queue = new Queue<ImporterJobPayload>(IMPORTER_QUEUE_NAME, {
     connection,
+    streams: BULLMQ_QUEUE_STREAMS_OPTIONS,
     defaultJobOptions: DEFAULT_IMPORTER_JOB_OPTIONS,
   });
   attachQueueErrorHandler(queue, IMPORTER_QUEUE_NAME);

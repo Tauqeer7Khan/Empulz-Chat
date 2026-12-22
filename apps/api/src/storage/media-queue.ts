@@ -1,5 +1,9 @@
 import { Queue, type JobsOptions } from "bullmq";
-import { MEDIA_PROCESSING_QUEUE_NAME, type MediaProcessingJobPayload } from "@empulz/shared";
+import {
+  BULLMQ_QUEUE_STREAMS_OPTIONS,
+  MEDIA_PROCESSING_QUEUE_NAME,
+  type MediaProcessingJobPayload,
+} from "@empulz/shared";
 import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
 
 export const DEFAULT_MEDIA_JOB_OPTIONS: JobsOptions = {
@@ -25,6 +29,7 @@ export function createBullMqMediaDispatcher(valkeyUrl: string): MediaDispatcher 
 
   const queue = new Queue<MediaProcessingJobPayload>(MEDIA_PROCESSING_QUEUE_NAME, {
     connection,
+    streams: BULLMQ_QUEUE_STREAMS_OPTIONS,
     defaultJobOptions: DEFAULT_MEDIA_JOB_OPTIONS,
   });
   attachQueueErrorHandler(queue, MEDIA_PROCESSING_QUEUE_NAME);

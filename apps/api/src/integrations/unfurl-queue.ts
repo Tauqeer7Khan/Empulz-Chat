@@ -1,6 +1,7 @@
 import { Queue, type JobsOptions } from "bullmq";
 import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
 import {
+  BULLMQ_QUEUE_STREAMS_OPTIONS,
   GDRIVE_UNFURL_QUEUE_NAME,
   GENERIC_UNFURL_QUEUE_NAME,
   GITHUB_UNFURL_QUEUE_NAME,
@@ -34,18 +35,21 @@ export function createBullMqUnfurlDispatcher(valkeyUrl: string): UnfurlDispatche
 
   const githubQueue = new Queue<GitHubUnfurlJobPayload>(GITHUB_UNFURL_QUEUE_NAME, {
     connection,
+    streams: BULLMQ_QUEUE_STREAMS_OPTIONS,
     defaultJobOptions: DEFAULT_UNFURL_JOB_OPTIONS,
   });
   attachQueueErrorHandler(githubQueue, GITHUB_UNFURL_QUEUE_NAME);
 
   const gdriveQueue = new Queue<GDriveUnfurlJobPayload>(GDRIVE_UNFURL_QUEUE_NAME, {
     connection,
+    streams: BULLMQ_QUEUE_STREAMS_OPTIONS,
     defaultJobOptions: DEFAULT_UNFURL_JOB_OPTIONS,
   });
   attachQueueErrorHandler(gdriveQueue, GDRIVE_UNFURL_QUEUE_NAME);
 
   const genericQueue = new Queue<GenericUnfurlJobPayload>(GENERIC_UNFURL_QUEUE_NAME, {
     connection,
+    streams: BULLMQ_QUEUE_STREAMS_OPTIONS,
     defaultJobOptions: DEFAULT_UNFURL_JOB_OPTIONS,
   });
   attachQueueErrorHandler(genericQueue, GENERIC_UNFURL_QUEUE_NAME);

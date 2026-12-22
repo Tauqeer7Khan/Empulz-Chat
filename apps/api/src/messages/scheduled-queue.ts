@@ -1,5 +1,9 @@
 import { Queue } from "bullmq";
-import { SCHEDULED_MESSAGE_QUEUE_NAME, type ScheduledMessageJobPayload } from "@empulz/shared";
+import {
+  BULLMQ_QUEUE_STREAMS_OPTIONS,
+  SCHEDULED_MESSAGE_QUEUE_NAME,
+  type ScheduledMessageJobPayload,
+} from "@empulz/shared";
 import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
 
 export interface ScheduledMessageDispatcher {
@@ -15,6 +19,13 @@ export function createBullMqScheduledMessageDispatcher(
 
   const queue = new Queue<ScheduledMessageJobPayload>(SCHEDULED_MESSAGE_QUEUE_NAME, {
     connection,
+    streams: BULLMQ_QUEUE_STREAMS_OPTIONS,
+    defaultJobOptions: {
+      attempts: 3,
+      backoff: { type: "exponential", delay: 2000 },
+      removeOnComplete: true,
+      removeOnFail: 20,
+    },
   });
   attachQueueErrorHandler(queue, SCHEDULED_MESSAGE_QUEUE_NAME);
 

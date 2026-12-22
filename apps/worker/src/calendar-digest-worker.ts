@@ -1,6 +1,7 @@
 import { Queue, Worker } from "bullmq";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
+import { BULLMQ_QUEUE_STREAMS_OPTIONS, HIGH_FREQUENCY_JOB_RETENTION } from "@empulz/shared";
 import { processCalendarDailyDigests } from "@empulz/api/integrations";
 import {
   BULLMQ_LOW_OVERHEAD_WORKER_OPTIONS,
@@ -20,12 +21,20 @@ export interface CreateCalendarDigestWorkerOptions {
 }
 
 export async function registerCalendarDigestCron(connection: Redis): Promise<Queue> {
-  const queue = new Queue(CALENDAR_DAILY_DIGEST_QUEUE_NAME, { connection });
+  const queue = new Queue(CALENDAR_DAILY_DIGEST_QUEUE_NAME, {
+    connection,
+    defaultJobOptions: { ...HIGH_FREQUENCY_JOB_RETENTION },
+    streams: BULLMQ_QUEUE_STREAMS_OPTIONS,
+  });
   attachQueueErrorHandler(queue, CALENDAR_DAILY_DIGEST_QUEUE_NAME);
   await queue.upsertJobScheduler(
     "calendar-daily-digest-cron",
     { pattern: "*/15 * * * *" },
-    { name: CALENDAR_DAILY_DIGEST_QUEUE_NAME, data: {} },
+    {
+      name: CALENDAR_DAILY_DIGEST_QUEUE_NAME,
+      data: {},
+      opts: { ...HIGH_FREQUENCY_JOB_RETENTION },
+    },
   );
   return queue;
 }
