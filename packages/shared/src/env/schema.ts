@@ -95,6 +95,7 @@ export const serverEnvSchema = z
     DATABASE_URL: postgresUrl,
     DATABASE_MIGRATION_URL: postgresUrl,
     VALKEY_URL: valkeyUrl.optional().default("redis://localhost:6379"),
+    USE_MEMORY_VALKEY: booleanFlag,
     AUTO_VERIFY_EMAIL: booleanFlag,
     LOGIN_DEMO_ENABLED: booleanFlag, // LOGIN-DEMO (removable)
     LOGIN_DEMO_ALLOW_PRODUCTION: booleanFlag, // LOGIN-DEMO (removable)

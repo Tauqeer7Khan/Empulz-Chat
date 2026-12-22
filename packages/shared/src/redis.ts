@@ -5,6 +5,7 @@ export interface RedisTlsOptions {
 export interface RedisConnectionOptionsInput {
   maxRetriesPerRequest?: number | null;
   enableReadyCheck?: boolean;
+  enableOfflineQueue?: boolean;
   lazyConnect?: boolean;
   retryStrategy?: (times: number) => number;
 }
@@ -42,6 +43,24 @@ export function buildBullMqRedisOptions<T extends object = RedisConnectionOption
   return buildRedisConnectionOptions(url, {
     maxRetriesPerRequest: null,
     enableReadyCheck: true,
+    lazyConnect: false,
+    retryStrategy: (times: number) => Math.min(times * 500, 15_000),
+    ...overrides,
+  });
+}
+
+/**
+ * Builds fail-fast BullMQ Queue (producer) ioredis options:
+ * disables the offline queue and bounds per-request retries.
+ */
+export function buildBullMqProducerRedisOptions<T extends object = RedisConnectionOptionsInput>(
+  url: string,
+  overrides: T = {} as T,
+): RedisConnectionOptions & T {
+  return buildRedisConnectionOptions(url, {
+    maxRetriesPerRequest: 3,
+    enableReadyCheck: true,
+    enableOfflineQueue: false,
     lazyConnect: false,
     retryStrategy: (times: number) => Math.min(times * 500, 15_000),
     ...overrides,

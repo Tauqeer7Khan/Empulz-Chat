@@ -71,6 +71,14 @@ describe("serverEnvSchema", () => {
     expect(envOne.AUTO_VERIFY_EMAIL).toBe(true);
   });
 
+  it("defaults USE_MEMORY_VALKEY to false and coerces truthy strings", () => {
+    const envDefault = parseEnv(serverEnvSchema, validEnv);
+    expect(envDefault.USE_MEMORY_VALKEY).toBe(false);
+
+    expect(parseEnv(serverEnvSchema, { ...validEnv, USE_MEMORY_VALKEY: "true" }).USE_MEMORY_VALKEY).toBe(true);
+    expect(parseEnv(serverEnvSchema, { ...validEnv, USE_MEMORY_VALKEY: "1" }).USE_MEMORY_VALKEY).toBe(true);
+  });
+
   it("rejects empty JWT secrets with a clear message", () => {
     expect(() => parseEnv(serverEnvSchema, { ...validEnv, JWT_ACCESS_SECRET: "" })).toThrow(
       /must not be empty/,

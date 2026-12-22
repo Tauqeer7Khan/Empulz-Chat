@@ -1,6 +1,6 @@
 import { Queue, type JobsOptions } from "bullmq";
 import { EMAIL_DELIVERY_QUEUE_NAME, type EmailDeliveryJobPayload } from "@empulz/shared";
-import { createBullMqValkeyClient } from "../realtime/valkey.js";
+import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
 
 export const DEFAULT_EMAIL_JOB_OPTIONS: JobsOptions = {
   attempts: 3,
@@ -27,6 +27,7 @@ export function createBullMqEmailDispatcher(valkeyUrl: string): EmailDispatcher 
     connection,
     defaultJobOptions: DEFAULT_EMAIL_JOB_OPTIONS,
   });
+  attachQueueErrorHandler(queue, EMAIL_DELIVERY_QUEUE_NAME);
 
   return {
     async enqueue(payload: EmailDeliveryJobPayload): Promise<void> {

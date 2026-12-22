@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { getConfig } from "./config.js";
 import { buildApp } from "./app.js";
-// import { createValkeyClient } from "./realtime/valkey.js";
+import { createValkeyClient } from "./realtime/valkey.js";
 import { createMemoryValkeyClient } from "./realtime/memory-valkey.js";
 
 export async function startServer() {
@@ -13,12 +13,18 @@ export async function startServer() {
     max: 20,
   });
 
-  // Redis/Valkey disabled (using in-memory shim)
-  // const valkey = createValkeyClient(config.VALKEY_URL);
-  const valkey = createMemoryValkeyClient();
-  valkey.on("error", (err) => {
+  const valkey = config.USE_MEMORY_VALKEY
+    ? (() => {
+        // eslint-disable-next-line no-console
+        console.warn(
+          "WARNING: Using in-memory Valkey: queues, cross-process pub/sub and shared rate limits are disabled",
+        );
+        return createMemoryValkeyClient();
+      })()
+    : createValkeyClient(config.VALKEY_URL);
+  valkey.on("error", (err: Error & { code?: string }) => {
     // eslint-disable-next-line no-console
-    console.error("API Valkey connection error:", err);
+    console.error("API Valkey connection error:", { message: err.message, code: err.code });
   });
 
   const app = await buildApp({ db, valkey, config });

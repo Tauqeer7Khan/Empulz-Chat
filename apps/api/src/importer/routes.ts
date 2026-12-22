@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import multipart from "@fastify/multipart";
-import { Queue } from "bullmq";
 import type { FastifyPluginAsync } from "fastify";
 import type { Redis } from "ioredis";
 import type { Pool } from "pg";
@@ -9,10 +8,9 @@ import type { AppDependencies } from "../app.js";
 import { createRequireAuth } from "../auth/middleware.js";
 import { createRequireWorkspaceMember, requireRole } from "../authz/index.js";
 import { openApiDoc, workspaceIdParamSchema } from "../openapi.js";
-import { createBullMqValkeyClient } from "../realtime/valkey.js";
 import { withTenantContext } from "../security/rls-context.js";
 import { createSafeStorageKey, createStorageService } from "../storage/storage-service.js";
-import { IMPORTER_QUEUE_NAME, jobRowToDto, type ImportJobRow } from "./import-service.js";
+import { jobRowToDto, type ImportJobRow } from "./import-service.js";
 
 const sourceTypeSchema = z.enum(["slack", "pumble"]);
 
@@ -42,37 +40,6 @@ export const importerRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asy
     },
   });
 
-  let queueConn: ReturnType<typeof createBullMqValkeyClient> | null = null;
-  let importQueue: Queue | null = null;
-
-  function getImportQueue(): Queue | null {
-    if (!config.VALKEY_URL) return null;
-    if (!importQueue) {
-      queueConn = createBullMqValkeyClient(config.VALKEY_URL);
-      importQueue = new Queue(IMPORTER_QUEUE_NAME, {
-        connection: queueConn,
-        defaultJobOptions: {
-          attempts: 2,
-          backoff: { type: "exponential", delay: 2_000 },
-          removeOnComplete: true,
-          removeOnFail: 50,
-        },
-      });
-    }
-    return importQueue;
-  }
-
-  fastify.addHook("onClose", async () => {
-    if (importQueue) {
-      await importQueue.close();
-      importQueue = null;
-    }
-    if (queueConn) {
-      await queueConn.quit();
-      queueConn = null;
-    }
-  });
-
   const requireAuth = createRequireAuth(db, config.JWT_ACCESS_SECRET);
   const requireWorkspaceMember = createRequireWorkspaceMember(pool);
 
@@ -91,6 +58,16 @@ export const importerRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asy
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const principal = request.principal!;
+
+      if (!deps.importerDispatcher) {
+        return reply.status(503).send({
+          error: {
+            code: "SERVICE_UNAVAILABLE",
+            message: "Workspace importer queue is unavailable",
+            requestId: request.id,
+          },
+        });
+      }
 
       let sourceType: "slack" | "pumble" = "slack";
       let fileStorageKey = "";
@@ -176,14 +153,7 @@ export const importerRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asy
       await valkey.set(`importer:job_ws:${jobRow.id}`, workspaceId, "EX", 86_400);
 
       try {
-        const queue = getImportQueue();
-        if (queue) {
-          await queue.add(
-            IMPORTER_QUEUE_NAME,
-            { jobId: jobRow.id, workspaceId },
-            { jobId: `ws-import-${jobRow.id}` },
-          );
-        }
+        await deps.importerDispatcher.enqueue({ jobId: jobRow.id, workspaceId });
       } catch (err) {
         request.log.warn({ err, jobId: jobRow.id }, "Failed to enqueue workspace import job");
       }
@@ -207,6 +177,16 @@ export const importerRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asy
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const principal = request.principal!;
+
+      if (!deps.importerDispatcher) {
+        return reply.status(503).send({
+          error: {
+            code: "SERVICE_UNAVAILABLE",
+            message: "Workspace importer queue is unavailable",
+            requestId: request.id,
+          },
+        });
+      }
 
       const jobs = await withTenantContext(
         pool,
@@ -242,6 +222,16 @@ export const importerRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = asy
     async (request, reply) => {
       const { workspaceId } = request.membership!;
       const principal = request.principal!;
+
+      if (!deps.importerDispatcher) {
+        return reply.status(503).send({
+          error: {
+            code: "SERVICE_UNAVAILABLE",
+            message: "Workspace importer queue is unavailable",
+            requestId: request.id,
+          },
+        });
+      }
       const { jobId } = importJobIdParamSchema.parse(request.params);
 
       const job = await withTenantContext(

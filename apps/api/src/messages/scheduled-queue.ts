@@ -1,6 +1,6 @@
 import { Queue } from "bullmq";
 import { SCHEDULED_MESSAGE_QUEUE_NAME, type ScheduledMessageJobPayload } from "@empulz/shared";
-import { createBullMqValkeyClient } from "../realtime/valkey.js";
+import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
 
 export interface ScheduledMessageDispatcher {
   enqueue(payload: ScheduledMessageJobPayload, delayMs: number): Promise<void>;
@@ -16,6 +16,7 @@ export function createBullMqScheduledMessageDispatcher(
   const queue = new Queue<ScheduledMessageJobPayload>(SCHEDULED_MESSAGE_QUEUE_NAME, {
     connection,
   });
+  attachQueueErrorHandler(queue, SCHEDULED_MESSAGE_QUEUE_NAME);
 
   return {
     async enqueue(payload, delayMs) {

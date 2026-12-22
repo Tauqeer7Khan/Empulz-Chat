@@ -33,6 +33,7 @@ import { aiRoutes } from "./ai/routes.js";
 import { commandRoutes } from "./commands/routes.js";
 import { gifRoutes } from "./gifs/routes.js";
 import { importerRoutes } from "./importer/routes.js";
+import { createBullMqImporterDispatcher, type ImporterDispatcher } from "./importer/import-queue.js";
 import { moderationRoutes } from "./channels/moderation-routes.js";
 import { messageRoutes } from "./messages/routes.js";
 import { pollsRoutes } from "./messages/polls-routes.js";
@@ -140,10 +141,14 @@ export interface GoogleOAuthClient {
 export interface AppDependencies {
   db: DatabaseDependency;
   valkey: ValkeyDependency;
-  config: Omit<ServerEnv, "LOGIN_DEMO_ENABLED" | "LOGIN_DEMO_ALLOW_PRODUCTION"> & {
+  config: Omit<
+    ServerEnv,
+    "LOGIN_DEMO_ENABLED" | "LOGIN_DEMO_ALLOW_PRODUCTION" | "USE_MEMORY_VALKEY"
+  > & {
     // LOGIN-DEMO (removable)
     LOGIN_DEMO_ENABLED?: boolean; // LOGIN-DEMO (removable)
     LOGIN_DEMO_ALLOW_PRODUCTION?: boolean; // LOGIN-DEMO (removable)
+    USE_MEMORY_VALKEY?: boolean;
   }; // LOGIN-DEMO (removable)
   dummyVerifyPassword?: (password?: string) => Promise<void>;
   unfurlDispatcher?: UnfurlDispatcher;
@@ -160,6 +165,7 @@ export interface AppDependencies {
   mediaDispatcher?: MediaDispatcher;
   workspaceExportDispatcher?: WorkspaceExportDispatcher;
   scheduledMessageDispatcher?: ScheduledMessageDispatcher;
+  importerDispatcher?: ImporterDispatcher;
   tracer?: Tracer;
   errorReporter?: ErrorReporter;
 }
@@ -666,6 +672,10 @@ export async function buildApp(
     !deps.scheduledMessageDispatcher && hasRealValkeyClient
       ? createBullMqScheduledMessageDispatcher(deps.config.VALKEY_URL)
       : null;
+  const ownedImporterDispatcher =
+    !deps.importerDispatcher && hasRealValkeyClient
+      ? createBullMqImporterDispatcher(deps.config.VALKEY_URL)
+      : null;
   const effectiveDeps: AppDependencies = {
     ...deps,
     unfurlDispatcher: deps.unfurlDispatcher ?? ownedUnfurlDispatcher ?? undefined,
@@ -679,6 +689,7 @@ export async function buildApp(
       deps.workspaceExportDispatcher ?? ownedWorkspaceExportDispatcher ?? undefined,
     scheduledMessageDispatcher:
       deps.scheduledMessageDispatcher ?? ownedScheduledMessageDispatcher ?? undefined,
+    importerDispatcher: deps.importerDispatcher ?? ownedImporterDispatcher ?? undefined,
   };
 
   // Auth, Workspace, Channel, Message & Integration routes mounted under /api/v1
@@ -754,6 +765,7 @@ export async function buildApp(
     await ownedMediaDispatcher?.close?.();
     await ownedWorkspaceExportDispatcher?.close?.();
     await ownedScheduledMessageDispatcher?.close?.();
+    await ownedImporterDispatcher?.close?.();
   });
 
   return app;

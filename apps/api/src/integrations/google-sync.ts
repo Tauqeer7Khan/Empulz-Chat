@@ -1,6 +1,6 @@
 import { Queue } from "bullmq";
 import type { Pool } from "pg";
-import { createBullMqValkeyClient } from "../realtime/valkey.js";
+import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
 import {
   GOOGLE_CALENDAR_SYNC_QUEUE_NAME,
   googleCalendarSyncJobSchema,
@@ -59,6 +59,7 @@ export function createBullMqCalendarSyncScheduler(valkeyUrl: string): CalendarSy
       removeOnFail: 100,
     },
   });
+  attachQueueErrorHandler(queue, GOOGLE_CALENDAR_SYNC_QUEUE_NAME);
 
   function schedulerId(workspaceId: string, userId: string): string {
     return `gcal-sync-${workspaceId}-${userId}`;

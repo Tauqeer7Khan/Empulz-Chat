@@ -1,6 +1,6 @@
 import { Queue, type JobsOptions } from "bullmq";
 import { MEDIA_PROCESSING_QUEUE_NAME, type MediaProcessingJobPayload } from "@empulz/shared";
-import { createBullMqValkeyClient } from "../realtime/valkey.js";
+import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
 
 export const DEFAULT_MEDIA_JOB_OPTIONS: JobsOptions = {
   attempts: 2,
@@ -27,6 +27,7 @@ export function createBullMqMediaDispatcher(valkeyUrl: string): MediaDispatcher 
     connection,
     defaultJobOptions: DEFAULT_MEDIA_JOB_OPTIONS,
   });
+  attachQueueErrorHandler(queue, MEDIA_PROCESSING_QUEUE_NAME);
 
   return {
     async enqueue(payload: MediaProcessingJobPayload): Promise<void> {

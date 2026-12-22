@@ -1,6 +1,6 @@
 import { Queue, type JobsOptions } from "bullmq";
 import { MESSAGE_REMINDER_QUEUE_NAME, type MessageReminderJobPayload } from "@empulz/shared";
-import { createBullMqValkeyClient } from "../realtime/valkey.js";
+import { attachQueueErrorHandler, createBullMqValkeyClient } from "../realtime/valkey.js";
 
 export const DEFAULT_REMINDER_JOB_OPTIONS: JobsOptions = {
   attempts: 3,
@@ -28,6 +28,7 @@ export function createBullMqReminderDispatcher(valkeyUrl: string): ReminderDispa
     connection,
     defaultJobOptions: DEFAULT_REMINDER_JOB_OPTIONS,
   });
+  attachQueueErrorHandler(queue, MESSAGE_REMINDER_QUEUE_NAME);
 
   return {
     async enqueueDelayed(payload: MessageReminderJobPayload, delayMs: number): Promise<string> {

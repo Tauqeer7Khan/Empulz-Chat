@@ -631,15 +631,22 @@ export const workspaceRoutes: FastifyPluginAsync<{
         }
 
         const inviteUrl = `${config.WEB_ORIGIN}/invite/${rawToken}`;
-        await deps.emailDispatcher?.enqueue({
-          type: "workspace_invite",
-          email: txResult.invite.email,
-          workspaceName: txResult.workspaceName,
-          inviterName: txResult.inviterName,
-          role: txResult.invite.role,
-          token: rawToken,
-          inviteUrl,
-        });
+        try {
+          await deps.emailDispatcher?.enqueue({
+            type: "workspace_invite",
+            email: txResult.invite.email,
+            workspaceName: txResult.workspaceName,
+            inviterName: txResult.inviterName,
+            role: txResult.invite.role,
+            token: rawToken,
+            inviteUrl,
+          });
+        } catch (err) {
+          request.log.error(
+            { err, workspaceId, inviteId: txResult.invite.id },
+            "Failed to enqueue workspace invite email job",
+          );
+        }
 
         return reply.status(201).send({
           ok: true,
@@ -2017,11 +2024,31 @@ export const workspaceRoutes: FastifyPluginAsync<{
       }
 
       if (deps.workspaceExportDispatcher) {
-        await deps.workspaceExportDispatcher.enqueue({
-          exportId: created.id,
-          workspaceId,
-          requesterId: userId,
-        });
+        try {
+          await deps.workspaceExportDispatcher.enqueue({
+            exportId: created.id,
+            workspaceId,
+            requesterId: userId,
+          });
+        } catch (err) {
+          request.log.error(
+            { err, workspaceId, exportId: created.id },
+            "Failed to enqueue workspace export job",
+          );
+          await withTenantContext(pool, { workspaceId, userId }, async (_tx, client) => {
+            await client.query(
+              `UPDATE workspace_exports SET status = 'failed' WHERE id = $1`,
+              [created.id],
+            );
+          }).catch(() => undefined);
+          return reply.status(503).send({
+            error: {
+              code: "SERVICE_UNAVAILABLE",
+              message: "Workspace export queue is temporarily unavailable. Please retry.",
+              requestId: request.id,
+            },
+          });
+        }
       }
 
       return reply.status(200).send({

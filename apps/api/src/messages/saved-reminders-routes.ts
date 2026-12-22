@@ -383,15 +383,38 @@ export const savedRemindersRoutes: FastifyPluginAsync<{ deps: AppDependencies }>
 
       let bullmqJobId: string | null = null;
       if (deps.reminderDispatcher) {
-        bullmqJobId = await deps.reminderDispatcher.enqueueDelayed(
-          {
-            reminderId,
-            workspaceId,
-            userId: principal.userId,
-            messageId,
-          },
-          delayMs,
-        );
+        try {
+          bullmqJobId = await deps.reminderDispatcher.enqueueDelayed(
+            {
+              reminderId,
+              workspaceId,
+              userId: principal.userId,
+              messageId,
+            },
+            delayMs,
+          );
+        } catch (err) {
+          request.log.error(
+            { err, workspaceId, reminderId },
+            "Failed to enqueue message reminder job",
+          );
+          await withTenantContext(
+            pool,
+            { workspaceId, userId: principal.userId },
+            async (_tx, client) => {
+              await client.query(`UPDATE message_reminders SET status = 'failed' WHERE id = $1`, [
+                reminderId,
+              ]);
+            },
+          ).catch(() => undefined);
+          return reply.status(503).send({
+            error: {
+              code: "SERVICE_UNAVAILABLE",
+              message: "Reminder queue is temporarily unavailable. Please retry.",
+              requestId: request.id,
+            },
+          });
+        }
       }
 
       const updatedReminder = await withTenantContext(

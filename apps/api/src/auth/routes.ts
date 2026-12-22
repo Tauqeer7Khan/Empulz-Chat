@@ -198,13 +198,20 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
     );
 
     const verificationUrl = `${config.WEB_ORIGIN}/verify-email?token=${rawToken}`;
-    await deps.emailDispatcher?.enqueue({
-      type: "verify_email",
-      email: user.email,
-      displayName: user.displayName,
-      token: rawToken,
-      verificationUrl,
-    });
+    try {
+      await deps.emailDispatcher?.enqueue({
+        type: "verify_email",
+        email: user.email,
+        displayName: user.displayName,
+        token: rawToken,
+        verificationUrl,
+      });
+    } catch (err) {
+      fastify.log.error(
+        { err, userId: user.id },
+        "Failed to enqueue verification email job",
+      );
+    }
   }
 
   function refreshCookieOptions() {
@@ -1163,13 +1170,20 @@ export const authRoutes: FastifyPluginAsync<{ deps: AppDependencies }> = async (
         );
 
         const resetUrl = `${config.WEB_ORIGIN}/reset-password?token=${rawToken}`;
-        await deps.emailDispatcher?.enqueue({
-          type: "reset_password",
-          email: user.email,
-          displayName: user.display_name,
-          token: rawToken,
-          resetUrl,
-        });
+        try {
+          await deps.emailDispatcher?.enqueue({
+            type: "reset_password",
+            email: user.email,
+            displayName: user.display_name,
+            token: rawToken,
+            resetUrl,
+          });
+        } catch (err) {
+          request.log.error(
+            { err, userId: user.id },
+            "Failed to enqueue password reset email job",
+          );
+        }
 
         await recordAccountAuditLog(db, {
           action: "auth.password_reset_requested",

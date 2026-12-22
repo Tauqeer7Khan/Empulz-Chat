@@ -55,5 +55,15 @@ export function loadEnvIfPresent() {
 export function getConfig(overrides?: Record<string, string | undefined>): ServerEnv {
   loadEnvIfPresent();
   const source = overrides ? { ...process.env, ...overrides } : process.env;
-  return parseEnv(serverEnvSchema, source);
+  const config = parseEnv(serverEnvSchema, source);
+  if (
+    config.NODE_ENV === "production" &&
+    !config.USE_MEMORY_VALKEY &&
+    (!source.VALKEY_URL || source.VALKEY_URL.trim() === "")
+  ) {
+    throw new Error(
+      "VALKEY_URL must be explicitly set when NODE_ENV is production (unless USE_MEMORY_VALKEY=true)",
+    );
+  }
+  return config;
 }
