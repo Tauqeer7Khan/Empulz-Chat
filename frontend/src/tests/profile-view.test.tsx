@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ProfileView } from "../views/profile-view";
 import { useAuthStore } from "../stores/auth";
+import { useSkinStore } from "../stores/skin";
 
 function renderProfile() {
   const queryClient = new QueryClient({
@@ -124,5 +125,64 @@ describe("ProfileView Component", () => {
       "aria-checked",
       "true",
     );
+  });
+
+  it("uploads a profile picture and shows it instead of the initials", async () => {
+    const avatarUrl = "/api/v1/storage/files/avatars/u-profile-1?v=1";
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => ({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      json: async () => ({ sessions: [], avatarUrl }),
+    }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    renderProfile();
+    expect(screen.getByText("ON")).toBeInTheDocument();
+
+    const file = new File(["x"], "me.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Profile picture file"), { target: { files: [file] } });
+
+    await waitFor(() => expect(useAuthStore.getState().user?.avatarUrl).toBe(avatarUrl));
+    const call = fetchMock.mock.calls.find(([url]) => url.endsWith("/me/avatar"));
+    expect(call?.[1]?.body).toBe(file);
+    expect(screen.queryByText("ON")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeInTheDocument();
+  });
+
+  it("switches the site theme from its card in Appearance", () => {
+    renderProfile();
+    fireEvent.click(screen.getByRole("radio", { name: /new year theme/i }));
+    expect(useSkinStore.getState().skin).toBe("newyear");
+    fireEvent.click(screen.getByRole("radio", { name: /default theme/i }));
+    expect(useSkinStore.getState().skin).toBe("default");
+  });
+
+  it("shows only the current session until all sessions are asked for", async () => {
+    const at = "2026-12-26T09:00:00.000Z";
+    const session = (id: string, isCurrent: boolean) => ({
+      id,
+      isCurrent,
+      userAgent: null,
+      ipAddress: null,
+      createdAt: at,
+      lastActiveAt: at,
+      expiresAt: at,
+    });
+    global.fetch = vi.fn(async (url: string) =>
+      url.endsWith("/auth/sessions")
+        ? {
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            json: async () => ({ sessions: [session("old", false), session("mine", true)] }),
+          }
+        : { ok: false, status: 404, headers: new Headers(), json: async () => ({}) },
+    ) as unknown as typeof fetch;
+    renderProfile();
+
+    expect(await screen.findByTestId("session-item-mine")).toBeInTheDocument();
+    expect(screen.queryByTestId("session-item-old")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all 2 sessions" }));
+    expect(screen.getByTestId("session-item-old")).toBeInTheDocument();
   });
 });

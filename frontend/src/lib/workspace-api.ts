@@ -22,6 +22,7 @@ import type {
 } from "@empulz/shared";
 import { apiClient } from "./api-client";
 import { clearWorkspaceMessageCaches } from "./message-cache";
+import { rememberAvatars } from "../stores/avatars";
 import { queryClient } from "./query-client";
 
 export interface WorkspaceDto {
@@ -307,6 +308,7 @@ export async function listWorkspaceMembers(workspaceId: string): Promise<Workspa
   const data = await apiClient<{ members: WorkspaceMemberDto[] }>(
     `/workspaces/${workspaceId}/members`,
   );
+  rememberAvatars(data.members);
   return data.members;
 }
 

@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { NEW_YEAR_ASSETS } from "../../assets/newyear";
 import { getStoredSkin, useSkinStore, type Skin } from "../../stores/skin";
 
-const OPTIONS: ReadonlyArray<{ value: Skin; name: string; detail: string; preview: string }> = [
+export const THEME_OPTIONS: ReadonlyArray<{
+  value: Skin;
+  name: string;
+  detail: string;
+  preview: string;
+}> = [
   {
     value: "default",
     name: "Default Theme",
@@ -80,7 +85,7 @@ function ThemePickerDialog() {
 
         <fieldset className="mt-6 grid min-w-0 grid-cols-2 gap-2.5 sm:gap-6">
           <legend className="sr-only">Preferred theme</legend>
-          {OPTIONS.map((option) => {
+          {THEME_OPTIONS.map((option) => {
             const isSelected = choice === option.value;
             return (
               <label

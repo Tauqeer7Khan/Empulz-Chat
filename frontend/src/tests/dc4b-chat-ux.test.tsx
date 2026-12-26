@@ -364,7 +364,7 @@ describe("DC-4b Chat UX & Members Drawer Coverage", () => {
       });
     });
 
-    expect(screen.getByText("Bob is typing...")).toBeInTheDocument();
+    expect(screen.getByText("Bob is typing")).toBeInTheDocument();
 
     act(() => {
       handleRealtimeFrame({
@@ -375,7 +375,7 @@ describe("DC-4b Chat UX & Members Drawer Coverage", () => {
         data: { userId: "u-3" },
       });
     });
-    expect(screen.getByText("Bob and Carol are typing...")).toBeInTheDocument();
+    expect(screen.getByText("Bob and Carol are typing")).toBeInTheDocument();
 
     // Advance 4500ms -> expired
     act(() => {

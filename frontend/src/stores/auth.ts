@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { API_BASE_URL } from "../lib/env";
+import { rememberAvatars } from "./avatars";
 import { attemptTokenRefresh } from "../lib/auth-refresh";
 
 export interface AuthUser {
@@ -37,6 +38,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   sessionCheckFailed: false,
 
   setAuth: (accessToken: string, user: AuthUser) => {
+    rememberAvatars([user]);
     set({
       status: "authed",
       accessToken,
@@ -45,6 +47,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   setUser: (user: AuthUser) => {
+    rememberAvatars([user]);
     set({ user });
   },
 

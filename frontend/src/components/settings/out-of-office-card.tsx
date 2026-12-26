@@ -97,7 +97,7 @@ export function OutOfOfficeCard() {
 
   return (
     <section className={`${SETTINGS_CARD_CLASS} space-y-5`}>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <h2 className="font-display text-[17px] font-semibold text-[var(--text-primary)] flex items-center gap-2">
             <Palmtree className="h-4 w-4 text-forest" aria-hidden="true" />
@@ -172,7 +172,7 @@ export function OutOfOfficeCard() {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-4">
             <div className="space-y-1.5">
               <label
                 htmlFor="ooo-start-date"

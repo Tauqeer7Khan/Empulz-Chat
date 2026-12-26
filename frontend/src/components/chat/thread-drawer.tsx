@@ -22,6 +22,8 @@ import { getAvatarTone } from "../../lib/avatar-colors";
 import type { ChannelDto, WorkspaceMemberDto } from "../../lib/workspace-api";
 import { useAuthStore } from "../../stores/auth";
 import { FormattedBody } from "../messages/formatted-body";
+import { AvatarContent } from "../ui/avatar-content";
+import { formatShortTime } from "../messages/message-list";
 import { MessageComposer } from "../messages/message-composer";
 
 interface ThreadDrawerProps {
@@ -330,7 +332,9 @@ export function ThreadDrawer({
                 <div
                   className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 ${getAvatarTone(parentMessage.authorId)}`}
                 >
-                  {getInitials(parentMessage.author.displayName)}
+                  <AvatarContent userId={parentMessage.authorId}>
+                    {getInitials(parentMessage.author.displayName)}
+                  </AvatarContent>
                 </div>
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-baseline gap-2 flex-wrap">
@@ -384,16 +388,21 @@ export function ThreadDrawer({
                       } ${isPending ? "opacity-60" : ""}`}
                     >
                       {grouped ? (
-                        <div className="w-7 shrink-0 pt-0.5 text-right select-none">
-                          <span className="opacity-0 group-hover:opacity-100 text-[10px] text-[var(--text-muted)] tabular-nums">
-                            {formatTimestamp(reply.createdAt)}
+                        <div className="w-7 shrink-0 pt-0.5 text-center select-none">
+                          <span
+                            title={formatTimestamp(reply.createdAt)}
+                            className="text-[10px] text-[var(--text-muted)] tabular-nums whitespace-nowrap"
+                          >
+                            {formatShortTime(reply.createdAt)}
                           </span>
                         </div>
                       ) : (
                         <div
                           className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-semibold shrink-0 mt-0.5 ${getAvatarTone(reply.authorId)}`}
                         >
-                          {getInitials(reply.author.displayName)}
+                          <AvatarContent userId={reply.authorId}>
+                            {getInitials(reply.author.displayName)}
+                          </AvatarContent>
                         </div>
                       )}
 

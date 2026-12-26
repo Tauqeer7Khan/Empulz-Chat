@@ -8,6 +8,7 @@ import {
   type ActiveSessionDto,
 } from "../../lib/auth-api";
 import { formatAuthErrorMessage } from "../../lib/error-formatter";
+import { ShowAllButton } from "../settings/show-all-button";
 import { useUiStore } from "../../stores/ui";
 
 export const AUTH_SESSIONS_QUERY_KEY = ["auth", "sessions"] as const;
@@ -73,6 +74,7 @@ export function ActiveSessionsCard() {
 
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [confirmingOther, setConfirmingOther] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   const sessionsQuery = useQuery({
     queryKey: AUTH_SESSIONS_QUERY_KEY,
@@ -110,6 +112,8 @@ export function ActiveSessionsCard() {
 
   const sessions: ActiveSessionDto[] = sessionsQuery.data ?? [];
   const otherSessionsCount = sessions.filter((s) => !s.isCurrent).length;
+  const thisSession = sessions.find((s) => s.isCurrent) ?? sessions[0];
+  const shownSessions = showAll || !thisSession ? sessions : [thisSession];
 
   return (
     <section
@@ -211,8 +215,11 @@ export function ActiveSessionsCard() {
           No active sessions found.
         </p>
       ) : (
-        <ul className="space-y-2.5" data-testid="active-sessions-list">
-          {sessions.map((session) => {
+        <ul
+          className="max-h-96 space-y-2.5 overflow-y-auto pr-1"
+          data-testid="active-sessions-list"
+        >
+          {shownSessions.map((session) => {
             const { label, isMobile } = describeUserAgent(session.userAgent);
             const DeviceIcon = isMobile ? Smartphone : Laptop;
             const isRevokingThis = revokingId === session.id && revokeOneMutation.isPending;
@@ -274,6 +281,14 @@ export function ActiveSessionsCard() {
             );
           })}
         </ul>
+      )}
+
+      {sessions.length > 1 && (
+        <ShowAllButton
+          isOpen={showAll}
+          onToggle={() => setShowAll((v) => !v)}
+          label={`Show all ${sessions.length} sessions`}
+        />
       )}
     </section>
   );

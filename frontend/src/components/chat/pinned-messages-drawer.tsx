@@ -15,6 +15,7 @@ import { listPinnedMessages, unpinMessage } from "../../lib/messages-api";
 import { getAvatarTone } from "../../lib/avatar-colors";
 import type { ChannelDto, WorkspaceMemberDto } from "../../lib/workspace-api";
 import { useUiStore } from "../../stores/ui";
+import { AvatarContent } from "../ui/avatar-content";
 import { FormattedBody } from "../messages/formatted-body";
 
 interface PinnedMessagesDrawerProps {
@@ -186,7 +187,9 @@ export function PinnedMessagesDrawer({
                   <div
                     className={`w-6 h-6 rounded-full flex items-center justify-center text-[10.5px] font-semibold shrink-0 ${getAvatarTone(msg.authorId)}`}
                   >
-                    {getInitials(msg.author.displayName)}
+                    <AvatarContent userId={msg.authorId}>
+                      {getInitials(msg.author.displayName)}
+                    </AvatarContent>
                   </div>
                   <span className="text-[12.5px] font-semibold text-[var(--text-primary)] truncate">
                     {msg.author.displayName}

@@ -80,7 +80,7 @@ export function DeleteAccountCard() {
         className="rounded-[var(--radius-card)] bg-surface border border-danger/35 shadow-sm overflow-hidden"
       >
         <div className="px-4 sm:px-6 py-4 border-b border-danger/20 bg-[var(--status-danger-soft)] flex items-center gap-3">
-          <div className="h-9 w-9 rounded-lg bg-[var(--status-danger-soft)] border border-danger/30 flex items-center justify-center text-danger">
+          <div className="h-9 w-9 shrink-0 rounded-lg bg-[var(--status-danger-soft)] border border-danger/30 flex items-center justify-center text-danger">
             <AlertTriangle className="h-4 w-4" />
           </div>
           <div>
@@ -128,7 +128,7 @@ export function DeleteAccountCard() {
         >
           <div className="w-full max-w-md rounded-[var(--radius-modal)] bg-surface border border-danger/30 shadow-lg overflow-hidden">
             <div className="px-6 py-4 border-b border-[var(--border-hairline)] flex items-center gap-3">
-              <div className="h-9 w-9 rounded-lg bg-[var(--status-danger-soft)] border border-danger/30 flex items-center justify-center text-danger">
+              <div className="h-9 w-9 shrink-0 rounded-lg bg-[var(--status-danger-soft)] border border-danger/30 flex items-center justify-center text-danger">
                 <AlertTriangle className="h-4 w-4" />
               </div>
               <div>

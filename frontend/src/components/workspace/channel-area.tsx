@@ -106,6 +106,7 @@ import {
 } from "../../stores/realtime";
 import { useUiStore } from "../../stores/ui";
 import { MessageList } from "../messages/message-list";
+import { AvatarContent } from "../ui/avatar-content";
 import { MessageComposer } from "../messages/message-composer";
 
 interface ChannelAreaProps {
@@ -1075,7 +1076,7 @@ export function ChannelArea({
                           key={m.id}
                           className={`w-5 h-5 rounded-full ring-1 ring-surface text-[9.5px] font-semibold flex items-center justify-center ${getAvatarTone(m.id)}`}
                         >
-                          {getInitials(m.displayName)}
+                          <AvatarContent userId={m.id}>{getInitials(m.displayName)}</AvatarContent>
                         </span>
                       ))}
                     </span>

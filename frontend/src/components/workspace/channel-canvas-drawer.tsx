@@ -14,6 +14,7 @@ import {
   Heading1,
   Heading2,
   Italic,
+  LayoutTemplate,
   List,
   Loader2,
   RotateCcw,
@@ -31,6 +32,8 @@ import { parseMarkdownToTipTapContent, serializeTipTapToMarkdown } from "../../l
 import type { ChannelDto, WorkspaceMemberDto } from "../../lib/workspace-api";
 import { useRealtimeStore } from "../../stores/realtime";
 import { useUiStore } from "../../stores/ui";
+import { CanvasTemplatesPanel } from "./canvas-templates-panel";
+import type { CanvasTemplate } from "../../lib/canvas-templates";
 import { Button } from "../ui/button";
 
 const AUTOSAVE_DEBOUNCE_MS = 1500;
@@ -86,6 +89,7 @@ export function ChannelCanvasDrawer({
   const canEdit = !isDm && !isArchived && !isAnnouncementRestricted;
 
   const [showRevisions, setShowRevisions] = useState(false);
+  const [showTemplates, setShowTemplates] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -185,7 +189,7 @@ export function ChannelCanvasDrawer({
       attributes: {
         "aria-label": "Channel canvas editor",
         class:
-          "prose prose-sm dark:prose-invert max-w-none min-h-[260px] focus:outline-none text-[13.5px] leading-relaxed text-[var(--text-primary)] [&_h1]:text-base [&_h1]:font-bold [&_h1]:mb-2 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:mb-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:rounded-lg [&_pre]:bg-[var(--code-bg)] [&_pre]:p-2.5 [&_pre]:text-xs [&_pre]:overflow-x-auto",
+          "prose prose-sm dark:prose-invert max-w-none min-h-[260px] focus:outline-none text-[13.5px] leading-relaxed text-[var(--text-primary)] [&_h1]:text-base [&_h1]:font-bold [&_h1]:mb-2 [&_h2]:mt-3 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:mb-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:rounded-lg [&_pre]:bg-[var(--code-bg)] [&_pre]:p-2.5 [&_pre]:text-xs [&_pre]:overflow-x-auto",
       },
     },
     onFocus: () => {
@@ -328,6 +332,17 @@ export function ChannelCanvasDrawer({
     }
   };
 
+  const handleUseTemplate = (template: CanvasTemplate) => {
+    if (!editor) return;
+    const current = serializeTipTapToMarkdown(editor.getJSON()).trim();
+    // Saved by the editor's own autosave, like typed text
+    editor.commands.setContent(
+      parseMarkdownToTipTapContent(current ? `${current}\n\n${template.text}` : template.text),
+      { emitUpdate: true },
+    );
+    setShowTemplates(false);
+  };
+
   const lastEditor = updatedBy ? memberById.get(updatedBy) : undefined;
   const lastEditorName = lastEditor?.displayName ?? (updatedBy ? "Teammate" : null);
 
@@ -346,19 +361,41 @@ export function ChannelCanvasDrawer({
       }
       subtitle={`#${channel.name}`}
       headerActions={
-        <Button
-          type="button"
-          variant={showRevisions ? "primary" : "outline"}
-          size="sm"
-          data-testid="canvas-revisions-button"
-          onClick={() => setShowRevisions((prev) => !prev)}
-          className="gap-1 text-xs h-7 px-2"
-          aria-label="Revisions"
-          aria-pressed={showRevisions}
-        >
-          <Clock className="h-3.5 w-3.5" />
-          <span>Revisions</span>
-        </Button>
+        <>
+          {canEdit && (
+            <Button
+              type="button"
+              variant={showTemplates ? "primary" : "outline"}
+              size="sm"
+              disabled={!canvasQuery.data}
+              onClick={() => {
+                setShowTemplates((prev) => !prev);
+                setShowRevisions(false);
+              }}
+              className="gap-1 text-xs h-7 px-2"
+              aria-pressed={showTemplates}
+            >
+              <LayoutTemplate className="h-3.5 w-3.5" />
+              <span>Templates</span>
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant={showRevisions ? "primary" : "outline"}
+            size="sm"
+            data-testid="canvas-revisions-button"
+            onClick={() => {
+              setShowRevisions((prev) => !prev);
+              setShowTemplates(false);
+            }}
+            className="gap-1 text-xs h-7 px-2"
+            aria-label="Revisions"
+            aria-pressed={showRevisions}
+          >
+            <Clock className="h-3.5 w-3.5" />
+            <span>Revisions</span>
+          </Button>
+        </>
       }
       closeAriaLabel="Close canvas"
       onClose={onClose}
@@ -423,8 +460,13 @@ export function ChannelCanvasDrawer({
         </div>
       </div>
 
-      {/* Main Body: Editor OR Version History */}
-      {showRevisions ? (
+      {/* Main Body: Editor OR Templates OR Version History */}
+      {showTemplates && canEdit && editor ? (
+        <CanvasTemplatesPanel
+          canvasText={serializeTipTapToMarkdown(editor.getJSON()).trim()}
+          onUse={handleUseTemplate}
+        />
+      ) : showRevisions ? (
         <div
           data-testid="canvas-revisions-panel"
           className="flex-1 overflow-y-auto p-3 space-y-2.5"

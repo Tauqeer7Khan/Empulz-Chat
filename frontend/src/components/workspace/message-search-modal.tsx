@@ -18,6 +18,7 @@ import { synthesizeSearch, type SearchSynthesisDto } from "../../lib/ai-api";
 import { searchMessages } from "../../lib/messages-api";
 import type { ChannelDto, WorkspaceMemberDto } from "../../lib/workspace-api";
 import { Button } from "../ui/button";
+import { AvatarContent } from "../ui/avatar-content";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 
 interface MessageSearchModalProps {
@@ -816,7 +817,9 @@ export function MessageSearchModal({
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <div className="flex items-center gap-2 min-w-0">
                         <div className="w-6 h-6 rounded-md bg-primary text-primary-foreground text-[10px] font-semibold flex items-center justify-center shrink-0">
-                          {getInitials(item.author.displayName)}
+                          <AvatarContent userId={item.author.id}>
+                            {getInitials(item.author.displayName)}
+                          </AvatarContent>
                         </div>
                         <span className="font-semibold text-[var(--text-primary)] truncate">
                           {item.author.displayName}

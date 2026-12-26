@@ -65,7 +65,7 @@ export function PasskeysCard() {
       aria-labelledby="passkeys-heading"
       className="bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] p-4 sm:p-6 shadow-sm space-y-4"
     >
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <Fingerprint className="h-4 w-4 text-primary" />

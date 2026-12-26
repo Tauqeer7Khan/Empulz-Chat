@@ -64,6 +64,8 @@ describe("Change Password UI (Phase 1.4)", () => {
 
     renderProfile();
 
+    expect(screen.queryByLabelText(/current password/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
     const currentInput = screen.getByLabelText(/current password/i);
     const newInput = screen.getByLabelText(/^new password$/i);
     const confirmInput = screen.getByLabelText(/confirm new password/i);

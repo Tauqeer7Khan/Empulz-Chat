@@ -338,6 +338,51 @@ export async function listMessageReactors(
   return res.reactions;
 }
 
+export type SharedItemType = "all" | "photos" | "videos" | "docs" | "links";
+export type SharedItemSort = "latest" | "oldest";
+
+export interface SharedFileDto {
+  id: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
+  url: string;
+  thumbnailUrl: string | null;
+}
+
+/** A file, or the links of one message */
+export interface SharedItemDto {
+  id: string;
+  messageId: string;
+  channelId: string;
+  /** Null for a direct message */
+  channelName: string | null;
+  workspaceId: string;
+  workspaceName: string;
+  senderName: string;
+  createdAt: string;
+  links: string[];
+  file: SharedFileDto | null;
+}
+
+/** Files or links from all servers of the user, or from one of them. */
+export async function listSharedItems(options: {
+  type: SharedItemType;
+  sort: SharedItemSort;
+  mine: boolean;
+  workspaceId?: string;
+  cursor?: string;
+}): Promise<{ items: SharedItemDto[]; nextCursor: string | null }> {
+  const params = new URLSearchParams({
+    type: options.type,
+    sort: options.sort,
+    mine: String(options.mine),
+  });
+  if (options.workspaceId) params.set("workspaceId", options.workspaceId);
+  if (options.cursor) params.set("cursor", options.cursor);
+  return apiClient(`/files?${params.toString()}`);
+}
+
 export interface UnreadChannelItemDto {
   channelId: string;
   channelName: string | null;

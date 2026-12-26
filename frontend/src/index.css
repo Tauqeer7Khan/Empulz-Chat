@@ -311,6 +311,13 @@ option {
   border: 1px solid var(--glass-edge);
 }
 
+/* Frosted glass boxes of the settings page */
+.settings-cards section {
+  background: var(--glass-panel);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+}
+
 /* Small pill-shaped control or badge. */
 .glass-chip {
   background: var(--glass-chip);

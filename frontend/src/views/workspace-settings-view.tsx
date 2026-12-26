@@ -82,6 +82,7 @@ import {
 import { messageKeys } from "../lib/message-cache";
 import { useAuthStore } from "../stores/auth";
 import { setWorkspacePresenceSnapshot, useRealtimeStore } from "../stores/realtime";
+import { AvatarContent } from "../components/ui/avatar-content";
 import { useUiStore } from "../stores/ui";
 
 type SettingsTab =
@@ -864,7 +865,9 @@ export function WorkspaceSettingsView() {
                               <td className="py-3 px-4">
                                 <div className="flex items-center gap-2.5">
                                   <div className="w-8 h-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center text-xs font-semibold shrink-0">
-                                    {getInitials(member.displayName)}
+                                    <AvatarContent userId={member.id}>
+                                      {getInitials(member.displayName)}
+                                    </AvatarContent>
                                   </div>
                                   <div className="min-w-0">
                                     <div className="flex items-center gap-1.5">

@@ -88,6 +88,7 @@ describe("Active Sessions Management UI (Phase 1.3)", () => {
 
     expect(await screen.findByText(/Chrome on macOS/i)).toBeInTheDocument();
     expect(screen.getByText(/Current Session/i)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /^show all \d+ sessions$/i }));
     expect(screen.getByText(/Safari on iOS/i)).toBeInTheDocument();
 
     // Only 1 Revoke button (current session must not have Revoke button)

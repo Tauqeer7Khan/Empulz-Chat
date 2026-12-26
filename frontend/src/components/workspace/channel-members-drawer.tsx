@@ -21,6 +21,7 @@ import { useUiStore } from "../../stores/ui";
 import { useRealtimeStore } from "../../stores/realtime";
 import { PresenceDot } from "./presence-dot";
 import { getAvatarTone } from "../../lib/avatar-colors";
+import { AvatarContent } from "../ui/avatar-content";
 import { RolePill } from "./role-pill";
 
 interface ChannelMembersDrawerProps {
@@ -172,7 +173,9 @@ export function ChannelMembersDrawer({
             <div
               className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold ${getAvatarTone(member.userId)}`}
             >
-              {getInitials(member.displayName)}
+              <AvatarContent userId={member.userId}>
+                {getInitials(member.displayName)}
+              </AvatarContent>
             </div>
             <span className="absolute -bottom-0.5 -right-0.5">
               <PresenceDot online={isOnline} />

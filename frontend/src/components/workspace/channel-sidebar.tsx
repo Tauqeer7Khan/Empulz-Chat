@@ -50,6 +50,7 @@ import { useAuthStore } from "../../stores/auth";
 import { useRealtimeStore } from "../../stores/realtime";
 import { PresenceDot } from "./presence-dot";
 import { QuickSwitcherModal } from "./quick-switcher-modal";
+import { AvatarContent } from "../ui/avatar-content";
 import { StatusModal } from "./status-modal";
 
 function getInitials(name: string): string {
@@ -583,6 +584,22 @@ export function ChannelSidebar({
 
           <button
             type="button"
+            onClick={() => {
+              setMainNavFilter(mainNavFilter === "files" ? "channel" : "files");
+              onCloseMobile?.();
+            }}
+            aria-pressed={mainNavFilter === "files"}
+            className={`w-full flex sm:hidden items-center px-2.5 py-1.5 rounded-[var(--radius-row)] text-[13.5px] border border-transparent transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+              mainNavFilter === "files"
+                ? "glass-chip shadow-[var(--shadow-sm)] font-semibold"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-text"
+            }`}
+          >
+            Files
+          </button>
+
+          <button
+            type="button"
             onClick={() => setMainNavFilter(mainNavFilter === "meetings" ? "channel" : "meetings")}
             aria-pressed={mainNavFilter === "meetings"}
             className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-[var(--radius-row)] text-[13.5px] border border-transparent transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
@@ -947,7 +964,9 @@ export function ChannelSidebar({
                                 <span
                                   className={`w-5 h-5 rounded-full font-semibold text-[10px] flex items-center justify-center ${getAvatarTone(dm.otherUser?.id ?? dm.id)}`}
                                 >
-                                  {getInitials(label)}
+                                  <AvatarContent userId={dm.otherUser?.id ?? dm.id}>
+                                    {getInitials(label)}
+                                  </AvatarContent>
                                 </span>
                                 <span className="absolute -bottom-0.5 -right-0.5">
                                   <PresenceDot online={isOnline} />
@@ -1228,7 +1247,9 @@ export function ChannelSidebar({
             >
               <div className="relative shrink-0">
                 <div className="w-8 h-8 rounded-full brand-fill flex items-center justify-center font-semibold text-[12px]">
-                  {getInitials(currentUser.displayName)}
+                  <AvatarContent userId={currentUser.id}>
+                    {getInitials(currentUser.displayName)}
+                  </AvatarContent>
                 </div>
                 <span
                   className={`w-2.5 h-2.5 rounded-full ring-2 ring-surface absolute -bottom-0.5 -right-0.5 ${

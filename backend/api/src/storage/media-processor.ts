@@ -143,6 +143,21 @@ async function reencodeStrippedImage(buffer: Buffer, mimeType: string): Promise<
   return pipeline.jpeg({ quality: 92 }).toBuffer();
 }
 
+/** Square WebP for a profile picture, without metadata. Null when the bytes aren't a usable image. */
+export function createAvatarImage(bytes: Buffer): Promise<Buffer | null> {
+  return runSerialized(async () => {
+    try {
+      const image = sharp(bytes, { limitInputPixels: MAX_INLINE_IMAGE_PIXELS });
+      // The bytes decide, not the Content-Type header: SVG and other formats stay out
+      const { format } = await image.metadata();
+      if (!PROCESSABLE_IMAGE_MIMES.has(`image/${format}`)) return null;
+      return await image.rotate().resize(256, 256).webp({ quality: 82 }).toBuffer();
+    } catch {
+      return null;
+    }
+  });
+}
+
 /**
  * Runs EICAR antivirus scan and, for PNG/JPEG/WebP images, strips EXIF/GPS metadata
  * and generates a 400x400 WebP thumbnail. Serialized to 1 image at a time.

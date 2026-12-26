@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Moon, Palette, Plus, Settings, Sun } from "lucide-react";
+import { FolderOpen, Loader2, Moon, Plus, Settings, Sun } from "lucide-react";
 import { createWorkspaceSchema } from "@empulz/shared";
 import { LightsSwitch } from "../newyear/lights-switch";
 import { Button } from "../ui/button";
@@ -15,8 +15,8 @@ import {
 } from "../../lib/workspace-api";
 import { useAuthStore } from "../../stores/auth";
 import { useRealtimeStore } from "../../stores/realtime";
-import { useSkinStore } from "../../stores/skin";
 import { useThemeStore } from "../../stores/theme";
+import { AvatarContent } from "../ui/avatar-content";
 import { useUiStore } from "../../stores/ui";
 
 function getInitials(name: string): string {
@@ -28,11 +28,19 @@ function getInitials(name: string): string {
 }
 
 interface WorkspaceRailProps {
+  /** Left out where there is no chat area to show the files in */
+  onToggleFiles?: () => void;
+  filesOpen?: boolean;
   workspaces: WorkspaceDto[];
   activeWorkspaceId: string;
 }
 
-export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailProps) {
+export function WorkspaceRail({
+  workspaces,
+  activeWorkspaceId,
+  filesOpen,
+  onToggleFiles,
+}: WorkspaceRailProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const railRefs = useRef<Array<HTMLAnchorElement | HTMLButtonElement | null>>([]);
@@ -42,7 +50,6 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
   const realtimeStatus = useRealtimeStore((s) => s.status);
   const effectiveTheme = useThemeStore((s) => s.effectiveTheme);
   const setTheme = useThemeStore((s) => s.setTheme);
-  const openThemePicker = useSkinStore((s) => s.openPicker);
   const setStatusModalOpen = useUiStore((s) => s.setStatusModalOpen);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -134,6 +141,21 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
           );
         })}
 
+        {onToggleFiles && (
+          <button
+            type="button"
+            onClick={onToggleFiles}
+            aria-label="Files"
+            aria-pressed={filesOpen}
+            title="Files"
+            className={`h-10 w-10 shrink-0 rounded-full flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer ${
+              filesOpen ? "brand-fill" : "glass-chip hover:text-primary"
+            }`}
+          >
+            <FolderOpen className="h-[18px] w-[18px]" aria-hidden="true" />
+          </button>
+        )}
+
         {Boolean(currentUser?.isSuperAdmin) && (
           <button
             ref={(el) => {
@@ -165,15 +187,6 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
         </Link>
         <button
           type="button"
-          onClick={openThemePicker}
-          aria-label="Change theme"
-          title="Change theme"
-          className="glass-chip h-9 w-9 shrink-0 rounded-full hover:text-primary flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
-        >
-          <Palette className="h-4 w-4" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
           onClick={() => setTheme(effectiveTheme === "dark" ? "light" : "dark")}
           aria-label={effectiveTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
           title={effectiveTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
@@ -195,7 +208,9 @@ export function WorkspaceRail({ workspaces, activeWorkspaceId }: WorkspaceRailPr
             className="relative group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-full cursor-pointer"
           >
             <div className="w-10 h-10 rounded-full brand-fill font-semibold text-[13px] flex items-center justify-center shadow-[var(--shadow-sm)] group-hover:scale-105 transition-transform">
-              {getInitials(currentUser.displayName)}
+              <AvatarContent userId={currentUser.id}>
+                {getInitials(currentUser.displayName)}
+              </AvatarContent>
             </div>
             <span
               aria-hidden="true"

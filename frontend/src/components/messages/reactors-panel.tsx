@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getAvatarTone } from "../../lib/avatar-colors";
 import type { CachedMessage } from "../../lib/message-cache";
 import { listMessageReactors } from "../../lib/messages-api";
+import { AvatarContent } from "../ui/avatar-content";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 
 interface ReactorsPanelProps {
@@ -46,16 +47,14 @@ export function ReactorsPanel({
           <ul className="max-h-60 overflow-y-auto py-1">
             {data.map((r) => (
               <li key={`${r.userId}-${r.emoji}`} className="flex items-center gap-2.5 py-1.5">
-                {r.avatarUrl ? (
-                  <img src={r.avatarUrl} alt="" className="h-7 w-7 rounded-full object-cover" />
-                ) : (
-                  <span
-                    aria-hidden="true"
-                    className={`flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-semibold ${getAvatarTone(r.userId)}`}
-                  >
+                <span
+                  aria-hidden="true"
+                  className={`flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-semibold ${getAvatarTone(r.userId)}`}
+                >
+                  <AvatarContent userId={r.userId}>
                     {r.displayName.slice(0, 2).toUpperCase()}
-                  </span>
-                )}
+                  </AvatarContent>
+                </span>
                 <span className="min-w-0 flex-1 truncate text-[13px]">
                   {r.userId === currentUserId ? "You" : r.displayName}
                 </span>

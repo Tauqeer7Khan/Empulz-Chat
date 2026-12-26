@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import pg from "pg";
+import sharp from "sharp";
 import { Redis } from "ioredis";
 import WebSocket from "ws";
 import {
@@ -465,6 +466,73 @@ describe("Attachments Presigned Upload & Message Linking Integration Tests (DC-S
       const searchBody = searchRes.json() as SearchMessagesResponseDto;
       expect(searchBody.data.items[0]!.attachments).toHaveLength(1);
       expect(searchBody.data.items[0]!.attachments![0]!.id).toBe(attachmentId);
+
+      // Files list: of every own server, only from joined channels, gone with a one-time message
+      const files = async (token: string, query = "") => {
+        const res = await app.inject({
+          method: "GET",
+          url: `/api/v1/files${query}`,
+          headers: authed(token),
+        });
+        expect(res.statusCode).toBe(200);
+        return res.json<{
+          items: Array<{
+            messageId: string;
+            workspaceName: string;
+            links: string[];
+            file: { fileName: string } | null;
+          }>;
+          nextCursor: string | null;
+        }>();
+      };
+      expect((await files(bob.token)).items).toMatchObject([
+        { messageId: created.id, workspaceName: "Att Messaging", file: { id: attachmentId } },
+      ]);
+      expect((await files(alice.token, "?mine=true")).items).toHaveLength(1);
+      expect((await files(bob.token, "?mine=true")).items).toHaveLength(0);
+      expect((await files(bob.token, "?type=docs")).items).toHaveLength(1);
+      expect((await files(bob.token, "?type=photos")).items).toHaveLength(0);
+
+      const second = await createWorkspace(alice.token, "Second Server");
+      const upload = await uploadAndComplete(
+        second.workspaceId,
+        alice.token,
+        "second.txt",
+        "text/plain",
+        payloadBytes,
+      );
+      await app.inject({
+        method: "POST",
+        url: `/api/v1/workspaces/${second.workspaceId}/channels/${second.generalId}/messages`,
+        headers: authed(alice.token, true),
+        payload: {
+          clientMsgId: crypto.randomUUID(),
+          body: "See https://empulz.test/plan.\nhttps://media.test/party.gif",
+          attachmentIds: [upload.attachmentId],
+        },
+      });
+      const names = async (query: string) =>
+        (await files(alice.token, query)).items.map((item) => item.file?.fileName);
+      expect(await names("?sort=latest")).toEqual(["second.txt", "arch-spec.txt"]);
+      expect(await names("?sort=oldest")).toEqual(["arch-spec.txt", "second.txt"]);
+      expect(await names(`?workspaceId=${workspaceId}`)).toEqual(["arch-spec.txt"]);
+      const firstPage = await files(alice.token, "?limit=1");
+      expect(await names(`?limit=1&cursor=${firstPage.nextCursor}`)).toEqual(["arch-spec.txt"]);
+      expect((await files(alice.token, "?type=links")).items).toMatchObject([
+        { workspaceName: "Second Server", links: ["https://empulz.test/plan"], file: null },
+      ]);
+      expect((await files(bob.token)).items).toHaveLength(1);
+      expect((await files(bob.token, `?workspaceId=${second.workspaceId}`)).items).toHaveLength(0);
+
+      await adminClient.query(
+        "DELETE FROM channel_members WHERE channel_id = $1 AND user_id = $2",
+        [generalId, bob.userId],
+      );
+      expect((await files(bob.token)).items).toHaveLength(0);
+      await adminClient.query("UPDATE messages SET is_one_time_view = true WHERE id = $1", [
+        created.id,
+      ]);
+      expect((await files(alice.token, `?workspaceId=${workspaceId}`)).items).toHaveLength(0);
     } finally {
       await bobSock.close();
     }
@@ -573,6 +641,48 @@ describe("Attachments Presigned Upload & Message Linking Integration Tests (DC-S
       },
     });
     expect(secondPost.statusCode).toBe(400);
+  });
+
+  it("stores a profile picture as a small WebP, shows it to signed-in users only, and removes it", async () => {
+    const alice = await createTestUser("photo-alice@acme.test", "Alice");
+    const bob = await createTestUser("photo-bob@acme.test", "Bob");
+    const upload = (contentType: string, payload: Buffer) =>
+      app.inject({
+        method: "POST",
+        url: "/api/v1/me/avatar",
+        headers: { ...authed(alice.token), "content-type": contentType },
+        payload,
+      });
+
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>');
+    expect((await upload("image/png", svg)).statusCode).toBe(422);
+
+    const png = await sharp({ create: { width: 900, height: 500, channels: 3, background: "red" } })
+      .png()
+      .toBuffer();
+    const saved = await upload("image/png", png);
+    expect(saved.statusCode).toBe(200);
+    const { avatarUrl } = saved.json<{ avatarUrl: string }>();
+
+    const view = (cookie?: string) =>
+      app.inject({ method: "GET", url: avatarUrl, headers: cookie ? { cookie } : {} });
+    expect((await view()).statusCode).toBe(404);
+    const seen = await view(bob.fileCookie);
+    expect(seen.statusCode).toBe(200);
+    expect(await sharp(seen.rawPayload).metadata()).toMatchObject({
+      format: "webp",
+      width: 256,
+      height: 256,
+    });
+
+    const removed = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/me",
+      headers: authed(alice.token, true),
+      payload: { avatarUrl: null },
+    });
+    expect(removed.statusCode).toBe(200);
+    expect((await view(bob.fileCookie)).statusCode).toBe(404);
   });
 
   it("enforces PostgreSQL FORCE RLS and minimal grants on attachments table", async () => {

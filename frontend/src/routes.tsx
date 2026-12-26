@@ -39,6 +39,7 @@ import { VerifyEmailView } from "./views/verify-email-view";
 import { WorkspaceShell } from "./views/workspace-shell";
 import { WorkspaceSettingsView } from "./views/workspace-settings-view";
 import { TermsView } from "./views/terms-view";
+import { AvatarContent } from "./components/ui/avatar-content";
 import { PrivacyView } from "./views/privacy-view";
 
 function SettingsRedirect() {
@@ -135,7 +136,7 @@ export function RootLayout() {
                   aria-label={`Profile settings for ${user.displayName}`}
                 >
                   <div className="h-6 w-6 rounded-full bg-primary/10 border border-primary/20 text-primary flex items-center justify-center text-xs font-bold shrink-0">
-                    {userInitials}
+                    <AvatarContent userId={user.id}>{userInitials}</AvatarContent>
                   </div>
                   <span className="hidden sm:inline-block max-w-[120px] truncate">
                     {user.displayName}

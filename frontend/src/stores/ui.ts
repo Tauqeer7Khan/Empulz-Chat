@@ -21,7 +21,7 @@ export interface MessagePopup {
 
 const MAX_MESSAGE_POPUPS = 3;
 
-export type MainNavFilter = "channel" | "unreads" | "mentions" | "meetings";
+export type MainNavFilter = "channel" | "unreads" | "mentions" | "meetings" | "files";
 
 export interface UiState {
   sidebarOpen: boolean;

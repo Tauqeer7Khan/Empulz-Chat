@@ -140,7 +140,7 @@ export function GoogleCalendarSettings() {
     >
       <div className="px-4 sm:px-6 py-4 border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-lg bg-[var(--accent-primary-soft)] border border-primary/20 flex items-center justify-center text-primary">
+          <div className="h-9 w-9 shrink-0 rounded-lg bg-[var(--accent-primary-soft)] border border-primary/20 flex items-center justify-center text-primary">
             <Calendar className="h-4 w-4" />
           </div>
           <div>
@@ -170,7 +170,7 @@ export function GoogleCalendarSettings() {
             <span>Loading calendar connection...</span>
           </div>
         ) : !status?.connected ? (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <p className="text-xs text-[var(--text-secondary)]">
               Connect your Google account to receive meeting reminders and join links directly in
               Empulz.

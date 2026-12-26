@@ -120,7 +120,7 @@ export function AccountDataExportCard() {
       className="rounded-[var(--radius-card)] bg-surface border border-[var(--border-hairline)] shadow-sm overflow-hidden"
     >
       <div className="px-6 py-4 border-b border-[var(--border-hairline)] flex items-center gap-3">
-        <div className="h-9 w-9 rounded-lg bg-[var(--accent-primary-soft)] border border-primary/25 flex items-center justify-center text-primary">
+        <div className="h-9 w-9 shrink-0 rounded-lg bg-[var(--accent-primary-soft)] border border-primary/25 flex items-center justify-center text-primary">
           <FileJson className="h-4 w-4" />
         </div>
         <div>

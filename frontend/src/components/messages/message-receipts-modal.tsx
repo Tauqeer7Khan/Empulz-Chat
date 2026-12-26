@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CheckCheck, Clock, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
+import { AvatarContent } from "../ui/avatar-content";
 import {
   getMessageReceipts,
   type MessageReceiptsResponse,
@@ -27,13 +28,9 @@ function ReceiptUserRow({ user }: { user: MessageReceiptUserDto }) {
   return (
     <div className="flex items-center justify-between gap-2.5 py-1.5 px-2 rounded-md hover:bg-[var(--bg-hover)]">
       <div className="flex items-center gap-2.5 min-w-0">
-        {user.avatarUrl ? (
-          <img src={user.avatarUrl} alt="" className="w-6 h-6 rounded-md object-cover shrink-0" />
-        ) : (
-          <div className="w-6 h-6 rounded-md bg-primary/15 text-primary flex items-center justify-center text-[10px] font-semibold shrink-0">
-            {getInitials(user.displayName)}
-          </div>
-        )}
+        <div className="w-6 h-6 rounded-md bg-primary/15 text-primary flex items-center justify-center text-[10px] font-semibold shrink-0">
+          <AvatarContent userId={user.id}>{getInitials(user.displayName)}</AvatarContent>
+        </div>
         <span className="text-xs font-medium text-[var(--text-primary)] truncate">
           {user.displayName}
         </span>

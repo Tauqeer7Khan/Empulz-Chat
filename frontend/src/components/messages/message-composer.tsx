@@ -51,6 +51,7 @@ import type { GifItemDto } from "../../lib/gif-api";
 import { joinTextAndGif } from "../../lib/gif-message";
 import { GifPickerPopover } from "./gif-picker-popover";
 import { getInitials } from "./message-list";
+import { AvatarContent } from "../ui/avatar-content";
 import { parseMarkdownToTipTapContent, serializeTipTapToMarkdown } from "../../lib/tiptap-markdown";
 
 type MentionOption =
@@ -264,9 +265,9 @@ function getEditorTextBeforeCursor(ed: {
 
 function formatTypingSummary(names: string[]): string {
   if (names.length === 0) return "";
-  if (names.length === 1) return `${names[0]} is typing...`;
-  if (names.length === 2) return `${names[0]} and ${names[1]} are typing...`;
-  return "Several people are typing...";
+  if (names.length === 1) return `${names[0]} is typing`;
+  if (names.length === 2) return `${names[0]} and ${names[1]} are typing`;
+  return "Several people are typing";
 }
 
 const BUILTIN_SLASH_DEFAULTS: SlashCommandItemDto[] = [
@@ -1607,6 +1608,18 @@ export function MessageComposer({
       }
     >
       <div className="relative max-w-[760px] mx-auto w-full">
+        <div aria-live="polite">
+          {typingSummary && (
+            <div className="glass-card mb-2 inline-flex max-w-full items-center gap-2.5 rounded-2xl px-3.5 py-2 text-[13px] font-medium text-text">
+              <span className="truncate">{typingSummary}</span>
+              <span className="inline-flex shrink-0 items-center gap-1" aria-hidden="true">
+                <span className="h-1.5 w-1.5 rounded-full bg-primary typing-dot-1" />
+                <span className="h-1.5 w-1.5 rounded-full bg-primary typing-dot-2" />
+                <span className="h-1.5 w-1.5 rounded-full bg-primary typing-dot-3" />
+              </span>
+            </div>
+          )}
+        </div>
         {ephemeralResponse && (
           <div
             role="status"
@@ -1709,7 +1722,7 @@ export function MessageComposer({
                   className={rowClass}
                 >
                   <span className="h-5 w-5 rounded bg-[var(--accent-primary-soft)] text-primary flex items-center justify-center text-[10px] font-semibold shrink-0">
-                    {getInitials(m.displayName)}
+                    <AvatarContent userId={m.id}>{getInitials(m.displayName)}</AvatarContent>
                   </span>
                   <PresenceDot online={online} />
                   <span className="truncate flex-1">{m.displayName}</span>
@@ -2720,21 +2733,9 @@ export function MessageComposer({
           )}
         </div>
 
-        {/* Below-Card Typing Indicator, Character Count & Shift+Enter Hint */}
+        {/* Below-Card Character Count & Shift+Enter Hint */}
         {mode === "create" && (
-          <div className="flex items-center justify-between gap-2 px-1.5 pt-1.5 min-h-[20px] text-[11.5px] text-muted">
-            <div aria-live="polite" className="flex items-center gap-2 min-w-0 truncate">
-              {typingSummary && (
-                <>
-                  <span className="inline-flex items-center gap-0.5 shrink-0" aria-hidden="true">
-                    <span className="w-1.5 h-1.5 rounded-full bg-primary typing-dot-1" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-primary typing-dot-2" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-primary typing-dot-3" />
-                  </span>
-                  <span className="truncate">{typingSummary}</span>
-                </>
-              )}
-            </div>
+          <div className="flex items-center justify-end gap-2 px-1.5 pt-1.5 min-h-[20px] text-[11.5px] text-muted">
             <div className="flex items-center gap-3 shrink-0">
               {(trimmedLength > 0 || overLimit) && (
                 <span

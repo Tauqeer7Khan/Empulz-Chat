@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Laptop, Loader2, LogOut, ShieldCheck } from "lucide-react";
+import { ShowAllButton } from "./show-all-button";
 import { apiClient } from "../../lib/api-client";
 
 interface ActiveSessionItem {
@@ -61,6 +62,7 @@ function isFailedEvent(log: AccessLogItem): boolean {
 }
 
 export function SecurityAccessLogsCard() {
+  const [showAll, setShowAll] = useState(false);
   const [sessions, setSessions] = useState<ActiveSessionItem[]>([]);
   const [logs, setLogs] = useState<AccessLogItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -145,6 +147,8 @@ export function SecurityAccessLogsCard() {
   };
 
   const otherSessionsCount = sessions.filter((s) => !s.isCurrentSession).length;
+  const thisSession = sessions.find((s) => s.isCurrentSession) ?? sessions[0];
+  const shownSessions = showAll || !thisSession ? sessions : [thisSession];
 
   return (
     <section className="bg-surface border border-[var(--border-hairline)] rounded-[var(--radius-card)] p-4 sm:p-6 space-y-6 shadow-sm">
@@ -191,19 +195,19 @@ export function SecurityAccessLogsCard() {
           <span>Loading security logs and sessions...</span>
         </div>
       ) : (
-        <>
+        <div className="space-y-6">
           {/* Active Sessions Section */}
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Active Sessions ({sessions.length})
             </h3>
-            <div className="divide-y divide-[var(--border-hairline)] border border-[var(--border-hairline)] rounded-lg overflow-hidden">
+            <div className="divide-y divide-[var(--border-hairline)] border border-[var(--border-hairline)] rounded-lg max-h-80 overflow-y-auto">
               {sessions.length === 0 ? (
                 <div className="p-3 text-xs text-[var(--text-muted)]">
                   No active sessions found.
                 </div>
               ) : (
-                sessions.map((s) => (
+                shownSessions.map((s) => (
                   <div
                     key={s.id}
                     className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-3.5 py-2.5 bg-[var(--bg-canvas)]/50"
@@ -242,16 +246,23 @@ export function SecurityAccessLogsCard() {
                 ))
               )}
             </div>
+            {sessions.length > 1 && (
+              <ShowAllButton
+                isOpen={showAll}
+                onToggle={() => setShowAll((v) => !v)}
+                label={`Show all ${sessions.length} sessions`}
+              />
+            )}
           </div>
 
           {/* Recent Security Activity Table */}
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               Recent Security Activity
             </h3>
-            <div className="overflow-x-auto border border-[var(--border-hairline)] rounded-lg">
+            <div className="max-h-80 overflow-auto border border-[var(--border-hairline)] rounded-lg">
               <table className="w-full text-left border-collapse text-xs">
-                <thead>
+                <thead className="sticky top-0">
                   <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                     <th className="py-2 px-3">Event</th>
                     <th className="py-2 px-3">Device / Browser</th>
@@ -316,7 +327,7 @@ export function SecurityAccessLogsCard() {
               </div>
             )}
           </div>
-        </>
+        </div>
       )}
     </section>
   );

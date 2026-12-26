@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { X } from "lucide-react";
 import { useNavigate } from "react-router";
 import { getAvatarTone } from "../../lib/avatar-colors";
+import { AvatarContent } from "../ui/avatar-content";
 import { useUiStore, type MessagePopup } from "../../stores/ui";
 
 const POPUP_VISIBLE_MS = 6000;
@@ -50,7 +51,7 @@ function MessagePopupCard({ popup }: { popup: MessagePopup }) {
           aria-hidden="true"
           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${getAvatarTone(popup.authorId)}`}
         >
-          {getInitials(popup.authorName)}
+          <AvatarContent userId={popup.authorId}>{getInitials(popup.authorName)}</AvatarContent>
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-semibold text-text">
